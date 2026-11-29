@@ -1,0 +1,164 @@
+<div class="tool" data-tool="labor-insurance-pension">
+  <div class="field">
+    <label for="lp-avg">最高 60 個月平均月投保薪資（元）</label>
+    <input id="lp-avg" type="text" inputmode="numeric" autocomplete="off" value="45800" />
+    <span class="hint">勞保投保薪資最高 45,800 元，可在勞保局 App 或 e 化服務查詢；不知道的話可先填月薪，超過上限會以 45,800 元計。</span>
+  </div>
+
+  <div class="grid-2">
+    <div class="field">
+      <label for="lp-years">勞保年資（年）</label>
+      <input id="lp-years" type="text" inputmode="numeric" autocomplete="off" value="40" />
+    </div>
+    <div class="field">
+      <label for="lp-months">再加幾個月</label>
+      <input id="lp-months" type="text" inputmode="numeric" autocomplete="off" value="0" />
+      <span class="hint">未滿 1 年按月數比例計算。</span>
+    </div>
+  </div>
+
+  <div class="grid-2">
+    <div class="field">
+      <label for="lp-birth">出生年（西元）</label>
+      <input id="lp-birth" type="text" inputmode="numeric" autocomplete="off" value="1980" />
+      <span class="hint" id="lp-legal-hint">法定請領年齡 —</span>
+    </div>
+    <div class="field">
+      <label for="lp-claim">打算幾歲開始領</label>
+      <input id="lp-claim" type="text" inputmode="numeric" autocomplete="off" value="65" />
+      <span class="hint">最多提前 5 年（每年減 4%），延後每年加 4%，最多加 20%。</span>
+    </div>
+  </div>
+
+  <div class="notice error" id="lp-error" hidden></div>
+
+  <div id="lp-output">
+    <div class="result" aria-live="polite">
+      <div class="result-value" id="lp-monthly">—</div>
+      <div class="result-label" id="lp-monthly-label">每月可領勞保老年年金</div>
+    </div>
+
+    <div class="stats">
+      <div class="stat"><span class="stat-value" id="lp-f1">—</span><span class="stat-label">第一式（× 0.775% ＋ 3,000）</span></div>
+      <div class="stat"><span class="stat-value" id="lp-f2">—</span><span class="stat-label">第二式（× 1.55%）</span></div>
+      <div class="stat"><span class="stat-value" id="lp-adj">—</span><span class="stat-label">提前減給／延後增給</span></div>
+      <div class="stat"><span class="stat-value" id="lp-year">—</span><span class="stat-label">一年合計</span></div>
+    </div>
+
+    <p class="notice" id="lp-note" hidden></p>
+
+    <div class="field">
+      <span class="label">幾歲開始領，每月差多少</span>
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr><th>開始請領</th><th class="num">增減</th><th class="num">每月可領</th></tr>
+          </thead>
+          <tbody id="lp-table"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <p class="hint">依勞工保險條例第 58 條、第 58 條之 1、第 58 條之 2 與勞保局給付標準計算：兩式擇優，年資滿 15 年才能請領年金，未滿 15 年只能請領老年一次金。結果僅供參考，實際金額以勞保局核定為準。所有計算在你的瀏覽器內完成，資料不會上傳。</p>
+</div>
+
+<script>
+  import { $, loadPref, savePref } from '../../lib/client';
+  import { formatInteger, parseNumber } from '../../lib/format';
+  import { calculatePension, claimAgeTable, legalAge, validatePension, type PensionInput } from './logic';
+
+  interface Prefs {
+    avg: string;
+    years: string;
+    months: string;
+    birth: string;
+    claim: string;
+  }
+
+  const root = $('[data-tool="labor-insurance-pension"]');
+  const avg = $<HTMLInputElement>('#lp-avg', root);
+  const years = $<HTMLInputElement>('#lp-years', root);
+  const months = $<HTMLInputElement>('#lp-months', root);
+  const birth = $<HTMLInputElement>('#lp-birth', root);
+  const claim = $<HTMLInputElement>('#lp-claim', root);
+  const error = $('#lp-error', root);
+  const output = $('#lp-output', root);
+  const note = $('#lp-note', root);
+  const table = $('#lp-table', root);
+
+  const money = (n: number) => `${formatInteger(n)} 元`;
+  const set = (id: string, text: string) => {
+    $(id, root).textContent = text;
+  };
+
+  const prefs = loadPref<Partial<Prefs>>('labor-insurance-pension', {});
+  if (prefs.avg !== undefined) avg.value = prefs.avg;
+  if (prefs.years !== undefined) years.value = prefs.years;
+  if (prefs.months !== undefined) months.value = prefs.months;
+  if (prefs.birth !== undefined) birth.value = prefs.birth;
+  if (prefs.claim !== undefined) claim.value = prefs.claim;
+
+  function render() {
+    savePref('labor-insurance-pension', { avg: avg.value, years: years.value, months: months.value, birth: birth.value, claim: claim.value } satisfies Prefs);
+    const input: PensionInput = {
+      averageInsured: parseNumber(avg.value),
+      years: months.value.trim() === '' && years.value.trim() === '' ? NaN : parseNumber(years.value || '0'),
+      months: parseNumber(months.value || '0'),
+      birthYear: parseNumber(birth.value),
+      claimAge: parseNumber(claim.value),
+    };
+    const by = input.birthYear;
+    set('#lp-legal-hint', Number.isInteger(by) && by >= 1930 && by <= 2010 ? `法定請領年齡 ${legalAge(by)} 歲` : '法定請領年齡 —');
+
+    const problem = validatePension(input);
+    const r = problem ? null : calculatePension(input);
+    if (!r) {
+      error.textContent = problem ?? '無法計算，請檢查輸入。';
+      error.hidden = false;
+      output.hidden = true;
+      return;
+    }
+    error.hidden = true;
+    output.hidden = false;
+
+    if (r.lumpSumOnly) {
+      set('#lp-monthly', money(r.lumpSum));
+      set('#lp-monthly-label', `年資未滿 15 年，只能一次領老年一次金（平均月投保薪資 × ${r.seniority} 個月）`);
+    } else {
+      set('#lp-monthly', money(r.monthly));
+      set('#lp-monthly-label', `${input.claimAge} 歲開始，每月可領勞保老年年金（採第${r.better === 2 ? '二' : '一'}式）`);
+    }
+    set('#lp-f1', money(r.formula1));
+    set('#lp-f2', money(r.formula2));
+    set('#lp-adj', r.adjustPct === 0 ? '0%' : `${r.adjustPct > 0 ? '+' : ''}${r.adjustPct}%`);
+    set('#lp-year', r.lumpSumOnly ? '—' : money(r.monthly * 12));
+
+    const notes: string[] = [];
+    if (r.capped) notes.push('平均月投保薪資超過上限，以 45,800 元計算。');
+    if (input.claimAge > r.legalAge + 5) notes.push('延後請領最多增給 20%，超過 5 年不再增加。');
+    if (r.lumpSumOnly) notes.push('60 歲以後的年資，老年一次金最多以 5 年計。');
+    note.textContent = notes.join(' ');
+    note.hidden = notes.length === 0;
+
+    table.replaceChildren(
+      ...claimAgeTable(input).map((row) => {
+        const tr = document.createElement('tr');
+        if (row.age === input.claimAge || (input.claimAge > r.legalAge + 5 && row.pct === 20)) tr.className = 'hl';
+        tr.innerHTML = `<td>${row.age} 歲${row.pct === 0 ? '（法定）' : ''}</td><td class="num">${row.pct > 0 ? '+' : ''}${row.pct}%</td><td class="num">${money(row.monthly)}</td>`;
+        return tr;
+      }),
+    );
+    $('#lp-table', root).closest('.field')!.toggleAttribute('hidden', r.lumpSumOnly);
+  }
+
+  for (const el of [avg, years, months, birth, claim]) el.addEventListener('input', render);
+  render();
+</script>
+
+<style>
+  [data-tool='labor-insurance-pension'] :global(tr.hl td) {
+    font-weight: 700;
+    background: var(--accent-soft, rgba(240, 82, 46, 0.08));
+  }
+</style>
