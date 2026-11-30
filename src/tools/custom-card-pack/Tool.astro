@@ -1062,9 +1062,11 @@ const COUNTS = [10, 15, 20, 30, 40, LIMITS.cards];
       opacity: 0;
     }
   }
+  /* max-content: with left: 50% Safari otherwise shrinks it to the right half of the stage, squeezing the button. */
   .cp-stage-share {
     position: absolute;
     left: 50%;
+    width: max-content;
     bottom: 20px;
     transform: translateX(-50%);
   }
@@ -1086,6 +1088,13 @@ const COUNTS = [10, 15, 20, 30, 40, LIMITS.cards];
     flex: none;
     width: 22px;
     height: 22px;
+  }
+  /* Small phones: the Japanese label would be wider than the stage. */
+  @media (max-width: 360px) {
+    .cp-share-big {
+      padding: 14px 20px;
+      font-size: 1rem;
+    }
   }
   /* A limited pack that has been drawn out. */
   .cp-locked {

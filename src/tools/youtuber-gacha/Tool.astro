@@ -1062,9 +1062,11 @@ const [removalPre, removalPost] = s.removal.split('{link}');
     top: 14px;
     bottom: auto;
   }
+  /* max-content: with left: 50% Safari otherwise shrinks it to the right half of the stage, squeezing the button. */
   .yg-stage-share {
     position: absolute;
     left: 50%;
+    width: max-content;
     bottom: 20px;
     display: grid;
     justify-items: center;
@@ -1114,6 +1116,13 @@ const [removalPre, removalPost] = s.removal.split('{link}');
   }
   .yg-share-big:active {
     transform: scale(0.97);
+  }
+  /* Small phones: the Japanese label would be wider than the stage. */
+  @media (max-width: 360px) {
+    .yg-share-big {
+      padding: 14px 20px;
+      font-size: 1rem;
+    }
   }
   @keyframes yg-share-in {
     from {
