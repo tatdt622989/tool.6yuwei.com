@@ -16,6 +16,11 @@ export interface Strings {
   loadSample: string;
   download: string;
   copyPack: string;
+  limitLabel: string;
+  limitNone: string;
+  /** {n} */
+  limitUnit: string;
+  makeOwn: string;
   modeAria: string;
   mode1: string;
   mode10: string;
@@ -78,6 +83,13 @@ export interface Strings {
     copyLink: string;
     downloadImg: string;
     resetConfirm: string;
+    /** {n} */
+    left: string;
+    /** {n} */
+    limitNote: string;
+    lockedTitle: string;
+    /** {n} */
+    lockedHint: string;
   };
 }
 
@@ -97,6 +109,10 @@ export default defineToolI18n<Strings>({
     loadSample: '載入範本',
     download: '下載 JSON',
     copyPack: '複製卡包連結',
+    limitLabel: '分享給朋友時，每人最多抽',
+    limitNone: '不限',
+    limitUnit: '{n} 張',
+    makeOwn: '我也要做一套',
     modeAria: '一包幾張',
     mode1: '1 張',
     mode10: '10 連抽',
@@ -161,6 +177,10 @@ export default defineToolI18n<Strings>({
       copyLink: '複製連結',
       downloadImg: '下載圖片',
       resetConfirm: '確定要清除這個卡包的收集紀錄？',
+      left: '還可以抽 {n} 張',
+      limitNote: '這個卡包限定每人抽 {n} 張，抽到什麼全看手氣！',
+      lockedTitle: '抽完了！',
+      lockedHint: '這個卡包每人只能抽 {n} 張。想再玩，就自己做一套，分享給朋友抽吧。',
     },
   },
   ja: {
@@ -179,6 +199,10 @@ export default defineToolI18n<Strings>({
     loadSample: 'テンプレートを読み込む',
     download: 'JSON を保存',
     copyPack: 'パックのリンクをコピー',
+    limitLabel: 'シェアしたとき、1人が引ける枚数',
+    limitNone: '制限なし',
+    limitUnit: '{n}枚',
+    makeOwn: '自分でも作る',
     modeAria: '1パックの枚数',
     mode1: '1枚',
     mode10: '10連',
@@ -243,6 +267,10 @@ export default defineToolI18n<Strings>({
       copyLink: 'リンクをコピー',
       downloadImg: '画像を保存',
       resetConfirm: 'このパックのコレクションを消しますか？',
+      left: 'あと {n} 枚引けます',
+      limitNote: 'このパックは1人 {n} 枚まで。何が出るかは運しだい！',
+      lockedTitle: '引き終わりました！',
+      lockedHint: 'このパックは1人 {n} 枚まで。もっと遊びたいなら、自分でパックを作って友だちにシェアしよう。',
     },
   },
 });

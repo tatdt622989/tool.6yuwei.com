@@ -156,15 +156,29 @@ export function drawCustomFace(t: CustomFace, { bake = false } = {}): [HTMLCanva
   vig.addColorStop(1, 'rgb(0 0 0 / 0.3)');
   g.fillStyle = vig;
   g.fillRect(ART.x, ART.y, ART.w, ART.h);
+  // The picture is an emoji (drawn in color) or a character or two (drawn bold and white with an outline); with neither,
+  // the first character of the name.
   const mark = t.emoji || graphemes(t.name)[0] || '?';
+  const isEmoji = /\p{Extended_Pictographic}/u.test(mark);
+  const big = graphemes(mark).length > 1 ? 170 : 220;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
+  g.lineJoin = 'round';
   g.shadowColor = 'rgb(0 0 0 / 0.3)';
   g.shadowBlur = 24;
   g.shadowOffsetY = 10;
-  g.font = `${t.emoji ? 400 : 900} ${graphemes(mark).length > 1 ? 170 : 220}px ${t.emoji ? `'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', ${F}` : F}`;
-  g.fillStyle = '#fff';
-  g.fillText(mark, cx, cy + 14);
+  if (isEmoji) {
+    g.font = `400 ${big}px 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', ${F}`;
+    g.fillText(mark, cx, cy + 14);
+  } else {
+    g.font = `900 ${big + 16}px ${F}`;
+    g.strokeStyle = 'rgb(0 0 0 / 0.22)';
+    g.lineWidth = 14;
+    g.strokeText(mark, cx, cy + 12);
+    g.shadowColor = 'transparent';
+    g.fillStyle = '#fff';
+    g.fillText(mark, cx, cy + 12);
+  }
   g.shadowColor = 'transparent';
   g.textBaseline = 'alphabetic';
   g.restore();

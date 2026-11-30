@@ -31,7 +31,7 @@ export default defineTool({
     {
       heading: 'JSON 格式',
       body: [
-        '卡包是一段 JSON：title 是卡包名稱、subtitle 是副標、color 是主色，rarities 是稀有度（從最稀有排到最常見，weight 是出現比例），cards 是卡片清單，每張卡有 name、rarity、emoji 和 text。頁面一打開就是範本卡包，直接照著改也可以。',
+        '卡包是一段 JSON：title 是卡包名稱、subtitle 是副標、color 是主色，rarities 是稀有度（從最稀有排到最常見，weight 是出現比例），cards 是卡片清單，每張卡有 name、rarity、emoji（卡面圖案，可以放一個 emoji 或一個字）和 text。頁面一打開就是範本卡包，直接照著改也可以。',
         `每次抽卡先依 weight 決定稀有度，再從那個稀有度的卡裡平均抽一張。最多 ${LIMITS.rarities} 種稀有度、${LIMITS.cards} 張卡；卡片名稱 ${LIMITS.name} 字、描述 ${LIMITS.text} 字以內，太長的會自動截短。`,
       ],
     },
@@ -46,7 +46,7 @@ export default defineTool({
   faq: [
     { q: '要錢嗎？需要登入嗎？', a: '不用，完全免費、不用登入。AI 的部分使用你自己的 ChatGPT、Gemini 或 Claude 帳號。' },
     { q: '卡包資料會存到伺服器嗎？', a: '不會。卡包只存在你的瀏覽器和分享連結裡，本站看不到你做了什麼卡包。' },
-    { q: '可以放圖片嗎？', a: '目前用 emoji 當卡面圖案，這樣整個卡包才能放進一個連結裡分享。' },
+    { q: '可以放圖片嗎？', a: '卡面圖案可以放一個 emoji 或一個字（例如「貓」「福」），這樣整個卡包才能放進一個連結裡分享。' },
     { q: '朋友抽到的卡會記錄嗎？', a: '每個人的收集紀錄都只存在自己的瀏覽器裡，不同卡包分開記錄。' },
   ],
   related: ['youtuber-gacha', 'random-picker', 'ichiban-kuji'],

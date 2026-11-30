@@ -113,30 +113,51 @@ describe('share links', () => {
   it('round-trips a pack through the link', async () => {
     const pack = parsePack(JSON.stringify(SAMPLES.ja)).pack!;
     const code = await encodePack(pack);
-    expect(code[0]).toBe('z');
+    expect(code[0]).toBe('y');
     expect(await decodePack(code)).toEqual(pack);
     // The template fits comfortably inside the link budget.
     expect(code.length).toBeLessThan(LIMITS.link / 2);
   });
+  it('carries the draw limit in the link but not in the JSON', async () => {
+    const pack = { ...parsePack(JSON.stringify(SAMPLES.zh)).pack!, limit: 3 };
+    const back = await decodePack(await encodePack(pack));
+    expect(back!.limit).toBe(3);
+    expect(await encodePack(pack)).not.toBe(await encodePack({ ...pack, limit: undefined }));
+    expect(toJson(pack)).not.toContain('limit');
+  });
+  it('keeps rare characters, emoji, default rarities, single-character pictures and the limit', async () => {
+    const pack = parsePack(
+      JSON.stringify({
+        title: '𠮷野家と鱻🐟',
+        cards: [
+          { name: '貓咪', emoji: '貓', rarity: 'SSR', text: 'ABC 123、テスト。' },
+          { name: '狗', emoji: '🐶', rarity: 'N', color: 30 },
+          { name: '鳥', rarity: 'R' },
+        ],
+        limit: 5,
+      }),
+    ).pack!;
+    const back = (await decodePack(await encodePack(pack)))!;
+    expect(back.title).toBe('𠮷野家と鱻🐟');
+    expect(back.rarities).toEqual(pack.rarities);
+    expect(back.limit).toBe(5);
+    expect(back.cards.map((c) => [c.name, c.rarity, c.text, c.hue])).toEqual(pack.cards.map((c) => [c.name, c.rarity, c.text, c.hue]));
+    // A picture equal to the name's first character is left out of the link and drawn from the name instead.
+    expect(back.cards[0].emoji).toBe('');
+    expect(back.cards[1].emoji).toBe('🐶');
+  });
+  it('leaves room in the character table for later additions', async () => {
+    const { CHARSET_Y } = await import('./charset');
+    const chars = [...CHARSET_Y];
+    expect(new Set(chars).size).toBe(chars.length);
+    expect(chars.length).toBeLessThan(4096 - 1000);
+  });
   it('refuses broken or hostile links', async () => {
-    expect(await decodePack('zAAAA')).toBeNull();
-    expect(await decodePack('x123')).toBeNull();
-    const evil =
-      'u' +
-      Buffer.from(
-        JSON.stringify([
-          1,
-          '<img src=x onerror=alert(1)>',
-          '',
-          0,
-          [],
-          [
-            ['a', 0, '', ''],
-            ['b', 0, '', ''],
-            ['c', 0, '', ''],
-          ],
-        ]),
-      ).toString('base64url');
+    expect(await decodePack('yAAAA')).toBeNull();
+    expect(await decodePack('q123')).toBeNull();
+    const text =
+      ['<img src=x onerror=alert(1)>', '', '0', ''].join('\u001f') + '\u001e\u001e' + ['a\u001f0', 'b\u001f0', 'c\u001f0'].join('\u001d');
+    const evil = 'x' + Buffer.from(text).toString('base64url');
     // Text is kept as text (the page never puts it into HTML); the structure is validated like any input.
     expect((await decodePack(evil))!.title).toBe('<img src=x onerror=alert(1)>'.slice(0, LIMITS.title));
   });

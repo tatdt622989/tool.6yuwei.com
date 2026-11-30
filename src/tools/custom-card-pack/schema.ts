@@ -1,6 +1,7 @@
 // Custom card packs: the JSON a player (or an AI) writes, its validation, the compact form carried in share links, and
 // drawing. Everything a shared link brings in is untrusted, so it always goes back through the same validation.
 import type { Tier } from '../youtuber-gacha/logic';
+import { CHARSET_Y } from './charset.ts';
 
 /** Limits keep a pack small enough to fit in a share link that chat apps pass along intact. */
 export const LIMITS = {
@@ -26,6 +27,7 @@ export interface PackCard {
   name: string;
   /** Index into rarities (0 = rarest). */
   rarity: number;
+  /** The picture: an emoji, or a character or two. */
   emoji: string;
   text: string;
   /** Optional color of the card's picture, as a hue 0–359. */
@@ -38,7 +40,12 @@ export interface CustomPack {
   hue: number;
   rarities: Rarity[];
   cards: PackCard[];
+  /** How many cards each friend may draw from a shared link; unset = no limit. Set on the page, not in the JSON. */
+  limit?: number;
 }
+
+/** Limits the maker can put on a shared pack (cards per friend). */
+export const DRAW_LIMITS = [1, 3, 5, 10, 30] as const;
 
 export type IssueCode =
   | 'json'
@@ -79,7 +86,14 @@ export function graphemes(text: string): string[] {
 
 /** Trims, collapses whitespace and cuts to `max` visible characters; reports whether anything was cut. */
 function clip(value: unknown, max: number): [string, boolean] {
-  const text = typeof value === 'string' || typeof value === 'number' ? String(value).replace(/\s+/g, ' ').trim() : '';
+  // Control characters are removed: the share link uses some of them as separators.
+  const text =
+    typeof value === 'string' || typeof value === 'number'
+      ? String(value)
+          .replace(/[\u0000-\u001f\u007f]/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim()
+      : '';
   const g = graphemes(text);
   return g.length > max ? [g.slice(0, max).join(''), true] : [text, false];
 }
@@ -193,7 +207,10 @@ export function readPack(raw: unknown): { pack: CustomPack | null; issues: Issue
     return { pack: null, issues: [...issues, { level: 'error', code: 'tooFewCards', n: LIMITS.minCards }] };
 
   const hue = parseHue(get(o, 'color', 'hue')) ?? hashHue(title || cards[0].name);
-  return { pack: { title: title || cards[0].name, sub, hue, rarities, cards }, issues };
+  const pack: CustomPack = { title: title || cards[0].name, sub, hue, rarities, cards };
+  const limit = Number(get(o, 'limit', 'drawLimit'));
+  if (Number.isInteger(limit) && limit > 0) pack.limit = Math.min(limit, 999);
+  return { pack, issues };
 }
 
 /* ---------- Drawing ---------- */
@@ -237,33 +254,6 @@ export function ratesText(pack: CustomPack): string {
 
 /* ---------- Share links ---------- */
 
-type Compact = [1, string, string, number, [string, number][], [string, number, string, string, number?][]];
-
-function toCompact(p: CustomPack): Compact {
-  return [
-    1,
-    p.title,
-    p.sub,
-    p.hue,
-    p.rarities.map((r) => [r.name, r.weight]),
-    p.cards.map((c) => (c.hue === undefined ? [c.name, c.rarity, c.emoji, c.text] : [c.name, c.rarity, c.emoji, c.text, c.hue])),
-  ];
-}
-
-function fromCompact(c: unknown): unknown {
-  if (!Array.isArray(c) || c[0] !== 1) return null;
-  const [, title, subtitle, hue, rarities, cards] = c as Compact;
-  return {
-    title,
-    subtitle,
-    hue,
-    rarities: Array.isArray(rarities) ? rarities.map((r) => (Array.isArray(r) ? { name: r[0], weight: r[1] } : r)) : rarities,
-    cards: Array.isArray(cards)
-      ? cards.map((x) => (Array.isArray(x) ? { name: x[0], rarity: x[1], emoji: x[2], text: x[3], hue: x[4] } : x))
-      : cards,
-  };
-}
-
 const toB64 = (bytes: Uint8Array) => {
   let s = '';
   for (const b of bytes) s += String.fromCharCode(b);
@@ -276,11 +266,92 @@ async function pipe(bytes: Uint8Array, stream: CompressionStream | Decompression
   return new Uint8Array(await new Response(out).arrayBuffer());
 }
 
-/** The pack as a link-safe string: "z" + deflated, or "u" + plain where the browser cannot compress. */
+/*
+ * Link format "y" (current): the pack as text with control-character separators, each character written as 1 byte (ASCII),
+ * 2 bytes (one of the ~2,900 common characters in charset.ts, most common first, so they compress well; 4,096 positions,
+ * so the table can grow) or its UTF-8 bytes,
+ * then deflated and base64url'd. Default rarities and a picture equal to the name's first character are left out.
+ * "x" is the same without compression (old browsers).
+ */
+const TABLE = [...CHARSET_Y];
+const INDEX = new Map(TABLE.map((c, i) => [c, i]));
+const US = '\u001f',
+  RS = '\u001e',
+  GS = '\u001d';
+
+function packBytes(text: string): Uint8Array {
+  const out: number[] = [];
+  const utf8 = new TextEncoder();
+  for (const ch of text) {
+    const cp = ch.codePointAt(0)!;
+    const i = INDEX.get(ch);
+    if (cp < 0x80) out.push(cp);
+    else if (i !== undefined) out.push(0x80 + (i >> 8), i & 0xff);
+    else out.push(...utf8.encode(ch));
+  }
+  return Uint8Array.from(out);
+}
+
+function unpackBytes(b: Uint8Array): string {
+  const utf8 = new TextDecoder('utf-8', { fatal: true });
+  let text = '';
+  for (let k = 0; k < b.length;) {
+    const x = b[k];
+    if (x < 0x80) {
+      text += String.fromCharCode(x);
+      k++;
+    } else if (x <= 0x8f) {
+      const ch = TABLE[((x - 0x80) << 8) | (b[k + 1] ?? 0)];
+      if (ch === undefined) throw new Error('bad character');
+      text += ch;
+      k += 2;
+    } else if (x >= 0xc2) {
+      const n = x >= 0xf0 ? 4 : x >= 0xe0 ? 3 : 2;
+      text += utf8.decode(b.subarray(k, k + n));
+      k += n;
+    } else throw new Error('bad byte');
+  }
+  return text;
+}
+
+const sameRarities = (r: Rarity[]) =>
+  r.length === DEFAULT_RARITIES.length && r.every((x, i) => x.name === DEFAULT_RARITIES[i].name && x.weight === DEFAULT_RARITIES[i].weight);
+
+function toText(p: CustomPack): string {
+  const head = [p.title, p.sub, p.hue, p.limit ?? ''].join(US);
+  const rarities = sameRarities(p.rarities) ? '' : p.rarities.map((r) => r.name + US + r.weight).join(GS);
+  const cards = p.cards
+    .map((c) => [c.name, c.rarity, c.emoji === graphemes(c.name)[0] ? '' : c.emoji, c.text, c.hue ?? ''].join(US).replace(/\u001f+$/, ''))
+    .join(GS);
+  return [head, rarities, cards].join(RS);
+}
+
+function fromText(text: string): unknown {
+  const [head = '', rarities = '', cards = ''] = text.split(RS);
+  const [title, subtitle, hue, limit] = head.split(US);
+  return {
+    title,
+    subtitle,
+    hue: Number(hue),
+    limit: limit ? Number(limit) : undefined,
+    rarities: rarities
+      ? rarities.split(GS).map((r) => {
+          const [name, weight] = r.split(US);
+          return { name, weight: Number(weight) };
+        })
+      : undefined,
+    cards: cards.split(GS).map((c) => {
+      const [name, rarity, emoji, cardText, h] = c.split(US);
+      return { name, rarity: Number(rarity), emoji, text: cardText, hue: h ? Number(h) : undefined };
+    }),
+  };
+}
+
+/** The pack as a link-safe string (format "y"; "x" where the browser cannot compress). */
 export async function encodePack(pack: CustomPack): Promise<string> {
-  const bytes = new TextEncoder().encode(JSON.stringify(toCompact(pack)));
-  if (typeof CompressionStream !== 'undefined') return 'z' + toB64(await pipe(bytes, new CompressionStream('deflate-raw')));
-  return 'u' + toB64(bytes);
+  const bytes = packBytes(toText(pack));
+  if (typeof CompressionStream !== 'undefined') return 'y' + toB64(await pipe(bytes, new CompressionStream('deflate-raw')));
+  return 'x' + toB64(bytes);
 }
 
 /** Reads a pack from a link; null when it is broken. The result is validated like any other input. */
@@ -288,15 +359,16 @@ export async function decodePack(code: string): Promise<CustomPack | null> {
   try {
     const kind = code[0],
       body = fromB64(code.slice(1));
-    let bytes: Uint8Array;
-    if (kind === 'z') {
-      if (typeof DecompressionStream === 'undefined') return null;
-      // Refuse anything that inflates beyond any pack the limits allow.
-      bytes = await pipe(body, new DecompressionStream('deflate-raw'));
-    } else if (kind === 'u') bytes = body;
-    else return null;
+    const inflate = async () => {
+      if (typeof DecompressionStream === 'undefined') throw new Error('no decompression');
+      return pipe(body, new DecompressionStream('deflate-raw'));
+    };
+    if (kind !== 'y' && kind !== 'x') return null;
+    const bytes = kind === 'y' ? await inflate() : body;
+    // Refuse anything that inflates beyond any pack the limits allow.
     if (bytes.length > 64_000) return null;
-    return readPack(fromCompact(JSON.parse(new TextDecoder().decode(bytes)))).pack;
+    const raw = fromText(unpackBytes(bytes));
+    return readPack(raw).pack;
   } catch {
     return null;
   }
@@ -360,7 +432,7 @@ export function promptFor(lang: 'zh' | 'ja', theme: string, count: number): stri
     { "name": "N", "weight": 50 }
   ],
   "cards": [
-    { "name": "カード名（${LIMITS.name}文字以内）", "rarity": "SSR", "emoji": "カードを表す絵文字1つ", "text": "カードの説明（${LIMITS.text}文字以内）" }
+    { "name": "カード名（${LIMITS.name}文字以内）", "rarity": "SSR", "emoji": "カードの絵：絵文字1つ、または漢字やひらがな1文字", "text": "カードの説明（${LIMITS.text}文字以内）" }
   ]
 }
 
@@ -383,7 +455,7 @@ export function promptFor(lang: 'zh' | 'ja', theme: string, count: number): stri
     { "name": "N", "weight": 50 }
   ],
   "cards": [
-    { "name": "卡片名稱（${LIMITS.name} 字內）", "rarity": "SSR", "emoji": "代表這張卡的一個 emoji", "text": "卡片描述（${LIMITS.text} 字內）" }
+    { "name": "卡片名稱（${LIMITS.name} 字內）", "rarity": "SSR", "emoji": "卡面圖案：一個 emoji，或是一個字", "text": "卡片描述（${LIMITS.text} 字內）" }
   ]
 }
 

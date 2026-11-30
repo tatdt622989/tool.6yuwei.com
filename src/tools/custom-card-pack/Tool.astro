@@ -2,9 +2,10 @@
 // A card pack players define themselves: an AI prompt writes the JSON, the page validates it and plays it on the same 3D
 // pack as YouTuber 抽卡, and the whole pack travels in the share link's hash (#p=…), so friends can open and draw it.
 // Packs never reach the server. Pages showing a shared pack load no ads (noAdsWithHash in meta.ts).
+import { t } from '../../i18n/format';
 import { i18nAttrs, pickStrings, type ToolProps } from '../../i18n/tool';
 import i18n from './i18n';
-import { LIMITS } from './schema';
+import { DRAW_LIMITS, LIMITS } from './schema';
 
 type Props = ToolProps;
 const { locale = 'zh-TW' } = Astro.props;
@@ -16,6 +17,7 @@ const COUNTS = [10, 15, 20, 30, 40, LIMITS.cards];
   <section class="cp-shared" id="cp-shared" hidden>
     <span class="cp-badge">{s.sharedLabel}</span>
     <p>{s.sharedNote}</p>
+    <p class="cp-limit-note" id="cp-limit-note" hidden></p>
   </section>
   <section class="cp-friend" id="cp-friend" hidden>
     <p class="cp-friend-title" id="cp-friend-title"></p>
@@ -41,6 +43,11 @@ const COUNTS = [10, 15, 20, 30, 40, LIMITS.cards];
         ></path></svg
       >
     </button>
+    <div class="cp-locked" id="cp-locked" hidden>
+      <p class="cp-locked-title">{s.client.lockedTitle}</p>
+      <p class="cp-locked-hint" id="cp-locked-hint"></p>
+      <button class="btn primary" type="button" data-make-own>{s.makeOwn}</button>
+    </div>
     <div class="cp-stage-share" id="cp-stage-share" hidden>
       <button class="cp-share-big" type="button" id="cp-share-big">
         <svg viewBox="0 0 24 24" aria-hidden="true"
@@ -63,7 +70,9 @@ const COUNTS = [10, 15, 20, 30, 40, LIMITS.cards];
       <label><input type="radio" name="cp-mode" value="10" /><span>{s.mode10}</span></label>
     </div>
     <button class="btn primary" type="button" id="cp-go">{s.client.tear}</button>
+    <button class="btn" type="button" data-make-own hidden>{s.makeOwn}</button>
   </div>
+  <p class="cp-left" id="cp-left" hidden></p>
 
   <details class="cp-make" id="cp-make" open>
     <summary>{s.makeTitle}</summary>
@@ -91,6 +100,13 @@ const COUNTS = [10, 15, 20, 30, 40, LIMITS.cards];
       <p class="hint">{s.step2Hint}</p>
       <textarea id="cp-json" class="mono" rows="14" spellcheck="false" autocomplete="off"></textarea>
       <ul class="cp-issues" id="cp-issues"></ul>
+      <div class="cp-limit-row">
+        <label for="cp-limit">{s.limitLabel}</label>
+        <select id="cp-limit">
+          <option value="0">{s.limitNone}</option>
+          {DRAW_LIMITS.map((n) => <option value={n}>{t(s.limitUnit, { n })}</option>)}
+        </select>
+      </div>
       <div class="row cp-edit-actions">
         <button class="btn primary" type="button" id="cp-apply">{s.apply}</button>
         <button class="btn ghost" type="button" id="cp-sample">{s.loadSample}</button>
@@ -174,6 +190,15 @@ const COUNTS = [10, 15, 20, 30, 40, LIMITS.cards];
   let drawn: number[] = [];
   let busy = false;
   let fromLink = false;
+  /** Key for this pack's collection (the pack without its share limit), and how many cards a friend has used. */
+  let colKey = '';
+  let used = 0;
+  const limitEl = $<HTMLSelectElement>('#cp-limit', root);
+  limitEl.value = String(loadPref<number>('custom-card-pack-limit', 0) || 0);
+  /** A limit applies only to people who opened the pack from a shared link, never to its maker. */
+  const limited = () => fromLink && !!pack.limit;
+  const remaining = () => (limited() ? Math.max(0, pack.limit! - used) : Infinity);
+  const usedKey = () => `custom-card-pack-used-${packId(code)}`;
 
   const shareBase = () => `${location.origin}${location.pathname}`;
   const packLink = (cards: number[] = []) => `${shareBase()}#p=${code}${cards.length ? `&r=${cards.join('.')}` : ''}`;
@@ -267,7 +292,9 @@ const COUNTS = [10, 15, 20, 30, 40, LIMITS.cards];
   async function usePack(next: CustomPack) {
     pack = next;
     code = await encodePack(pack);
-    col = loadPref(`custom-card-pack-${packId(code)}`, { owned: {}, draws: 0 });
+    colKey = `custom-card-pack-${packId(await encodePack({ ...pack, limit: undefined }))}`;
+    used = limited() ? Number(loadPref<number>(usedKey(), 0)) || 0 : 0;
+    col = loadPref(colKey, { owned: {}, draws: 0 });
     if (!col || typeof col.owned !== 'object') col = { owned: {}, draws: 0 };
     $('#cp-summary', root).textContent = t(s.summary, { title: pack.title, n: pack.cards.length, rates: ratesText(pack) });
     renderBook();
@@ -291,6 +318,11 @@ const COUNTS = [10, 15, 20, 30, 40, LIMITS.cards];
     const { pack: next, issues } = parsePack(jsonEl.value);
     renderIssues(issues);
     if (!next) return false;
+    // The pack is now the player's own: no limit for them, and the share limit comes from the selector.
+    if (fromLink && source !== 'start') leaveLink();
+    const lim = Number(limitEl.value);
+    if (lim > 0) next.limit = lim;
+    else delete next.limit;
     await usePack(next);
     savePref(DRAFT, jsonEl.value);
     if (source !== 'start') track('custom_pack_apply', { cards: next.cards.length, source, fits: linkFits() });
@@ -312,9 +344,11 @@ const COUNTS = [10, 15, 20, 30, 40, LIMITS.cards];
       renderBook();
       track('custom_pack_reveal', { count: drawn.length });
     }
+    if (p === 'shown' || p === 'sealed') updateLimit();
   }
 
   function showHint(kind: HintKind | null) {
+    if (!$('#cp-locked', root).hidden) kind = null;
     hintEl.hidden = !kind;
     if (kind) hintEl.textContent = { tear: s.hintTear, flip: s.hintFlip, flipAll: s.hintFlipAll, zoom: s.hintZoom, open: s.hintOpen }[kind];
   }
@@ -325,15 +359,49 @@ const COUNTS = [10, 15, 20, 30, 40, LIMITS.cards];
     const before = new Set(Object.keys(col.owned).map(Number));
     for (const i of drawn) col.owned[i] = (col.owned[i] ?? 0) + 1;
     col.draws += drawn.length;
-    savePref(`custom-card-pack-${packId(code)}`, col);
+    savePref(colKey, col);
+    if (limited()) {
+      used += drawn.length;
+      savePref(usedKey(), used);
+      if (!remaining()) track('custom_pack_limit_reached', { limit: pack.limit });
+    }
     track('custom_pack_draw', { count: drawn.length, method, via: fromLink ? 'shared_link' : 'own' });
     return drawn.map((i) => ({ i, fresh: !before.has(i) }));
+  }
+
+  /** Shows what is left for a limited pack; once nothing is left the stage is locked. */
+  function updateLimit() {
+    const left = remaining();
+    const on = Number.isFinite(left);
+    const leftEl = $('#cp-left', root);
+    leftEl.hidden = !on;
+    leftEl.textContent = on ? (left ? t(s.left, { n: left }) : t(s.lockedHint, { n: pack.limit! })) : '';
+    // A ten-pack needs ten cards left.
+    const ten = $<HTMLInputElement>('input[name="cp-mode"][value="10"]', root);
+    ten.disabled = on && left < 10;
+    if (ten.disabled && mode === 10) {
+      mode = 1;
+      $<HTMLInputElement>('input[name="cp-mode"][value="1"]', root).checked = true;
+    }
+    const done = on && left === 0;
+    goBtn.hidden = done && phase !== 'closed';
+    $('.cp-actions [data-make-own]', root).toggleAttribute('hidden', !done);
+  }
+
+  function lockStage() {
+    $('#cp-locked-hint', root).textContent = t(s.lockedHint, { n: pack.limit! });
+    $('#cp-locked', root).hidden = false;
+    $('#cp-stage-share', root).hidden = true;
+    hintEl.hidden = true;
   }
 
   function newPack() {
     drawn = [];
     $('#cp-stage-share', root).hidden = true;
     stageEl.classList.remove('has-share');
+    $('#cp-locked', root).hidden = true;
+    updateLimit();
+    if (!remaining()) return lockStage();
     if (stage) void stage.setPack(packTheme(pack), packText());
     else {
       flat.replaceChildren();
@@ -344,6 +412,7 @@ const COUNTS = [10, 15, 20, 30, 40, LIMITS.cards];
   /** Without WebGL (or with reduced motion) the cards just appear, flipped, in the stage. */
   function drawFlat() {
     if (busy) return;
+    if (!remaining()) return lockStage();
     const cards = drawPack('button');
     flat.className = `cp-flat ${cards.length > 1 ? 'ten' : 'one'}`;
     flat.replaceChildren(...cards.map((c) => cardEl(c.i, { fresh: c.fresh, big: cards.length === 1 })));
@@ -353,6 +422,7 @@ const COUNTS = [10, 15, 20, 30, 40, LIMITS.cards];
       if (cards.length === 1) tilt(el);
     }
     goBtn.textContent = s.next;
+    updateLimit();
     $('#cp-stage-share', root).hidden = false;
     stageEl.classList.add('has-share');
     $('#cp-share-big-label', root).textContent = drawn.length > 1 ? s.shareBig10 : s.shareBig;
@@ -486,6 +556,29 @@ const COUNTS = [10, 15, 20, 30, 40, LIMITS.cards];
     if (await copyText(`${t(s.sharePackText, { title: pack.title })} ${packLink()}`)) flashButton(button, s.copied);
   });
 
+  /** The player starts making their own pack from a shared one: the link's banner, results and limit no longer apply. */
+  function leaveLink() {
+    fromLink = false;
+    $('#cp-shared', root).hidden = true;
+    $('#cp-friend', root).hidden = true;
+  }
+  for (const b of $$<HTMLButtonElement>('[data-make-own]', root))
+    b.addEventListener('click', () => {
+      track('custom_pack_make_own', { from: fromLink ? 'shared_link' : 'page' });
+      const make = $<HTMLDetailsElement>('#cp-make', root);
+      make.open = true;
+      make.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+    });
+  limitEl.addEventListener('change', async () => {
+    savePref('custom-card-pack-limit', Number(limitEl.value));
+    track('custom_pack_limit_set', { limit: Number(limitEl.value) });
+    if (fromLink) return;
+    const lim = Number(limitEl.value);
+    if (lim > 0) pack.limit = lim;
+    else delete pack.limit;
+    code = await encodePack(pack);
+  });
+
   /* ---------- Controls ---------- */
 
   let muted = loadPref<boolean>('youtuber-gacha-muted', false) === true;
@@ -560,6 +653,10 @@ const COUNTS = [10, 15, 20, 30, 40, LIMITS.cards];
       jsonEl.value = toJson(linked);
       await usePack(linked);
       $('#cp-shared', root).hidden = false;
+      if (linked.limit) {
+        $('#cp-limit-note', root).textContent = t(s.limitNote, { n: linked.limit });
+        $('#cp-limit-note', root).hidden = false;
+      }
       $<HTMLDetailsElement>('#cp-make', root).open = false;
       const friend = fromHash.drawn.filter((i) => i < linked.cards.length);
       if (friend.length) {
@@ -781,6 +878,51 @@ const COUNTS = [10, 15, 20, 30, 40, LIMITS.cards];
     flex: none;
     width: 22px;
     height: 22px;
+  }
+  /* A limited pack that has been drawn out. */
+  .cp-locked {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 10px;
+    padding: 24px;
+    background: rgb(12 10 28 / 0.82);
+    color: #fff;
+    text-align: center;
+  }
+  .cp-locked-title {
+    margin: 0;
+    font: 900 1.6rem/1.2 var(--display);
+    color: #ffd54a;
+  }
+  .cp-locked-hint {
+    margin: 0 0 6px;
+    max-width: 30em;
+    line-height: 1.6;
+  }
+  .cp-left {
+    margin: 8px 0 0;
+    text-align: center;
+    font-weight: 800;
+    color: #6a35d6;
+  }
+  .cp-limit-note {
+    flex-basis: 100%;
+    font-weight: 800;
+    color: #6a35d6;
+  }
+  .cp-limit-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    margin-top: 12px;
+  }
+  .cp-limit-row select {
+    width: auto;
   }
   .cp-actions {
     justify-content: center;
