@@ -18,34 +18,35 @@ import {
 describe('rankOf', () => {
   it('returns the official percent at each published cut point', () => {
     const cases: [number, number][] = [
-      [330_000, 10],
-      [381_000, 20],
-      [406_000, 25],
-      [432_000, 30],
-      [487_000, 40],
-      [546_000, 50],
-      [628_000, 60],
-      [753_000, 70],
-      [842_000, 75],
-      [959_000, 80],
-      [1_336_000, 90],
+      [343_000, 10],
+      [395_000, 20],
+      [419_000, 25],
+      [449_000, 30],
+      [503_000, 40],
+      [566_000, 50],
+      [648_000, 60],
+      [777_000, 70],
+      [871_000, 75],
+      [992_000, 80],
+      [1_374_000, 90],
     ];
     for (const [pay, pct] of cases) expect(rankOf(pay)).toEqual({ kind: 'within', pct });
   });
 
   it('interpolates between cut points', () => {
-    expect(rankOf(690_500).pct).toBe(65);
-    expect(rankOf(587_000).pct).toBe(55);
+    expect(rankOf(712_500).pct).toBe(65);
+    expect(rankOf(607_000).pct).toBe(55);
+    expect(rankOf(1_000_000).pct).toBe(80);
   });
 
   it('stops at the edges of the published data', () => {
-    expect(rankOf(329_999)).toEqual({ kind: 'below', pct: 10 });
-    expect(rankOf(1_336_001)).toEqual({ kind: 'above', pct: 90 });
+    expect(rankOf(342_999)).toEqual({ kind: 'below', pct: 10 });
+    expect(rankOf(1_374_001)).toEqual({ kind: 'above', pct: 90 });
   });
 
   it('never goes down as pay rises', () => {
     let last = 0;
-    for (let pay = 330_000; pay <= 1_336_000; pay += 1_000) {
+    for (let pay = 343_000; pay <= 1_374_000; pay += 1_000) {
       const { pct } = rankOf(pay);
       expect(pct).toBeGreaterThanOrEqual(last);
       last = pct;
@@ -68,16 +69,16 @@ describe('rankHistory', () => {
 
 describe('nextMilestone', () => {
   it('gives the next decile and the exact gap', () => {
-    expect(nextMilestone(600_000)).toEqual({ pct: 60, gap: 28_000 });
-    expect(nextMilestone(100_000)).toEqual({ pct: 10, gap: 230_000 });
+    expect(nextMilestone(600_000)).toEqual({ pct: 60, gap: 48_000 });
+    expect(nextMilestone(100_000)).toEqual({ pct: 10, gap: 243_000 });
   });
 
   it('moves on once a cut point is reached', () => {
-    expect(nextMilestone(546_000)?.pct).toBe(60);
+    expect(nextMilestone(566_000)?.pct).toBe(60);
   });
 
   it('is null past the last published decile', () => {
-    expect(nextMilestone(1_336_000)).toBeNull();
+    expect(nextMilestone(1_374_000)).toBeNull();
   });
 });
 
@@ -173,7 +174,7 @@ describe('data', () => {
   });
 
   it('matches the published latest figures', () => {
-    expect(LATEST.roc).toBe(113);
-    expect(toYuan(LATEST.d[4])).toBe(546_000);
+    expect(LATEST.roc).toBe(114);
+    expect(toYuan(LATEST.d[4])).toBe(566_000);
   });
 });
