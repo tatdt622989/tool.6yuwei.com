@@ -26,8 +26,11 @@ function fit(g: CanvasRenderingContext2D, text: string, max: number, size: numbe
   while (g.measureText(text).width > max && --s > 14);
 }
 
-function card(g: CanvasRenderingContext2D, face: FaceText, x: number, y: number, w: number, rot: number) {
-  const [c] = drawCardFace(face, { bake: true });
+/** A card for the share picture: a YouTuber face drawn here, or a ready-made picture with its size tier. */
+export type ShareCard = FaceText | { canvas: HTMLCanvasElement; tier: Tier };
+
+function card(g: CanvasRenderingContext2D, face: ShareCard, x: number, y: number, w: number, rot: number) {
+  const c = 'canvas' in face ? face.canvas : drawCardFace(face, { bake: true })[0];
   const h = (w * c.height) / c.width;
   g.save();
   g.translate(x, y);
@@ -47,7 +50,7 @@ function card(g: CanvasRenderingContext2D, face: FaceText, x: number, y: number,
   return h;
 }
 
-export function drawShare(faces: FaceText[], text: ShareText): HTMLCanvasElement {
+export function drawShare(faces: ShareCard[], text: ShareText): HTMLCanvasElement {
   const c = document.createElement('canvas');
   c.width = W;
   c.height = H;

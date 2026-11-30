@@ -561,3 +561,8 @@ input[type='color'] {
   letter-spacing: -0.02em;
   line-height: 1.1;
 }
+
+/* Pages showing player-made content (see noAdsWithHash) hide their ad boxes. */
+.ads-off .ad {
+  display: none !important;
+}

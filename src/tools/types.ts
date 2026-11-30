@@ -41,6 +41,11 @@ export interface ToolMeta {
   priority?: number;
   /** ISO date the tool was last meaningfully updated (sitemap / JSON-LD). */
   updated: string;
+  /**
+   * For tools that show what other players made, carried in the URL hash: when the hash contains this text the page loads
+   * no ads, so ads never sit next to content the site did not write.
+   */
+  noAdsWithHash?: string;
 }
 
 export function defineTool(meta: ToolMeta): ToolMeta {

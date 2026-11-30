@@ -1,0 +1,248 @@
+import { defineToolI18n } from '../../i18n/tool';
+import type { IssueCode } from './schema';
+
+export interface Strings {
+  makeTitle: string;
+  step1: string;
+  step1Hint: string;
+  themeLabel: string;
+  themePlaceholder: string;
+  countLabel: string;
+  copyPrompt: string;
+  showPrompt: string;
+  step2: string;
+  step2Hint: string;
+  apply: string;
+  loadSample: string;
+  download: string;
+  copyPack: string;
+  modeAria: string;
+  mode1: string;
+  mode10: string;
+  stageAria: string;
+  sound: string;
+  bookTitle: string;
+  sharedLabel: string;
+  sharedNote: string;
+  dialogAria: string;
+  close: string;
+  shareTitle: string;
+  notice: string;
+  client: {
+    tear: string;
+    flip: string;
+    flipAll: string;
+    next: string;
+    hintTear: string;
+    hintFlip: string;
+    hintFlipAll: string;
+    hintZoom: string;
+    hintOpen: string;
+    packSub: string;
+    packTear: string;
+    /** {n} */
+    contents: string;
+    /** {n} */
+    kinds: string;
+    /** {title} {n} {rates} */
+    summary: string;
+    /** {n} */
+    drawn: string;
+    /** {have} {total} */
+    progress: string;
+    applied: string;
+    copied: string;
+    tooLong: string;
+    noBrowser: string;
+    brokenLink: string;
+    issues: Record<IssueCode, string>;
+    fields: Record<'title' | 'subtitle' | 'name' | 'text', string>;
+    /** {n}: prefix for a card's field, e.g. 第 3 張卡的 */
+    cardN: string;
+    /** {title} */
+    friendTitle: string;
+    shareBig: string;
+    shareBig10: string;
+    shareTitle1: string;
+    shareTitle10: string;
+    shareNote: string;
+    /** {title} */
+    shareCta: string;
+    /** {title} {name} */
+    shareText: string;
+    /** {title} */
+    shareText10: string;
+    /** {title} */
+    sharePackText: string;
+    shareNative: string;
+    copyLink: string;
+    downloadImg: string;
+    resetConfirm: string;
+  };
+}
+
+export default defineToolI18n<Strings>({
+  'zh-TW': {
+    makeTitle: '做一套自己的卡包',
+    step1: '用 AI 產生卡片',
+    step1Hint: '填好主題和張數，複製提示詞貼到 ChatGPT、Gemini 或 Claude，它會回你一段 JSON。',
+    themeLabel: '卡包主題',
+    themePlaceholder: '例如：我家的貓、公司同事、寶可夢風格的台灣小吃',
+    countLabel: '張數',
+    copyPrompt: '複製提示詞',
+    showPrompt: '看提示詞內容',
+    step2: '貼上 JSON',
+    step2Hint: '把 AI 回的 JSON 整段貼進來（前後多出的文字沒關係），按「套用」就能抽。也可以直接修改範本。',
+    apply: '套用',
+    loadSample: '載入範本',
+    download: '下載 JSON',
+    copyPack: '複製卡包連結',
+    modeAria: '一包幾張',
+    mode1: '1 張',
+    mode10: '10 連抽',
+    stageAria: '卡包：往右滑過卡包上方就能拆開',
+    sound: '音效',
+    bookTitle: '卡片一覽',
+    sharedLabel: '玩家自製卡包',
+    sharedNote: '這個卡包是玩家自己做的，內容由製作者提供，與本站無關。',
+    dialogAria: '卡片',
+    close: '關閉',
+    shareTitle: '分享',
+    notice: '卡包資料只存在你的瀏覽器和分享連結裡，不會上傳到伺服器。',
+    client: {
+      tear: '拆卡包',
+      flip: '翻開卡片',
+      flipAll: '全部翻開',
+      next: '再開一包',
+      hintTear: '沿著虛線往右滑，拆開卡包',
+      hintFlip: '點卡片翻開',
+      hintFlipAll: '點卡片一張一張翻開',
+      hintZoom: '點卡片放大',
+      hintOpen: '點卡片看大圖',
+      packSub: '卡包',
+      packTear: '從這裡撕開',
+      contents: '內含 {n} 張卡片',
+      kinds: '共 {n} 種卡',
+      summary: '「{title}」共 {n} 張卡｜{rates}',
+      drawn: '已抽 {n} 次',
+      progress: '收集 {have}/{total}',
+      applied: '已套用',
+      copied: '已複製',
+      tooLong: '卡包太大，放不進網址：請減少卡片或縮短描述。還是可以在這台裝置上抽。',
+      noBrowser: '這個瀏覽器太舊，打不開分享的卡包，請換最新版的 Chrome、Safari 或 Edge。',
+      brokenLink: '這個分享連結不完整或已損壞，先換成範本卡包。',
+      issues: {
+        json: '看不懂這段 JSON：請確認整段都有貼上，或請 AI 只輸出 JSON。',
+        notObject: 'JSON 的最外層要是一個 { } 物件。',
+        noCards: '找不到 cards（卡片清單）。',
+        tooFewCards: '至少要有 {n} 張卡。',
+        tooManyCards: '最多 {n} 張卡，後面的先略過了。',
+        tooManyRarities: '稀有度最多 {n} 種，後面的先略過了。',
+        cut: '{where}{field}太長，已截短。',
+        unknownRarity: '第 {n} 張卡的稀有度「{v}」不在 rarities 裡，先當成最常見的一種。',
+        noRarity: '第 {n} 張卡沒有填稀有度，先當成最常見的一種。',
+        noName: '第 {n} 張卡沒有名稱，先略過了。',
+        dupName: '「{v}」出現不只一次。',
+        badWeight: '稀有度「{v}」的 weight 不是正數，先當成 1。',
+      },
+      fields: { title: '卡包名稱', subtitle: '副標', name: '卡片名稱', text: '卡片描述' },
+      cardN: '第 {n} 張卡的',
+      friendTitle: '朋友在「{title}」抽到了這些卡',
+      shareBig: '分享抽到的卡',
+      shareBig10: '分享 10 連抽結果',
+      shareTitle1: '我抽到了這張卡',
+      shareTitle10: '我的 10 連抽',
+      shareNote: '你會抽到哪張？',
+      shareCta: '免費拆「{title}」卡包 →',
+      shareText: '我在「{title}」卡包抽到「{name}」！換你抽抽看：',
+      shareText10: '我在「{title}」卡包拆了 10 連抽，你會抽到哪張？',
+      sharePackText: '我做了一套「{title}」卡包，來抽抽看：',
+      shareNative: '分享圖片',
+      copyLink: '複製連結',
+      downloadImg: '下載圖片',
+      resetConfirm: '確定要清除這個卡包的收集紀錄？',
+    },
+  },
+  ja: {
+    makeTitle: '自分のカードパックを作る',
+    step1: 'AI でカードを作る',
+    step1Hint: 'テーマと枚数を入れてプロンプトをコピーし、ChatGPT・Gemini・Claude に貼り付けると JSON が返ってきます。',
+    themeLabel: 'パックのテーマ',
+    themePlaceholder: '例：うちの猫、職場のメンバー、ご当地グルメ',
+    countLabel: '枚数',
+    copyPrompt: 'プロンプトをコピー',
+    showPrompt: 'プロンプトの中身を見る',
+    step2: 'JSON を貼り付ける',
+    step2Hint:
+      'AI が返した JSON をまるごと貼り付けて（前後の文章があっても大丈夫）「適用」を押すと引けます。テンプレートを直接書き換えても OK。',
+    apply: '適用',
+    loadSample: 'テンプレートを読み込む',
+    download: 'JSON を保存',
+    copyPack: 'パックのリンクをコピー',
+    modeAria: '1パックの枚数',
+    mode1: '1枚',
+    mode10: '10連',
+    stageAria: 'カードパック：上の部分を右へなぞると開けられます',
+    sound: '効果音',
+    bookTitle: 'カード一覧',
+    sharedLabel: 'プレイヤーが作ったパック',
+    sharedNote: 'このパックはプレイヤーが作ったもので、内容は作成者によるものです。当サイトとは関係ありません。',
+    dialogAria: 'カード',
+    close: '閉じる',
+    shareTitle: 'シェア',
+    notice: 'パックのデータはブラウザとシェアリンクの中だけにあり、サーバーには送られません。',
+    client: {
+      tear: 'パックを開ける',
+      flip: 'めくる',
+      flipAll: 'ぜんぶめくる',
+      next: '次のパック',
+      hintTear: '点線にそって右へなぞってパックを開けよう',
+      hintFlip: 'カードをタップしてめくる',
+      hintFlipAll: 'カードをタップして1枚ずつめくる',
+      hintZoom: 'タップで拡大',
+      hintOpen: 'タップで大きく表示',
+      packSub: 'カードパック',
+      packTear: 'ここから開けてね',
+      contents: '{n}枚入り',
+      kinds: '全{n}種',
+      summary: '「{title}」全{n}枚｜{rates}',
+      drawn: '{n} 回引いた',
+      progress: 'コレクション {have}/{total}',
+      applied: '適用しました',
+      copied: 'コピーしました',
+      tooLong: 'パックが大きすぎてリンクに入りません。カードを減らすか説明を短くしてください。この端末では引けます。',
+      noBrowser: 'このブラウザは古いため、シェアされたパックを開けません。最新の Chrome・Safari・Edge でお試しください。',
+      brokenLink: 'シェアリンクが壊れているため、テンプレートのパックを表示しています。',
+      issues: {
+        json: 'JSON として読めません。全部貼り付けたか、AI に JSON だけを出力させたか確認してください。',
+        notObject: 'JSON のいちばん外側は { } のオブジェクトにしてください。',
+        noCards: 'cards（カードの一覧）が見つかりません。',
+        tooFewCards: 'カードは {n} 枚以上必要です。',
+        tooManyCards: 'カードは最大 {n} 枚です。残りは省きました。',
+        tooManyRarities: 'レアリティは最大 {n} 種類です。残りは省きました。',
+        cut: '{where}{field}が長すぎるので短くしました。',
+        unknownRarity: '{n} 枚目のレアリティ「{v}」が rarities にないので、いちばん出やすいものにしました。',
+        noRarity: '{n} 枚目にレアリティがないので、いちばん出やすいものにしました。',
+        noName: '{n} 枚目に名前がないので省きました。',
+        dupName: '「{v}」が重複しています。',
+        badWeight: 'レアリティ「{v}」の weight が正の数ではないので 1 にしました。',
+      },
+      fields: { title: 'パック名', subtitle: 'サブタイトル', name: 'カード名', text: 'カードの説明' },
+      cardN: '{n} 枚目の',
+      friendTitle: '友だちが「{title}」で引いたカード',
+      shareBig: '引いたカードをシェア',
+      shareBig10: '10連の結果をシェア',
+      shareTitle1: '引いたカードはこれ',
+      shareTitle10: '10連ガチャの結果',
+      shareNote: 'あなたは何を引く？',
+      shareCta: '「{title}」パックを無料で開けよう →',
+      shareText: '「{title}」パックで「{name}」を引いた！あなたも引いてみて：',
+      shareText10: '「{title}」パックで10連を引いた！あなたは何が出る？',
+      sharePackText: '「{title}」カードパックを作ったので引いてみて：',
+      shareNative: '画像をシェア',
+      copyLink: 'リンクをコピー',
+      downloadImg: '画像を保存',
+      resetConfirm: 'このパックのコレクションを消しますか？',
+    },
+  },
+});

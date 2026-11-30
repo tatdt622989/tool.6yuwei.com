@@ -27,6 +27,8 @@ interface Props {
   jsonLd?: (Record<string, unknown> | null)[];
   noindex?: boolean;
   activeCategory?: string;
+  /** No ads on this page view when the URL hash contains this text (player-made content carried in the hash). */
+  noAdsWithHash?: string;
 }
 
 const {
@@ -39,6 +41,7 @@ const {
   jsonLd = [],
   noindex = false,
   activeCategory,
+  noAdsWithHash = '',
 } = Astro.props;
 const alternates: Alternates = Astro.props.alternates ?? { [locale]: path };
 
@@ -96,8 +99,10 @@ const manifest = localePath(locale, '/manifest.webmanifest');
           <meta name="google-adsense-account" content={ads.client} />
           <link rel="preconnect" href="https://pagead2.googlesyndication.com" crossorigin />
           {/* Only the production host loads ads, so local dev and preview servers don't inflate AdSense page views. */}
-          <script is:inline define:vars={{ client: ads.client, host: new URL(site.url).hostname }}>
-            if (location.hostname === host) {
+          <script is:inline define:vars={{ client: ads.client, host: new URL(site.url).hostname, skip: noAdsWithHash }}>
+            // Pages showing player-made content from the URL hash load no ads, and their ad boxes are hidden.
+            if (skip && location.hash.indexOf(skip) !== -1) document.documentElement.classList.add('ads-off');
+            if (location.hostname === host && !document.documentElement.classList.contains('ads-off')) {
               var s = document.createElement('script');
               s.async = true;
               s.crossOrigin = 'anonymous';
@@ -151,9 +156,10 @@ const manifest = localePath(locale, '/manifest.webmanifest');
     {
       ads.client && (
         <script is:inline>
-          document.querySelectorAll('ins.adsbygoogle:not([data-adsbygoogle-status])').forEach(function () {
-            (window.adsbygoogle = window.adsbygoogle || []).push({});
-          });
+          if (!document.documentElement.classList.contains('ads-off'))
+            document.querySelectorAll('ins.adsbygoogle:not([data-adsbygoogle-status])').forEach(function () {
+              (window.adsbygoogle = window.adsbygoogle || []).push({});
+            });
         </script>
       )
     }

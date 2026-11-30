@@ -49,6 +49,7 @@ const conversionLinks = locale === 'zh-TW' && ['unit-converter', 'ping-converter
   path={toolPath(tool.slug, locale)}
   ogImage={`/og/${locale}/${tool.slug}.png`}
   activeCategory={category.id}
+  noAdsWithHash={tool.noAdsWithHash}
   jsonLd={[toolJsonLd(tool, category), breadcrumbJsonLd(crumbs), faqJsonLd(tool.faq)]}
 >
   <div class="container layout">

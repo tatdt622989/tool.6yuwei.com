@@ -25,6 +25,8 @@ export const THEMES: Record<'all' | Category, PackTheme> = {
 };
 
 export interface PackText {
+  /** Series name printed on the pack; CREATOR CARDS by default. */
+  brand?: string;
   title: string;
   sub: string;
   category: string;
@@ -54,27 +56,27 @@ if (typeof CanvasRenderingContext2D !== 'undefined' && !CanvasRenderingContext2D
   };
 }
 
-const font = () => getComputedStyle(document.documentElement).getPropertyValue('--display').trim() || 'system-ui, sans-serif';
+export const font = () => getComputedStyle(document.documentElement).getPropertyValue('--display').trim() || 'system-ui, sans-serif';
 
-function canvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
+export function canvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
   return [c, c.getContext('2d')!];
 }
 
-function rng(seed: number) {
+export function rng(seed: number) {
   let s = seed >>> 0;
   return () => (s = (s * 1_664_525 + 1_013_904_223) >>> 0) / 2 ** 32;
 }
 
-function roundRect(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+export function roundRect(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
   g.beginPath();
   g.roundRect(x, y, w, h, r);
 }
 
 /** Fits text on one line by shrinking the font, never below `min`. */
-function fitText(g: CanvasRenderingContext2D, text: string, max: number, size: number, weight = 800, min = 10) {
+export function fitText(g: CanvasRenderingContext2D, text: string, max: number, size: number, weight = 800, min = 10) {
   let s = size;
   do g.font = `${weight} ${s}px ${font()}`;
   while (g.measureText(text).width > max && --s > min);
@@ -82,7 +84,7 @@ function fitText(g: CanvasRenderingContext2D, text: string, max: number, size: n
 }
 
 /** Splits a name into at most two lines that fit `max` at the current font. */
-function wrap(g: CanvasRenderingContext2D, text: string, max: number): string[] {
+export function wrap(g: CanvasRenderingContext2D, text: string, max: number): string[] {
   if (g.measureText(text).width <= max) return [text];
   const chars = [...text];
   let line = '';
@@ -164,7 +166,7 @@ function crimpBands(g: CanvasRenderingContext2D) {
   }
 }
 
-function emblem(g: CanvasRenderingContext2D, x: number, y: number, r: number, th: PackTheme) {
+export function emblem(g: CanvasRenderingContext2D, x: number, y: number, r: number, th: PackTheme) {
   g.save();
   g.translate(x, y);
   g.fillStyle = th.ink;
@@ -210,7 +212,7 @@ export function drawPackFront(th: PackTheme, text: PackText): HTMLCanvasElement 
   emblem(g, 92, py(0.53), 34, th);
   g.font = `800 34px ${F}`;
   g.fillStyle = '#fff';
-  g.fillText('CREATOR CARDS', 140, py(0.53) + 12);
+  g.fillText(text.brand ?? 'CREATOR CARDS', 140, py(0.53) + 12);
 
   // A fan of three face-down cards.
   g.save();
@@ -327,7 +329,7 @@ export function drawPackBack(th: PackTheme, text: PackText): HTMLCanvasElement {
   emblem(g, PX / 2, py(0.36), 90, th);
   g.font = `800 40px ${F}`;
   g.fillStyle = '#fff';
-  g.fillText('CREATOR CARDS', PX / 2, py(0.36) + 150);
+  g.fillText(text.brand ?? 'CREATOR CARDS', PX / 2, py(0.36) + 150);
   return c;
 }
 
@@ -365,11 +367,11 @@ export function drawPackBump(back: boolean): HTMLCanvasElement {
 }
 
 export const CARD = { w: 0.714, h: 1, r: 0.045, depth: 0.008 } as const;
-const CX = 640,
+export const CX = 640,
   CY = 896;
 
 /** Frame colors per channel size: light edge, body, shadow, the bevel line and the label color. */
-const TIER: Record<Tier, { a: string; b: string; c: string; line: string; ink: string }> = {
+export const TIER: Record<Tier, { a: string; b: string; c: string; line: string; ink: string }> = {
   XL: { a: '#fff3c4', b: '#e2ae45', c: '#8d5f0e', line: '#fff7dc', ink: '#8d5f0e' },
   L: { a: '#f0e2ff', b: '#9a60ff', c: '#4320ad', line: '#f5ecff', ink: '#5b2dc9' },
   M: { a: '#ddf2ff', b: '#58a6ef', c: '#1c58ad', line: '#ecf8ff', ink: '#1f62c0' },
@@ -440,7 +442,7 @@ export function drawHoloPattern(): HTMLCanvasElement {
 }
 
 /** Bakes a still rainbow foil over the masked areas, for pictures that do not move (share picture). */
-function bakeFoil(g: CanvasRenderingContext2D, tier: Tier, clip: (g: CanvasRenderingContext2D) => void) {
+export function bakeFoil(g: CanvasRenderingContext2D, tier: Tier, clip: (g: CanvasRenderingContext2D) => void) {
   const strength = { XL: 0.75, L: 0.5, M: 0.3, S: 0 }[tier];
   if (!strength) return;
   const [layer, lg] = canvas(CX, CY);
@@ -459,8 +461,8 @@ function bakeFoil(g: CanvasRenderingContext2D, tier: Tier, clip: (g: CanvasRende
   g.restore();
 }
 
-const PAD = 22;
-const ART = { x: 40, y: 104, w: CX - 80, h: 368 };
+export const PAD = 22;
+export const ART = { x: 40, y: 104, w: CX - 80, h: 368 };
 
 /**
  * Card face plus a matching map for the 3D material: R = holo foil mask, G = roughness, B = metalness.
@@ -712,9 +714,11 @@ export function drawCardFace(t: FaceText, { bake = false } = {}): [HTMLCanvasEle
   return [c, m];
 }
 
-let backCache: HTMLCanvasElement | null = null;
-export function drawCardBack(): HTMLCanvasElement {
-  if (backCache) return backCache;
+const backCache = new Map<string, HTMLCanvasElement>();
+/** The shared card back; `label` is the series name across it. */
+export function drawCardBack(label = 'CREATOR CARDS'): HTMLCanvasElement {
+  const cached = backCache.get(label);
+  if (cached) return cached;
   const [c, g] = canvas(CX, CY);
   const bg = g.createLinearGradient(0, 0, CX, CY);
   bg.addColorStop(0, '#1b1446');
@@ -743,8 +747,10 @@ export function drawCardBack(): HTMLCanvasElement {
   g.fillStyle = '#fff';
   g.textAlign = 'center';
   g.font = `900 40px ${font()}`;
-  g.fillText('CREATOR CARDS', CX / 2, CY / 2 + 170);
-  return (backCache = c);
+  fitText(g, label, CX - 140, 40, 900);
+  g.fillText(label, CX / 2, CY / 2 + 170);
+  backCache.set(label, c);
+  return c;
 }
 
 /** Soft round sprite used for glows and sparkles. */

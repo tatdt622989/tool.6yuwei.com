@@ -28,9 +28,12 @@ export type Phase = 'sealed' | 'tearing' | 'opening' | 'closed' | 'shown';
 export type OpenMethod = 'swipe' | 'button' | 'tap';
 export type HintKind = 'tear' | 'flip' | 'flipAll' | 'zoom' | 'open';
 
+/** A card to show: either a YouTuber face drawn here, or a ready-made face (art: picture and material map) with its size tier. */
 export interface Drawn {
   id: string;
-  face: FaceText;
+  face?: FaceText;
+  tier?: Tier;
+  art?: [HTMLCanvasElement, HTMLCanvasElement];
 }
 
 export interface StageHooks {
@@ -311,6 +314,8 @@ export class Stage {
     private host: HTMLElement,
     private canvas: HTMLCanvasElement,
     private hooks: StageHooks,
+    /** backLabel: the series name across the card backs (CREATOR CARDS by default). */
+    options: { backLabel?: string } = {},
   ) {
     this.renderer = new THREE.WebGLRenderer({
       canvas,
@@ -337,7 +342,7 @@ export class Stage {
       t.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
       return t;
     };
-    this.backTex = tex(drawCardBack());
+    this.backTex = tex(drawCardBack(options.backLabel));
     this.patternTex = tex(drawHoloPattern(), false);
     this.patternTex.wrapS = this.patternTex.wrapT = THREE.RepeatWrapping;
     // Opaque background drawn by WebGL: additive glows on a transparent canvas would darken the page behind it.
@@ -743,12 +748,12 @@ export class Stage {
     const aniso = this.renderer.capabilities.getMaxAnisotropy();
     const { hidden, edgeMat } = this.edgeMats;
     this.cards = drawn.map((d, i) => {
-      const [faceC, mrC] = drawCardFace(d.face);
+      const [faceC, mrC] = d.art ?? drawCardFace(d.face!);
       const map = new THREE.CanvasTexture(faceC);
       map.colorSpace = THREE.SRGBColorSpace;
       map.anisotropy = aniso;
       const mr = new THREE.CanvasTexture(mrC);
-      const r = d.face.tier;
+      const r = d.tier ?? d.face!.tier;
       const holo = {
         uTilt: { value: new THREE.Vector2() },
         uTime: { value: 0 },

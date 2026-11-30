@@ -1,0 +1,1029 @@
+---
+// A card pack players define themselves: an AI prompt writes the JSON, the page validates it and plays it on the same 3D
+// pack as YouTuber 抽卡, and the whole pack travels in the share link's hash (#p=…), so friends can open and draw it.
+// Packs never reach the server. Pages showing a shared pack load no ads (noAdsWithHash in meta.ts).
+import { i18nAttrs, pickStrings, type ToolProps } from '../../i18n/tool';
+import i18n from './i18n';
+import { LIMITS } from './schema';
+
+type Props = ToolProps;
+const { locale = 'zh-TW' } = Astro.props;
+const s = pickStrings(i18n, locale);
+const COUNTS = [10, 15, 20, 30, 40, LIMITS.cards];
+---
+
+<div class="tool cp" data-tool="custom-card-pack" {...i18nAttrs(locale, s.client)}>
+  <section class="cp-shared" id="cp-shared" hidden>
+    <span class="cp-badge">{s.sharedLabel}</span>
+    <p>{s.sharedNote}</p>
+  </section>
+  <section class="cp-friend" id="cp-friend" hidden>
+    <p class="cp-friend-title" id="cp-friend-title"></p>
+    <div class="cp-friend-cards" id="cp-friend-cards"></div>
+  </section>
+  <p class="cp-alert" id="cp-alert" role="status" hidden></p>
+
+  <p class="cp-summary" id="cp-summary"></p>
+
+  <div class="cp-stage" id="cp-stage">
+    <canvas class="cp-canvas" id="cp-canvas" role="img" aria-label={s.stageAria}></canvas>
+    <div class="cp-flat" id="cp-flat" hidden></div>
+    <p class="cp-hint" id="cp-hint" hidden></p>
+    <button class="cp-sound" type="button" id="cp-sound" aria-pressed="true" aria-label={s.sound} title={s.sound}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"
+        ><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"></path><path
+          class="on"
+          d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"></path><path class="off" d="M16.5 9.5l5 5m0-5l-5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+        ></path></svg
+      >
+    </button>
+    <div class="cp-stage-share" id="cp-stage-share" hidden>
+      <button class="cp-share-big" type="button" id="cp-share-big">
+        <svg viewBox="0 0 24 24" aria-hidden="true"
+          ><path
+            d="M12 3v12M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.4"
+            stroke-linecap="round"
+            stroke-linejoin="round"></path></svg
+        >
+        <span id="cp-share-big-label">{s.client.shareBig}</span>
+      </button>
+    </div>
+  </div>
+
+  <div class="row cp-actions">
+    <div class="seg" role="radiogroup" aria-label={s.modeAria}>
+      <label><input type="radio" name="cp-mode" value="1" checked /><span>{s.mode1}</span></label>
+      <label><input type="radio" name="cp-mode" value="10" /><span>{s.mode10}</span></label>
+    </div>
+    <button class="btn primary" type="button" id="cp-go">{s.client.tear}</button>
+  </div>
+
+  <details class="cp-make" id="cp-make" open>
+    <summary>{s.makeTitle}</summary>
+    <div class="cp-step">
+      <h3>1. {s.step1}</h3>
+      <p class="hint">{s.step1Hint}</p>
+      <div class="cp-prompt-row">
+        <div class="field cp-theme">
+          <label for="cp-theme">{s.themeLabel}</label>
+          <input type="text" id="cp-theme" maxlength="60" placeholder={s.themePlaceholder} autocomplete="off" />
+        </div>
+        <div class="field cp-count">
+          <label for="cp-count">{s.countLabel}</label>
+          <select id="cp-count">{COUNTS.map((n) => <option value={n} selected={n === 20}>{n}</option>)}</select>
+        </div>
+        <button class="btn primary" type="button" id="cp-copy-prompt">{s.copyPrompt}</button>
+      </div>
+      <details class="cp-prompt-box">
+        <summary>{s.showPrompt}</summary>
+        <pre class="cp-prompt" id="cp-prompt"></pre>
+      </details>
+    </div>
+    <div class="cp-step">
+      <h3>2. {s.step2}</h3>
+      <p class="hint">{s.step2Hint}</p>
+      <textarea id="cp-json" class="mono" rows="14" spellcheck="false" autocomplete="off"></textarea>
+      <ul class="cp-issues" id="cp-issues"></ul>
+      <div class="row cp-edit-actions">
+        <button class="btn primary" type="button" id="cp-apply">{s.apply}</button>
+        <button class="btn ghost" type="button" id="cp-sample">{s.loadSample}</button>
+        <button class="btn ghost" type="button" id="cp-download">{s.download}</button>
+        <button class="btn ghost" type="button" id="cp-copy-pack">{s.copyPack}</button>
+      </div>
+    </div>
+  </details>
+
+  <section class="cp-book" aria-labelledby="cp-book-title">
+    <div class="row between">
+      <h2 class="cp-h" id="cp-book-title">{s.bookTitle}</h2>
+      <span class="hint" id="cp-progress"></span>
+    </div>
+    <div class="cp-grid" id="cp-grid"></div>
+  </section>
+
+  <p class="hint cp-notice">{s.notice}</p>
+
+  <dialog class="cp-dialog" id="cp-dialog" aria-label={s.dialogAria}>
+    <div class="cp-dialog-body" id="cp-dialog-body"></div>
+    <div class="row"><button class="btn small ghost" type="button" id="cp-dialog-close">{s.close}</button></div>
+  </dialog>
+
+  <dialog class="cp-dialog cp-share-dialog" id="cp-share-dialog" aria-label={s.shareTitle}>
+    <img class="cp-share-img" id="cp-share-img" alt="" width="1080" height="1350" />
+    <p class="cp-share-note" id="cp-share-note" hidden></p>
+    <div class="row cp-share-main">
+      <button class="btn small primary" type="button" id="cp-share-native" hidden>{s.client.shareNative}</button>
+      <a class="btn small" id="cp-share-download" href="#" download="card-pack.png">{s.client.downloadImg}</a>
+      <button class="btn small" type="button" id="cp-share-copy">{s.client.copyLink}</button>
+    </div>
+    <div class="row cp-share-social" id="cp-share-social">
+      <a class="btn small ghost" data-social="x" href="#" target="_blank" rel="noopener">X</a>
+      <a class="btn small ghost" data-social="facebook" href="#" target="_blank" rel="noopener">Facebook</a>
+      <a class="btn small ghost" data-social="line" href="#" target="_blank" rel="noopener">LINE</a>
+      <a class="btn small ghost" data-social="threads" href="#" target="_blank" rel="noopener">Threads</a>
+    </div>
+    <div class="row"><button class="btn small ghost" type="button" id="cp-share-close">{s.close}</button></div>
+  </dialog>
+
+</div>
+
+<script>
+  import { $, $$, copyText, downloadBlob, flashButton, loadPref, savePref } from '../../lib/client';
+  import { track } from '../../lib/analytics';
+  import { readI18n } from '../../i18n/client';
+  import { t } from '../../i18n/format';
+  import type { Strings } from './i18n';
+  import * as sfx from '../youtuber-gacha/sfx';
+  import type { HintKind, OpenMethod, Phase, Stage } from '../youtuber-gacha/stage3d';
+  import { drawShare, socialLinks, toBlob } from '../youtuber-gacha/share';
+  import { drawHoloPattern } from '../youtuber-gacha/art';
+  import { drawCustomFace, packTheme } from './art';
+  import { decodePack, drawCards, encodePack, LIMITS, packId, parsePack, promptFor, ratesText, readHash, tierFor, toJson, type CustomPack, type Issue } from './schema';
+  import { SAMPLES } from './samples';
+
+  const root = $('[data-tool="custom-card-pack"]');
+  const { locale, s } = readI18n<Strings['client']>(root);
+  const lang = locale === 'ja' ? 'ja' : 'zh';
+  const stageEl = $('#cp-stage', root);
+  const canvas = $<HTMLCanvasElement>('#cp-canvas', root);
+  const hintEl = $('#cp-hint', root);
+  const flat = $('#cp-flat', root);
+  const goBtn = $<HTMLButtonElement>('#cp-go', root);
+  const jsonEl = $<HTMLTextAreaElement>('#cp-json', root);
+  const issuesEl = $('#cp-issues', root);
+  const alertEl = $('#cp-alert', root);
+  const grid = $('#cp-grid', root);
+  const dialog = $<HTMLDialogElement>('#cp-dialog', root);
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const DRAFT = `custom-card-pack-draft-${lang}`;
+  root.style.setProperty('--cp-pattern', `url(${drawHoloPattern().toDataURL()})`);
+
+  let pack: CustomPack = parsePack(JSON.stringify(SAMPLES[lang])).pack!;
+  let code = '';
+  let col: { owned: Record<number, number>; draws: number } = { owned: {}, draws: 0 };
+  let mode: 1 | 10 = 1;
+  let phase: Phase = 'sealed';
+  let stage: Stage | null = null;
+  let drawn: number[] = [];
+  let busy = false;
+  let fromLink = false;
+
+  const shareBase = () => `${location.origin}${location.pathname}`;
+  const packLink = (cards: number[] = []) => `${shareBase()}#p=${code}${cards.length ? `&r=${cards.join('.')}` : ''}`;
+  const linkFits = () => packLink(Array(10).fill(LIMITS.cards)).length <= LIMITS.link;
+  const tierOf = (i: number) => tierFor(pack.cards[i].rarity, pack.rarities.length);
+
+  function face(i: number, { fresh = false, bake = false } = {}) {
+    const c = pack.cards[i];
+    const n = String(pack.cards.length).length;
+    return drawCustomFace(
+      {
+        name: c.name,
+        emoji: c.emoji,
+        text: c.text,
+        hue: c.hue ?? (pack.hue + i * 47) % 360,
+        rarityName: pack.rarities[c.rarity].name,
+        tier: tierOf(i),
+        number: `No.${String(i + 1).padStart(n, '0')} / ${pack.cards.length}`,
+        packTitle: pack.title,
+        fresh,
+      },
+      { bake },
+    );
+  }
+
+  /** A page card: the drawn face with the foil and glare layers (same look as the 3D card). */
+  function cardEl(i: number, { fresh = false, big = false } = {}): HTMLElement {
+    const el = document.createElement('article');
+    el.className = `cp-card r-${tierOf(i)}${big ? ' big' : ''}`;
+    el.dataset.i = String(i);
+    el.setAttribute('role', 'img');
+    el.setAttribute('aria-label', `${pack.cards[i].name}・${pack.rarities[pack.cards[i].rarity].name}`);
+    let [cv] = face(i, { fresh });
+    if (!big) {
+      const small = document.createElement('canvas');
+      small.width = 320;
+      small.height = 448;
+      small.getContext('2d')!.drawImage(cv, 0, 0, 320, 448);
+      cv = small;
+    }
+    cv.className = 'cp-face';
+    const holo = document.createElement('span'),
+      shine = document.createElement('span');
+    holo.className = 'cp-holo';
+    shine.className = 'cp-shine';
+    el.append(cv, holo, shine);
+    return el;
+  }
+
+  function tilt(el: HTMLElement) {
+    if (reduced) return;
+    el.addEventListener('pointermove', (e) => {
+      const b = el.getBoundingClientRect(),
+        x = (e.clientX - b.left) / b.width,
+        y = (e.clientY - b.top) / b.height;
+      el.style.setProperty('--rx', `${(0.5 - y) * 16}deg`);
+      el.style.setProperty('--ry', `${(x - 0.5) * 20}deg`);
+      el.style.setProperty('--mx', `${x * 100}%`);
+      el.style.setProperty('--my', `${y * 100}%`);
+    });
+    el.addEventListener('pointerleave', () => ['--rx', '--ry'].forEach((p) => el.style.setProperty(p, '0deg')));
+  }
+
+  function showCard(i: number) {
+    const el = cardEl(i, { big: true });
+    $('#cp-dialog-body', root).replaceChildren(el);
+    tilt(el);
+    dialog.showModal();
+  }
+
+  function alertMsg(text: string) {
+    alertEl.textContent = text;
+    alertEl.hidden = !text;
+  }
+
+  /* ---------- Pack ---------- */
+
+  function packText() {
+    return {
+      brand: 'ORIGINAL CARDS',
+      title: pack.title,
+      sub: pack.sub || s.packSub,
+      category: t(s.kinds, { n: pack.cards.length }),
+      count: mode,
+      tear: s.packTear,
+      contents: t(s.contents, { n: mode }),
+      rates: ratesText(pack),
+    };
+  }
+
+  async function usePack(next: CustomPack) {
+    pack = next;
+    code = await encodePack(pack);
+    col = loadPref(`custom-card-pack-${packId(code)}`, { owned: {}, draws: 0 });
+    if (!col || typeof col.owned !== 'object') col = { owned: {}, draws: 0 };
+    $('#cp-summary', root).textContent = t(s.summary, { title: pack.title, n: pack.cards.length, rates: ratesText(pack) });
+    renderBook();
+    newPack();
+  }
+
+  function renderIssues(issues: Issue[]) {
+    issuesEl.replaceChildren(
+      ...issues.map((is) => {
+        const li = document.createElement('li');
+        li.className = is.level === 'error' ? 'err' : 'warn';
+        const field = is.v && is.code === 'cut' ? (s.fields[is.v as keyof typeof s.fields] ?? is.v) : '';
+        const where = is.code === 'cut' && is.n ? t(s.cardN, { n: is.n }) : '';
+        li.textContent = t(s.issues[is.code], { n: is.n ?? '', v: is.v ?? '', field, where });
+        return li;
+      }),
+    );
+  }
+
+  async function apply(source: 'button' | 'sample' | 'start') {
+    const { pack: next, issues } = parsePack(jsonEl.value);
+    renderIssues(issues);
+    if (!next) return false;
+    await usePack(next);
+    savePref(DRAFT, jsonEl.value);
+    if (source !== 'start') track('custom_pack_apply', { cards: next.cards.length, source, fits: linkFits() });
+    if (!linkFits()) issuesEl.append(Object.assign(document.createElement('li'), { className: 'warn', textContent: s.tooLong }));
+    return true;
+  }
+
+  /* ---------- Stage ---------- */
+
+  function setPhase(p: Phase) {
+    phase = p;
+    goBtn.textContent = { sealed: s.tear, tearing: s.tear, opening: s.tear, closed: mode === 1 ? s.flip : s.flipAll, shown: s.next }[p];
+    goBtn.disabled = p === 'opening';
+    const sharing = p === 'shown' && drawn.length > 0;
+    $('#cp-stage-share', root).hidden = !sharing;
+    stageEl.classList.toggle('has-share', sharing);
+    if (sharing) $('#cp-share-big-label', root).textContent = drawn.length > 1 ? s.shareBig10 : s.shareBig;
+    if (p === 'shown') {
+      renderBook();
+      track('custom_pack_reveal', { count: drawn.length });
+    }
+  }
+
+  function showHint(kind: HintKind | null) {
+    hintEl.hidden = !kind;
+    if (kind) hintEl.textContent = { tear: s.hintTear, flip: s.hintFlip, flipAll: s.hintFlipAll, zoom: s.hintZoom, open: s.hintOpen }[kind];
+  }
+
+  /** Draws a pack's cards and records them in this pack's collection. */
+  function drawPack(method: OpenMethod) {
+    drawn = drawCards(pack, mode);
+    const before = new Set(Object.keys(col.owned).map(Number));
+    for (const i of drawn) col.owned[i] = (col.owned[i] ?? 0) + 1;
+    col.draws += drawn.length;
+    savePref(`custom-card-pack-${packId(code)}`, col);
+    track('custom_pack_draw', { count: drawn.length, method, via: fromLink ? 'shared_link' : 'own' });
+    return drawn.map((i) => ({ i, fresh: !before.has(i) }));
+  }
+
+  function newPack() {
+    drawn = [];
+    $('#cp-stage-share', root).hidden = true;
+    stageEl.classList.remove('has-share');
+    if (stage) void stage.setPack(packTheme(pack), packText());
+    else {
+      flat.replaceChildren();
+      goBtn.textContent = s.tear;
+    }
+  }
+
+  /** Without WebGL (or with reduced motion) the cards just appear, flipped, in the stage. */
+  function drawFlat() {
+    if (busy) return;
+    const cards = drawPack('button');
+    flat.className = `cp-flat ${cards.length > 1 ? 'ten' : 'one'}`;
+    flat.replaceChildren(...cards.map((c) => cardEl(c.i, { fresh: c.fresh, big: cards.length === 1 })));
+    flat.hidden = false;
+    for (const el of $$<HTMLElement>('.cp-card', flat)) {
+      el.addEventListener('click', () => showCard(Number(el.dataset.i)));
+      if (cards.length === 1) tilt(el);
+    }
+    goBtn.textContent = s.next;
+    $('#cp-stage-share', root).hidden = false;
+    stageEl.classList.add('has-share');
+    $('#cp-share-big-label', root).textContent = drawn.length > 1 ? s.shareBig10 : s.shareBig;
+    renderBook();
+  }
+
+  function toFlat() {
+    stage = null;
+    stageEl.classList.remove('is-3d', 'has-share');
+    $('#cp-stage-share', root).hidden = true;
+    hintEl.hidden = true;
+    goBtn.disabled = false;
+    goBtn.textContent = s.tear;
+  }
+
+  /* ---------- Book ---------- */
+
+  function renderBook() {
+    const have = pack.cards.filter((_, i) => col.owned[i]).length;
+    $('#cp-progress', root).textContent = `${t(s.progress, { have, total: pack.cards.length })}・${t(s.drawn, { n: col.draws })}`;
+    grid.replaceChildren(
+      ...pack.cards.map((c, i) => {
+        if (col.owned[i]) {
+          const el = cardEl(i);
+          el.classList.add('cp-slot');
+          el.addEventListener('click', () => showCard(i));
+          return el;
+        }
+        const empty = document.createElement('span');
+        empty.className = `cp-slot empty r-${tierOf(i)}`;
+        empty.innerHTML = `<b>?</b><small>No.${i + 1}</small>`;
+        return empty;
+      }),
+    );
+  }
+
+  /* ---------- Sharing ---------- */
+
+  const shareDialog = $<HTMLDialogElement>('#cp-share-dialog', root);
+  const shareImg = $<HTMLImageElement>('#cp-share-img', root);
+  const nativeBtn = $<HTMLButtonElement>('#cp-share-native', root);
+  const downloadLink = $<HTMLAnchorElement>('#cp-share-download', root);
+  let share: { text: string; url: string; file: File } | null = null;
+
+  async function openShare() {
+    if (!drawn.length) return;
+    const single = drawn.length === 1;
+    const canvas = drawShare(
+      drawn.map((i) => ({ canvas: face(i, { bake: true })[0], tier: tierOf(i) })),
+      {
+        brand: pack.title,
+        title: single ? s.shareTitle1 : s.shareTitle10,
+        note: single ? '' : s.shareNote,
+        cta: t(s.shareCta, { title: pack.title }),
+        url: `${location.host}${location.pathname}`,
+      },
+    );
+    const blob = await toBlob(canvas);
+    const file = new File([blob], `card-pack-${Date.now()}.png`, { type: 'image/png' });
+    if (shareImg.src.startsWith('blob:')) URL.revokeObjectURL(shareImg.src);
+    shareImg.src = downloadLink.href = URL.createObjectURL(blob);
+    downloadLink.download = file.name;
+    const fits = linkFits();
+    // Without room for the pack in the link, the picture is still shared, pointing at the page itself.
+    const url = fits ? packLink(drawn) : shareBase();
+    const text = single ? t(s.shareText, { title: pack.title, name: pack.cards[drawn[0]].name }) : t(s.shareText10, { title: pack.title });
+    $('#cp-share-note', root).textContent = fits ? '' : s.tooLong;
+    $('#cp-share-note', root).hidden = fits;
+    nativeBtn.hidden = !navigator.canShare?.({ files: [file] });
+    for (const l of socialLinks(url, text)) $<HTMLAnchorElement>(`[data-social="${l.id}"]`, shareDialog).href = l.href;
+    share = { text, url, file };
+    track('custom_pack_share_open', { count: drawn.length });
+    shareDialog.showModal();
+  }
+
+  const shared = (method: string) => share && track('share', { method, content_type: 'custom_pack', item_id: drawn.length === 1 ? 'single' : 'ten' });
+  $('#cp-share-big', root).addEventListener('click', () => void openShare());
+  nativeBtn.addEventListener('click', async () => {
+    if (!share) return;
+    shared('native');
+    try {
+      await navigator.share({ files: [share.file], text: share.text, url: share.url });
+    } catch {
+      /* cancelled */
+    }
+  });
+  $('#cp-share-copy', root).addEventListener('click', async (e) => {
+    const button = e.currentTarget as HTMLElement;
+    if (!share) return;
+    shared('copy_link');
+    if (await copyText(`${share.text} ${share.url}`)) flashButton(button, s.copied);
+  });
+  downloadLink.addEventListener('click', () => shared('download'));
+  for (const a of $$<HTMLAnchorElement>('[data-social]', shareDialog)) a.addEventListener('click', () => shared(a.dataset.social!));
+  $('#cp-share-close', root).addEventListener('click', () => shareDialog.close());
+  shareDialog.addEventListener('click', (e) => {
+    if (e.target === shareDialog) shareDialog.close();
+  });
+
+  /* ---------- Editor ---------- */
+
+  const themeEl = $<HTMLInputElement>('#cp-theme', root);
+  const countEl = $<HTMLSelectElement>('#cp-count', root);
+  const promptEl = $('#cp-prompt', root);
+  const updatePrompt = () => (promptEl.textContent = promptFor(lang, themeEl.value, Number(countEl.value)));
+  themeEl.addEventListener('input', updatePrompt);
+  countEl.addEventListener('change', updatePrompt);
+  updatePrompt();
+  $('#cp-copy-prompt', root).addEventListener('click', async (e) => {
+    const button = e.currentTarget as HTMLElement;
+    updatePrompt();
+    track('custom_pack_prompt_copy', { count: Number(countEl.value), themed: themeEl.value.trim() !== '' });
+    if (await copyText(promptEl.textContent ?? '')) flashButton(button, s.copied);
+  });
+  $('#cp-apply', root).addEventListener('click', async (e) => {
+    const button = e.currentTarget as HTMLElement;
+    if (await apply('button')) flashButton(button, s.applied);
+  });
+  $('#cp-sample', root).addEventListener('click', () => {
+    jsonEl.value = JSON.stringify(SAMPLES[lang], null, 2);
+    void apply('sample');
+  });
+  $('#cp-download', root).addEventListener('click', () => {
+    const name = pack.title.replace(/[\\/:*?"<>|]+/g, '').trim() || 'card-pack';
+    downloadBlob(new Blob([toJson(pack)], { type: 'application/json' }), `${name}.json`);
+  });
+  $('#cp-copy-pack', root).addEventListener('click', async (e) => {
+    const button = e.currentTarget as HTMLElement;
+    if (!linkFits()) return alertMsg(s.tooLong);
+    track('share', { method: 'copy_link', content_type: 'custom_pack', item_id: 'pack' });
+    if (await copyText(`${t(s.sharePackText, { title: pack.title })} ${packLink()}`)) flashButton(button, s.copied);
+  });
+
+  /* ---------- Controls ---------- */
+
+  let muted = loadPref<boolean>('youtuber-gacha-muted', false) === true;
+  const soundBtn = $<HTMLButtonElement>('#cp-sound', root);
+  function setMuted(m: boolean) {
+    muted = m;
+    sfx.setMuted(m);
+    soundBtn.setAttribute('aria-pressed', String(!m));
+    savePref('youtuber-gacha-muted', m);
+  }
+  setMuted(muted);
+  soundBtn.addEventListener('click', () => {
+    sfx.unlock();
+    setMuted(!muted);
+  });
+
+  // Phones tilt the cards with the gyroscope first; iOS asks once, from a tap.
+  const coarse = matchMedia('(pointer: coarse)').matches;
+  let motionAsked = false;
+  function enableMotion() {
+    if (!coarse || motionAsked || !stage || typeof DeviceOrientationEvent === 'undefined') return;
+    motionAsked = true;
+    const D = DeviceOrientationEvent as unknown as { requestPermission?: () => Promise<string> };
+    void (D.requestPermission ? D.requestPermission() : Promise.resolve('granted'))
+      .then((answer) => {
+        if (answer !== 'granted') return;
+        let base: { b: number; g: number } | null = null;
+        addEventListener('deviceorientation', (e) => {
+          if (e.beta == null || e.gamma == null || !stage) return;
+          const angle = screen.orientation?.angle ?? 0;
+          let b = e.beta,
+            g = e.gamma;
+          if (angle === 90) [b, g] = [-g, b];
+          else if (angle === 270 || angle === -90) [b, g] = [g, -b];
+          else if (angle === 180) [b, g] = [-b, -g];
+          base ??= { b, g };
+          base.b += (b - base.b) * 0.015;
+          base.g += (g - base.g) * 0.015;
+          stage.setMotion(-(g - base.g) / 22, -(b - base.b) / 22);
+        });
+      })
+      .catch(() => {});
+  }
+  canvas.addEventListener('click', enableMotion);
+
+  goBtn.addEventListener('click', () => {
+    enableMotion();
+    sfx.unlock();
+    if (!stage) return void drawFlat();
+    if (phase === 'sealed' || phase === 'tearing') void stage.autoTear();
+    else if (phase === 'closed') void stage.flipAll();
+    else if (phase === 'shown') newPack();
+  });
+  for (const input of $$<HTMLInputElement>('input[name="cp-mode"]', root))
+    input.addEventListener('change', () => {
+      mode = input.value === '10' ? 10 : 1;
+      if (!stage || phase === 'sealed' || phase === 'shown') newPack();
+    });
+  $('#cp-dialog-close', root).addEventListener('click', () => dialog.close());
+  dialog.addEventListener('click', (e) => {
+    if (e.target === dialog) dialog.close();
+  });
+
+  /* ---------- Start ---------- */
+
+  goBtn.disabled = true;
+  const fromHash = readHash(location.hash);
+  if (fromHash.code) {
+    const linked = await decodePack(fromHash.code);
+    if (linked) {
+      fromLink = true;
+      jsonEl.value = toJson(linked);
+      await usePack(linked);
+      $('#cp-shared', root).hidden = false;
+      $<HTMLDetailsElement>('#cp-make', root).open = false;
+      const friend = fromHash.drawn.filter((i) => i < linked.cards.length);
+      if (friend.length) {
+        $('#cp-friend-title', root).textContent = t(s.friendTitle, { title: linked.title });
+        $('#cp-friend-cards', root).replaceChildren(
+          ...friend.map((i) => {
+            const el = cardEl(i);
+            el.addEventListener('click', () => showCard(i));
+            return el;
+          }),
+        );
+        $('#cp-friend', root).hidden = false;
+      }
+      track('custom_pack_open_link', { cards: linked.cards.length, results: friend.length });
+    } else alertMsg(fromHash.code[0] === 'z' && typeof DecompressionStream === 'undefined' ? s.noBrowser : s.brokenLink);
+  }
+  if (!fromLink) {
+    jsonEl.value = loadPref<string>(DRAFT, '') || JSON.stringify(SAMPLES[lang], null, 2);
+    if (!(await apply('start'))) {
+      jsonEl.value = JSON.stringify(SAMPLES[lang], null, 2);
+      await apply('start');
+    }
+  }
+
+  function hasWebGL() {
+    try {
+      const c = document.createElement('canvas');
+      return !!(c.getContext('webgl2') || c.getContext('webgl'));
+    } catch {
+      return false;
+    }
+  }
+
+  if (!reduced && hasWebGL()) {
+    stageEl.classList.add('is-3d');
+    try {
+      const { Stage } = await import('../youtuber-gacha/stage3d');
+      stage = new Stage(
+        stageEl,
+        canvas,
+        {
+          draw(method) {
+            if (method !== 'button') root.dispatchEvent(new Event('input', { bubbles: true }));
+            return drawPack(method).map((c, k) => ({ id: `${c.i}:${k}`, tier: tierOf(c.i), art: face(c.i, { fresh: c.fresh }) }));
+          },
+          phase: setPhase,
+          tap: (id) => showCard(Number(id.split(':')[0])),
+          hint: showHint,
+          zoom: () => track('custom_pack_zoom', {}),
+          lost: toFlat,
+        },
+        { backLabel: 'ORIGINAL CARDS' },
+      );
+      await stage.setPack(packTheme(pack), packText());
+    } catch {
+      stage?.destroy();
+      toFlat();
+    }
+  }
+  goBtn.disabled = false;
+</script>
+
+<style is:global>
+  .cp-summary {
+    margin: 4px 0 0;
+    text-align: center;
+    font-weight: 700;
+  }
+  .cp-alert {
+    margin: 0;
+    padding: 10px 14px;
+    border-radius: var(--radius);
+    background: #fff4e5;
+    color: #8a4b00;
+  }
+  .cp-shared {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    padding: 10px 14px;
+    border-radius: var(--radius);
+    background: #f4f1ff;
+    font-size: 0.88rem;
+  }
+  .cp-shared p {
+    margin: 0;
+  }
+  .cp-badge {
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: #6a35d6;
+    color: #fff;
+    font-weight: 800;
+    font-size: 0.8rem;
+  }
+
+  /* Stage (same look as YouTuber 抽卡). */
+  .cp-stage {
+    position: relative;
+    height: clamp(460px, calc(100svh - 140px), 860px);
+    margin: 14px 0 8px;
+    border-radius: var(--radius);
+    background: radial-gradient(70% 55% at 50% 42%, #3a2f74 0%, #1a1538 55%, #0c0a1c 100%);
+    overflow: hidden;
+    touch-action: pan-y;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .cp-canvas {
+    display: none;
+  }
+  .cp-stage.is-3d .cp-canvas {
+    display: block;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    cursor: grab;
+    touch-action: pan-y;
+  }
+  .cp-flat {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding: 16px 16px 90px;
+    overflow: auto;
+  }
+  .cp-flat.ten {
+    grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+    align-content: start;
+    gap: 12px;
+  }
+  .cp-sound {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    border: 0;
+    border-radius: 50%;
+    background: rgb(255 255 255 / 0.12);
+    color: #fff;
+    cursor: pointer;
+  }
+  .cp-sound svg {
+    width: 22px;
+    height: 22px;
+  }
+  .cp-sound[aria-pressed='true'] .off,
+  .cp-sound[aria-pressed='false'] .on {
+    display: none;
+  }
+  .cp-stage:not(.is-3d) .cp-sound {
+    display: none;
+  }
+  .cp-hint {
+    position: absolute;
+    left: 50%;
+    bottom: 16px;
+    margin: 0;
+    padding: 7px 14px;
+    border-radius: 999px;
+    background: rgb(0 0 0 / 0.82);
+    border: 1px solid rgb(255 255 255 / 0.18);
+    color: #fff;
+    font-size: 0.88rem;
+    font-weight: 700;
+    white-space: nowrap;
+    pointer-events: none;
+    transform: translateX(-50%);
+  }
+  .cp-stage.has-share .cp-hint {
+    top: 14px;
+    bottom: auto;
+  }
+  .cp-stage .yg-flash {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle, #fff 0%, rgb(255 236 170 / 0.8) 40%, transparent 75%);
+    opacity: 0;
+    pointer-events: none;
+  }
+  .cp-stage .yg-flash.on {
+    animation: cp-flash 0.7s ease-out;
+  }
+  @keyframes cp-flash {
+    10% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+    }
+  }
+  .cp-stage-share {
+    position: absolute;
+    left: 50%;
+    bottom: 20px;
+    transform: translateX(-50%);
+  }
+  .cp-share-big {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 14px 34px;
+    border: 0;
+    border-radius: 999px;
+    background: linear-gradient(135deg, #ffe27a, #ffb43c 55%, #ff7a3c);
+    color: #2a1300;
+    font: 900 1.12rem/1 var(--display);
+    white-space: nowrap;
+    cursor: pointer;
+    box-shadow: 0 8px 24px rgb(255 150 40 / 0.45);
+  }
+  .cp-share-big svg {
+    flex: none;
+    width: 22px;
+    height: 22px;
+  }
+  .cp-actions {
+    justify-content: center;
+    align-items: center;
+    margin-top: 12px;
+  }
+  .cp-actions .btn {
+    min-width: 140px;
+  }
+
+  /* Page cards with the foil layer. */
+  .cp-card {
+    --holo: 0;
+    position: relative;
+    width: 100%;
+    max-width: 150px;
+    aspect-ratio: 640 / 896;
+    border-radius: 4.5%/3.2%;
+    overflow: hidden;
+    box-shadow: 0 10px 22px -10px rgb(20 20 40 / 0.45);
+    transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+    transition: transform 0.15s;
+    cursor: pointer;
+  }
+  .cp-card.big {
+    width: min(300px, 76vw);
+    max-width: none;
+    cursor: default;
+  }
+  .cp-card.r-M {
+    --holo: 0.55;
+  }
+  .cp-card.r-L {
+    --holo: 0.8;
+  }
+  .cp-card.r-XL {
+    --holo: 1;
+  }
+  .cp-face {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .cp-holo,
+  .cp-shine {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+  .cp-holo {
+    opacity: var(--holo);
+    background: linear-gradient(115deg, #ff7ac6, #ffd56b, #7dffb3, #6bc7ff, #b48cff, #ff7ac6, #ffd56b) var(--mx, 30%) var(--my, 30%) / 400% 400%;
+    -webkit-mask: var(--cp-pattern) 0 0 / 33.4% auto repeat;
+    mask: var(--cp-pattern) 0 0 / 33.4% auto repeat;
+    mix-blend-mode: color-dodge;
+  }
+  .cp-shine {
+    background: radial-gradient(circle at var(--mx, 50%) var(--my, 30%), rgb(255 255 255 / 0.45), transparent 45%);
+    mix-blend-mode: soft-light;
+  }
+
+  /* Maker. */
+  .cp-make {
+    margin-top: 22px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 4px 16px 16px;
+    background: var(--surface);
+  }
+  .cp-make > summary {
+    padding: 12px 0;
+    font-weight: 800;
+    font-size: 1.05rem;
+    cursor: pointer;
+  }
+  .cp-step + .cp-step {
+    margin-top: 18px;
+    padding-top: 16px;
+    border-top: 1px solid var(--border);
+  }
+  .cp-step h3 {
+    margin: 0 0 4px;
+    font-size: 1rem;
+  }
+  .cp-step .hint {
+    margin: 0 0 10px;
+  }
+  .cp-prompt-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 10px 12px;
+  }
+  .cp-theme {
+    flex: 1 1 240px;
+    margin: 0;
+  }
+  .cp-count {
+    flex: 0 0 96px;
+    margin: 0;
+  }
+  .cp-prompt-box {
+    margin-top: 10px;
+  }
+  .cp-prompt-box summary {
+    cursor: pointer;
+    color: var(--muted);
+    font-size: 0.88rem;
+  }
+  .cp-prompt {
+    margin: 8px 0 0;
+    padding: 12px;
+    max-height: 260px;
+    overflow: auto;
+    border-radius: 10px;
+    background: #f5f6f8;
+    font-size: 0.8rem;
+    white-space: pre-wrap;
+  }
+  #cp-json {
+    width: 100%;
+    font-size: 0.82rem;
+  }
+  .cp-issues {
+    margin: 8px 0 0;
+    padding-left: 1.2em;
+    font-size: 0.86rem;
+  }
+  .cp-issues .err {
+    color: #c0392b;
+    font-weight: 700;
+  }
+  .cp-issues .warn {
+    color: #8a5a00;
+  }
+  .cp-edit-actions {
+    flex-wrap: wrap;
+    margin-top: 10px;
+  }
+
+  /* Collection. */
+  .cp-book {
+    margin-top: 26px;
+  }
+  .cp-h {
+    margin: 0;
+    font-size: 1.15rem;
+  }
+  .cp-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+    gap: 12px;
+    margin-top: 12px;
+    padding: 4px;
+  }
+  .cp-grid .cp-card {
+    max-width: none;
+  }
+  .cp-slot.empty {
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 6px;
+    aspect-ratio: 640 / 896;
+    border: 1.5px dashed #c9ccd3;
+    border-radius: 10px;
+    background: #f8f9fa;
+    color: #a3a7b0;
+  }
+  .cp-slot.empty.r-XL {
+    border-color: #e2ae45;
+  }
+  .cp-slot.empty.r-L {
+    border-color: #9a60ff;
+  }
+  .cp-slot.empty.r-M {
+    border-color: #58a6ef;
+  }
+  .cp-slot.empty b {
+    font-size: 1.3rem;
+  }
+  .cp-friend {
+    padding: 12px;
+    border-radius: var(--radius);
+    background: linear-gradient(135deg, #fff4d6, #fde3f1);
+    text-align: center;
+  }
+  .cp-friend-title {
+    margin: 0;
+    font-weight: 800;
+  }
+  .cp-friend-cards {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    padding: 10px 2px 4px;
+    justify-content: safe center;
+  }
+  .cp-friend-cards .cp-card {
+    flex: none;
+    width: 104px;
+  }
+  .cp-notice {
+    margin-top: 16px;
+  }
+  .cp-dialog {
+    border: 0;
+    border-radius: var(--radius);
+    padding: 22px;
+    background: var(--surface);
+    box-shadow: var(--shadow-lg);
+  }
+  .cp-dialog::backdrop {
+    background: rgb(15 16 25 / 0.55);
+  }
+  .cp-dialog .row {
+    justify-content: center;
+    margin-top: 14px;
+    flex-wrap: wrap;
+  }
+  .cp-dialog-body {
+    display: grid;
+    place-items: center;
+  }
+  .cp-share-dialog {
+    max-width: min(440px, 94vw);
+  }
+  .cp-share-img {
+    display: block;
+    width: 100%;
+    height: auto;
+    max-height: 58vh;
+    object-fit: contain;
+    border-radius: 12px;
+  }
+  .cp-share-note {
+    margin: 10px 0 0;
+    color: #8a5a00;
+    font-size: 0.85rem;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .cp-card {
+      transition: none;
+    }
+  }
+</style>
