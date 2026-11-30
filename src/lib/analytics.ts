@@ -19,6 +19,14 @@
 // was made; method = link | pass | stage, people = head count), gift_open (a gift was
 // revealed; method = invite for a guest's own link, else the host's mode) and
 // gift_make_own (a guest started their own draw).
+//
+// youtuber-gacha sends gacha_draw (a pack was opened; count = 1 | 10, tier = biggest channel size XL | L | M | S,
+// pack = category, method = swipe | button | tap, via = direct | shared_link), gacha_reveal (every card is face up),
+// gacha_zoom (a 10-pull card was zoomed), gacha_channel_open (a card's YouTube channel was opened; source = reveal |
+// zoom | dialog | row), gacha_share_open (the share window opened; source = stage | row), share (method = native |
+// copy_link | download | x | facebook | line | threads, content_type = gacha, item_id = single | ten),
+// gacha_friend_link (someone landed on a shared result; count = cards shown), gacha_sound (on = true | false) and
+// gacha_motion (a phone was asked for gyroscope tilt; granted = true | false).
 
 type Params = Record<string, string | number | boolean | undefined>;
 

@@ -1,0 +1,1284 @@
+---
+// The pack, the rates and the progress row are rendered at build time; drawing, the 3D pack and the collection are
+// client-side. Each locale has its own pool: zh-TW draws Taiwan channels, ja draws Japan channels. The script loads only the
+// page's own data file, and three.js only when the browser has WebGL; otherwise a flat CSS pack is used.
+// Cards never show the creators' avatars: each card has a badge made from the channel name and a short type line.
+import { t } from '../../i18n/format';
+import { i18nAttrs, pickStrings, type ToolProps } from '../../i18n/tool';
+import i18n from './i18n';
+import { packs, TIERS, type Tier } from './logic';
+import { poolFor } from './pools';
+import { site } from '../../config/site';
+
+type Props = ToolProps;
+const { locale = 'zh-TW' } = Astro.props;
+const s = pickStrings(i18n, locale);
+const { cards, updated } = poolFor(locale);
+const PACKS = packs(cards);
+const [removalPre, removalPost] = s.removal.split('{link}');
+---
+
+<div class="tool yg" data-tool="youtuber-gacha" {...i18nAttrs(locale, s.client)}>
+  <div class="seg yg-packs" role="radiogroup" aria-label={s.packsAria}>
+    {
+      PACKS.map((p, i) => (
+        <label>
+          <input type="radio" name="yg-pack" value={p.id} checked={i === 0} />
+          <span>{s.client.packs[p.id]}</span>
+        </label>
+      ))
+    }
+  </div>
+
+  <section class="yg-friend" id="yg-friend" hidden>
+    <p class="yg-friend-title">{s.client.friendTitle}</p>
+    <div class="yg-friend-cards" id="yg-friend-cards"></div>
+    <p class="yg-friend-cta">{s.client.friendCta}</p>
+  </section>
+
+  <div class="yg-stage" id="yg-stage">
+    <canvas class="yg-canvas" id="yg-canvas" role="img" aria-label={s.stageAria}></canvas>
+    <p class="yg-hint" id="yg-hint" hidden></p>
+    <div class="yg-stage-share" id="yg-stage-share" hidden>
+      <button class="yg-share-big" type="button" id="yg-share-big">
+        <svg viewBox="0 0 24 24" aria-hidden="true"
+          ><path
+            d="M12 3v12M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.4"
+            stroke-linecap="round"
+            stroke-linejoin="round"></path></svg
+        >
+        <span id="yg-share-big-label">{s.client.shareBig}</span>
+        <span class="yg-share-badge" id="yg-share-xl" hidden>{s.client.shareXL}</span>
+      </button>
+    </div>
+    <button class="yg-sound" type="button" id="yg-sound" aria-pressed="true" aria-label={s.sound} title={s.sound}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"
+        ><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"></path><path class="on" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path><path class="off" d="M16.5 9.5l5 5m0-5l-5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path></svg
+      >
+    </button>
+    <button class="yg-pack" type="button" id="yg-pack" aria-label={s.packOpenAria}>
+      <span class="yg-pack-top" aria-hidden="true"></span>
+      <span class="yg-pack-body" aria-hidden="true">
+        <span class="yg-pack-logo"><svg viewBox="0 0 24 24"><path d="M12 2l2.6 7.4L22 12l-7.4 2.6L12 22l-2.6-7.4L2 12l7.4-2.6z" fill="currentColor"></path></svg></span>
+        <span class="yg-pack-title">{s.client.packTitle}</span>
+        <span class="yg-pack-sub">{s.client.packSub}・<span id="yg-pack-name">{s.client.packs.all}</span></span>
+      </span>
+    </button>
+    <div class="yg-reveal" id="yg-reveal" hidden></div>
+  </div>
+
+  <p class="yg-rates" id="yg-rates">{t(s.client.rates, { n: cards.length })}</p>
+
+  <div class="row yg-actions">
+    <div class="seg yg-mode" role="radiogroup" aria-label={s.modeAria}>
+      <label><input type="radio" name="yg-mode" value="1" checked /><span>{s.mode1}</span></label>
+      <label><input type="radio" name="yg-mode" value="10" /><span>{s.mode10}</span></label>
+    </div>
+    <button class="btn primary" type="button" id="yg-go">{s.client.tear}</button>
+  </div>
+  <div class="row yg-after" id="yg-after" hidden>
+    <a class="btn small" id="yg-open" href="#" target="_blank" rel="noopener">{s.open}</a>
+    <button class="btn small primary" type="button" id="yg-share">{s.share}</button>
+  </div>
+
+  <section class="yg-book" aria-labelledby="yg-book-title">
+    <div class="row between">
+      <h2 class="yg-h" id="yg-book-title">{s.bookTitle}</h2>
+      <span class="hint" id="yg-draws">{t(s.client.drawn, { n: 0 })}</span>
+    </div>
+    <div class="yg-book-bar">
+    <div class="seg yg-filter" role="radiogroup" aria-label={s.filterAria}>
+      {
+        ['all', ...TIERS.map((r) => r.id)].map((id, i) => (
+          <label>
+            <input type="radio" name="yg-filter" value={id} checked={i === 0} />
+            <span>
+              {id === 'all' ? s.client.packs.all : s.client.tiers[id as Tier]} <small data-progress={id} />
+            </span>
+          </label>
+        ))
+      }
+    </div>
+    <label class="check yg-only"><input type="checkbox" id="yg-only-owned" /> {s.onlyOwned}</label>
+    </div>
+    <div class="yg-grid" id="yg-grid"></div>
+    <button class="btn small ghost yg-reset" type="button" id="yg-reset">{s.reset}</button>
+  </section>
+
+  <div class="hint yg-source">
+    <p>{t(s.source, { date: updated })}</p>
+    <p>{s.notice}</p>
+    <p>{removalPre}<a href={site.contactUrl(locale === 'ja' ? 'ja' : 'zh-TW')} rel="noopener">{s.contact}</a>{removalPost}</p>
+    <p>{s.trademark}</p>
+  </div>
+
+  <dialog class="yg-dialog yg-share-dialog" id="yg-share-dialog" aria-label={s.share}>
+    <img class="yg-share-img" id="yg-share-img" alt="" width="1080" height="1350" />
+    <div class="row yg-share-main">
+      <button class="btn small primary" type="button" id="yg-share-native" hidden>{s.client.shareNative}</button>
+      <a class="btn small" id="yg-share-download" href="#" download="youtuber-gacha.png">{s.client.download}</a>
+      <button class="btn small" type="button" id="yg-share-copy">{s.client.copyLink}</button>
+    </div>
+    <div class="row yg-share-social">
+      <a class="btn small ghost" data-social="x" href="#" target="_blank" rel="noopener">X</a>
+      <a class="btn small ghost" data-social="facebook" href="#" target="_blank" rel="noopener">Facebook</a>
+      <a class="btn small ghost" data-social="line" href="#" target="_blank" rel="noopener">LINE</a>
+      <a class="btn small ghost" data-social="threads" href="#" target="_blank" rel="noopener">Threads</a>
+    </div>
+    <div class="row">
+      <button class="btn small ghost" type="button" id="yg-share-close">{s.close}</button>
+    </div>
+  </dialog>
+
+  <dialog class="yg-dialog" id="yg-dialog" aria-label={s.dialogAria}>
+    <div class="yg-dialog-body" id="yg-dialog-body"></div>
+    <div class="row">
+      <a class="btn small" id="yg-dialog-open" href="#" target="_blank" rel="noopener">{s.open}</a>
+      <button class="btn small ghost" type="button" id="yg-dialog-close">{s.close}</button>
+    </div>
+  </dialog>
+</div>
+
+<script>
+  import { $, $$, copyText, flashButton, loadPref, savePref } from '../../lib/client';
+  import { track } from '../../lib/analytics';
+  import { readI18n } from '../../i18n/client';
+  import { t } from '../../i18n/format';
+  import type { Strings } from './i18n';
+  import { drawCardFace, drawHoloPattern, hue, initial, THEMES, type FaceText, type PackText } from './art';
+  import * as sfx from './sfx';
+  import type { HintKind, OpenMethod, Phase, Stage } from './stage3d';
+  import { topicLine } from './topics';
+  import { drawShare, sharedIds, socialLinks, toBlob } from './share';
+  import {
+    addToCollection,
+    bookOrder,
+    channelUrl,
+    drawOne,
+    drawTen,
+    formatSubs,
+    poolOf,
+    progress,
+    tierOf,
+    type Card,
+    type Collection,
+    type Pack,
+    type PoolData,
+  } from './logic';
+
+  const root = $('[data-tool="youtuber-gacha"]');
+  const { locale, s } = readI18n<Strings['client']>(root);
+  const stageEl = $('#yg-stage', root);
+  const canvas = $<HTMLCanvasElement>('#yg-canvas', root);
+  const hintEl = $('#yg-hint', root);
+  const packBtn = $<HTMLButtonElement>('#yg-pack', root);
+  const reveal = $('#yg-reveal', root);
+  const after = $('#yg-after', root);
+  const goBtn = $<HTMLButtonElement>('#yg-go', root);
+  const soundBtn = $<HTMLButtonElement>('#yg-sound', root);
+  const grid = $('#yg-grid', root);
+  const dialog = $<HTMLDialogElement>('#yg-dialog', root);
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const KEY = locale === 'ja' ? 'youtuber-gacha-ja' : 'youtuber-gacha';
+  const lang = locale === 'ja' ? 'ja' : 'zh';
+  const pad = (n: number) => String(n).padStart(locale === 'ja' ? 4 : 3, '0');
+  const esc = (x: string) => x.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, reduced ? 0 : ms));
+  const subs = (n: number) => formatSubs(n, s.unit);
+  const kindOf = (c: Card) => topicLine(c.k, lang) || s.packs[c.c];
+
+  goBtn.disabled = true;
+  // The foil pattern for page cards, shared through a CSS variable.
+  root.style.setProperty('--yg-pattern', `url(${drawHoloPattern().toDataURL()})`);
+  // Only this page's pool is downloaded.
+  const data: PoolData = (locale === 'ja' ? await import('./data.jp.json') : await import('./data.json')).default as PoolData;
+  const CARDS = data.cards;
+  // Card numbers follow a fixed shuffle, not subscriber rank.
+  const BOOK = bookOrder(CARDS);
+  const number = new Map(BOOK.map((c, i) => [c.id, i + 1]));
+  const byId = new Map(CARDS.map((c) => [c.id, c]));
+
+  let col: Collection = loadPref<Collection>(KEY, { owned: {}, draws: 0 });
+  if (!col || typeof col.owned !== 'object') col = { owned: {}, draws: 0 };
+  let pack: Pack = 'all';
+  let mode: 1 | 10 = 1;
+  let pool = poolOf(pack, CARDS);
+  let busy = false;
+  let shown: Card | null = null;
+  /** The cards of the last opened pack, for the share picture. */
+  let drawn: Card[] = [];
+  let stage: Stage | null = null;
+  let phase: Phase = 'sealed';
+  let muted = loadPref<boolean>('youtuber-gacha-muted', false) === true;
+
+  const ratesText = () => t(s.rates, { n: pool.length });
+
+  function badge(c: Card, cls = 'yg-badge'): string {
+    return `<span class="${cls}" style="--h:${hue(c.id)}" aria-hidden="true">${esc(initial(c.t))}</span>`;
+  }
+
+  /** A page card: the same face the 3D card uses, drawn to a canvas, with the foil and glare layers on top. */
+  function cardEl(c: Card, { fresh = false, big = false } = {}): HTMLElement {
+    const el = document.createElement('article');
+    el.className = `yg-card r-${tierOf(c.s)}${big ? ' big' : ''}`;
+    el.dataset.id = c.id;
+    el.setAttribute('role', 'img');
+    el.setAttribute('aria-label', `${c.t}・${s.subs} ${subs(c.s)}・${kindOf(c)}`);
+    let [face] = drawCardFace(faceOf(c, fresh));
+    if (!big) {
+      // Small cards keep a smaller canvas, so ten of them stay light on memory.
+      const small = document.createElement('canvas');
+      small.width = 320;
+      small.height = 448;
+      small.getContext('2d')!.drawImage(face, 0, 0, 320, 448);
+      face = small;
+    }
+    face.className = 'yg-face';
+    const holo = document.createElement('span'),
+      shine = document.createElement('span');
+    holo.className = 'yg-holo';
+    shine.className = 'yg-shine';
+    el.append(face, holo, shine);
+    return el;
+  }
+
+  function faceOf(c: Card, fresh: boolean): FaceText {
+    return {
+      id: c.id,
+      name: c.t,
+      handle: c.h ? `@${c.h}` : '',
+      kind: kindOf(c),
+      tier: tierOf(c.s),
+      tierLabel: s.tiers[tierOf(c.s)],
+      subsLabel: s.subs,
+      subs: subs(c.s),
+      category: s.packs[c.c],
+      number: `No.${pad(number.get(c.id)!)} / ${CARDS.length}`,
+      fresh,
+    };
+  }
+
+  function packText(): PackText {
+    return {
+      title: s.packTitle,
+      sub: s.packSub,
+      category: s.packs[pack],
+      count: mode,
+      tear: s.packTear,
+      contents: t(s.contents, { n: mode }),
+      rates: ratesText(),
+    };
+  }
+
+  // Holo tilt that follows the pointer on big DOM cards (dialog and the flat fallback).
+  function tilt(el: HTMLElement) {
+    if (reduced) return;
+    el.addEventListener('pointermove', (e) => {
+      const b = el.getBoundingClientRect(), x = (e.clientX - b.left) / b.width, y = (e.clientY - b.top) / b.height;
+      el.style.setProperty('--rx', `${(0.5 - y) * 16}deg`);
+      el.style.setProperty('--ry', `${(x - 0.5) * 20}deg`);
+      el.style.setProperty('--mx', `${x * 100}%`);
+      el.style.setProperty('--my', `${y * 100}%`);
+    });
+    el.addEventListener('pointerleave', () => ['--rx', '--ry'].forEach((p) => el.style.setProperty(p, '0deg')));
+  }
+
+  /** Draws this pack's cards and records them right away, so leaving mid-reveal still keeps them. */
+  function drawPack(method: OpenMethod): { cards: Card[]; fresh: Set<string> } {
+    const cards = mode === 1 ? [drawOne(pool)] : drawTen(pool);
+    const res = addToCollection(col, cards);
+    col = res.col;
+    savePref(KEY, col);
+    const best = ['XL', 'L', 'M', 'S'].find((r) => cards.some((c) => tierOf(c.s) === r))!;
+    track('gacha_draw', { count: cards.length, tier: best, pack, method, via: friendIds.length ? 'shared_link' : 'direct' });
+    shown = mode === 1 ? cards[0] : null;
+    drawn = cards;
+    if (shown) $<HTMLAnchorElement>('#yg-open', root).href = channelUrl(shown);
+    return { cards, fresh: res.fresh };
+  }
+
+  function setPhase(p: Phase) {
+    phase = p;
+    const label = { sealed: s.tear, tearing: s.tear, opening: s.tear, closed: mode === 1 ? s.flip : s.flipAll, shown: s.next }[p];
+    goBtn.textContent = label;
+    goBtn.disabled = p === 'opening';
+    // On the 3D stage the share button sits right under the revealed cards; the row below is for the flat fallback.
+    const sharing = p === 'shown' && drawn.length > 0;
+    after.hidden = true;
+    $('#yg-stage-share', root).hidden = !sharing;
+    stageEl.classList.toggle('has-share', sharing);
+    if (sharing) {
+      $('#yg-share-big-label', root).textContent = drawn.length > 1 ? s.shareBig10 : s.shareBig;
+      const xl = drawn.some((c) => tierOf(c.s) === 'XL');
+      $('#yg-share-xl', root).hidden = !xl;
+    }
+    if (p === 'shown') {
+      renderBook();
+      const best = (['XL', 'L', 'M', 'S'] as const).find((r) => drawn.some((c) => tierOf(c.s) === r));
+      track('gacha_reveal', { count: drawn.length, tier: best });
+    }
+  }
+
+  function showHint(kind: HintKind | null) {
+    hintEl.hidden = !kind;
+    if (!kind) return;
+    hintEl.textContent = { tear: s.hintTear, flip: s.hintFlip, flipAll: s.hintFlipAll, zoom: s.hintZoom, open: s.hintOpen }[kind];
+  }
+
+  function newPack() {
+    after.hidden = true;
+    shown = null;
+    drawn = [];
+    void stage?.setPack(THEMES[pack], packText());
+  }
+
+  /* ---------- Flat fallback (no WebGL or reduced motion) ---------- */
+
+  async function openFlat(best: string) {
+    reveal.hidden = true;
+    reveal.innerHTML = '';
+    after.hidden = true;
+    packBtn.hidden = false;
+    stageEl.dataset.best = best;
+    packBtn.classList.remove('is-open');
+    packBtn.classList.add('is-shake');
+    await wait(best === 'XL' ? 1100 : 650);
+    packBtn.classList.remove('is-shake');
+    packBtn.classList.add('is-open');
+    await wait(380);
+    packBtn.hidden = true;
+  }
+
+  async function drawFlat() {
+    if (busy) return;
+    busy = goBtn.disabled = true;
+    const { cards, fresh } = drawPack('button');
+    renderBook();
+    const best = ['XL', 'L', 'M', 'S'].find((r) => cards.some((c) => tierOf(c.s) === r))!;
+    await openFlat(best);
+    reveal.className = `yg-reveal ${cards.length === 1 ? 'one' : 'ten'}`;
+    reveal.replaceChildren(...cards.map((c) => cardEl(c, { fresh: fresh.has(c.id), big: cards.length === 1 })));
+    reveal.hidden = false;
+    for (const el of $$('.yg-card', reveal)) {
+      el.classList.add('is-flip');
+      if (cards.length === 1) tilt(el);
+      else await wait(110);
+    }
+    after.hidden = !drawn.length;
+    $('#yg-open', root).hidden = !shown;
+    goBtn.textContent = s.next;
+    track('gacha_reveal', { count: cards.length, tier: best });
+    busy = goBtn.disabled = false;
+  }
+
+  /* ---------- Book & dialog ---------- */
+
+  function showCard(c: Card) {
+    $('#yg-dialog-body', root).replaceChildren(cardEl(c, { big: true }));
+    tilt($('.yg-card', dialog));
+    $<HTMLAnchorElement>('#yg-dialog-open', root).href = channelUrl(c);
+    dialogCard = c;
+    dialog.showModal();
+  }
+
+  function renderBook() {
+    const filter = $<HTMLInputElement>('input[name="yg-filter"]:checked', root).value;
+    const onlyOwned = $<HTMLInputElement>('#yg-only-owned', root).checked;
+    for (const p of progress(col, CARDS)) {
+      const el = root.querySelector(`[data-progress="${p.id}"]`);
+      if (el) el.textContent = `${p.have}/${p.total}`;
+    }
+    $('#yg-draws', root).textContent = t(s.drawn, { n: col.draws.toLocaleString('en-US') });
+    const list = BOOK.filter((c) => (filter === 'all' || tierOf(c.s) === filter) && (!onlyOwned || col.owned[c.id]));
+    grid.innerHTML = list.length
+      ? list
+          .map((c) => {
+            const n = col.owned[c.id];
+            const r = tierOf(c.s);
+            return n
+              ? `<button type="button" class="yg-slot r-${r}" data-id="${c.id}" title="${esc(c.t)}">${badge(c)}<span class="yg-slot-name">${esc(c.t)}</span>${n > 1 ? `<span class="yg-slot-n">×${n}</span>` : ''}</button>`
+              : `<span class="yg-slot empty r-${r}" aria-label="${s.notOwned}"><b>?</b><span class="yg-slot-name">No.${pad(number.get(c.id)!)}</span></span>`;
+          })
+          .join('')
+      : `<p class="hint">${s.empty}</p>`;
+  }
+
+  /* ---------- Wiring ---------- */
+
+  function setMuted(m: boolean) {
+    muted = m;
+    sfx.setMuted(m);
+    soundBtn.setAttribute('aria-pressed', String(!m));
+    savePref('youtuber-gacha-muted', m);
+  }
+  setMuted(muted);
+  soundBtn.addEventListener('click', () => {
+    sfx.unlock();
+    setMuted(!muted);
+    track('gacha_sound', { on: !muted });
+  });
+
+  // Phones tilt the cards with the gyroscope. iOS asks for permission, which it only allows from a tap, so the first tap
+  // on the button or the stage asks; if it is refused, swiping sideways still tilts the cards.
+  const coarse = matchMedia('(pointer: coarse)').matches;
+  let motionAsked = false;
+  function enableMotion() {
+    if (!coarse || motionAsked || !stage || typeof DeviceOrientationEvent === 'undefined') return;
+    motionAsked = true;
+    const D = DeviceOrientationEvent as unknown as { requestPermission?: () => Promise<string> };
+    const ask = D.requestPermission ? D.requestPermission() : Promise.resolve('granted');
+    void ask
+      .then((answer) => {
+        track('gacha_motion', { granted: answer === 'granted' });
+        if (answer !== 'granted') return;
+        let base: { b: number; g: number } | null = null;
+        addEventListener('deviceorientation', (e) => {
+          if (e.beta == null || e.gamma == null || !stage) return;
+          // Turn the readings into the screen's own axes when the phone is held sideways.
+          const angle = screen.orientation?.angle ?? 0;
+          let b = e.beta,
+            g = e.gamma;
+          if (angle === 90) [b, g] = [-g, b];
+          else if (angle === 270 || angle === -90) [b, g] = [g, -b];
+          else if (angle === 180) [b, g] = [-b, -g];
+          // The neutral angle slowly follows how the phone is held, so lying down or sitting both work.
+          base ??= { b, g };
+          base.b += (b - base.b) * 0.015;
+          base.g += (g - base.g) * 0.015;
+          stage.setMotion(-(g - base.g) / 22, -(b - base.b) / 22);
+        });
+      })
+      .catch(() => {});
+  }
+  canvas.addEventListener('click', enableMotion);
+
+  goBtn.addEventListener('click', () => {
+    enableMotion();
+    sfx.unlock();
+    if (!stage) return void drawFlat();
+    if (phase === 'sealed' || phase === 'tearing') void stage.autoTear();
+    else if (phase === 'closed') void stage.flipAll();
+    else if (phase === 'shown') newPack();
+  });
+  packBtn.addEventListener('click', () => void drawFlat());
+
+  function onPoolChange() {
+    pool = poolOf(pack, CARDS);
+    $('#yg-pack-name', root).textContent = s.packs[pack];
+    $('#yg-rates', root).textContent = ratesText();
+    if (stage) {
+      // A new pack only when nothing is mid-reveal; otherwise the choice applies to the next pack.
+      if (phase === 'sealed' || phase === 'shown') newPack();
+      return;
+    }
+    reveal.hidden = true;
+    after.hidden = true;
+    packBtn.hidden = false;
+    packBtn.classList.remove('is-open');
+    goBtn.textContent = s.tear;
+  }
+  for (const input of $$<HTMLInputElement>('input[name="yg-pack"]', root))
+    input.addEventListener('change', () => {
+      pack = input.value as Pack;
+      onPoolChange();
+    });
+  for (const input of $$<HTMLInputElement>('input[name="yg-mode"]', root))
+    input.addEventListener('change', () => {
+      mode = input.value === '10' ? 10 : 1;
+      onPoolChange();
+    });
+  for (const input of $$<HTMLInputElement>('input[name="yg-filter"]', root)) input.addEventListener('change', renderBook);
+  $('#yg-only-owned', root).addEventListener('change', renderBook);
+
+  reveal.addEventListener('click', (e) => {
+    const el = (e.target as HTMLElement).closest<HTMLElement>('.ten .yg-card');
+    if (el) showCard(byId.get(el.dataset.id!)!);
+  });
+  grid.addEventListener('click', (e) => {
+    const el = (e.target as HTMLElement).closest<HTMLElement>('.yg-slot[data-id]');
+    if (el) showCard(byId.get(el.dataset.id!)!);
+  });
+  let dialogCard: Card | null = null;
+  $('#yg-dialog-open', root).addEventListener('click', () => {
+    if (dialogCard) track('gacha_channel_open', { source: 'dialog', tier: tierOf(dialogCard.s) });
+  });
+  $('#yg-open', root).addEventListener('click', () => {
+    if (shown) track('gacha_channel_open', { source: 'row', tier: tierOf(shown.s) });
+  });
+  $('#yg-dialog-close', root).addEventListener('click', () => dialog.close());
+  dialog.addEventListener('click', (e) => {
+    if (e.target === dialog) dialog.close();
+  });
+
+  /* ---------- Sharing ---------- */
+
+  const shareDialog = $<HTMLDialogElement>('#yg-share-dialog', root);
+  const shareImg = $<HTMLImageElement>('#yg-share-img', root);
+  const nativeBtn = $<HTMLButtonElement>('#yg-share-native', root);
+  const downloadLink = $<HTMLAnchorElement>('#yg-share-download', root);
+  let share: { text: string; url: string; file: File; tier: string; count: number } | null = null;
+
+  /** Builds the share picture for the last pack and opens the share window. */
+  async function openShare(source: 'stage' | 'row') {
+    if (!drawn.length) return;
+    const big = [...drawn].sort((a, b) => b.s - a.s)[0];
+    const single = drawn.length === 1;
+    const vars = { name: big.t, subs: subs(big.s) };
+    const text = t(single ? s.shareText : s.shareText10, vars);
+    const url = `${location.origin}${location.pathname}?c=${drawn.map((c) => c.id).join('.')}`;
+    const canvas = drawShare(
+      drawn.map((c) => faceOf(c, false)),
+      {
+        brand: s.shareBrand,
+        title: single ? s.shareTitle1 : s.shareTitle10,
+        note: single ? '' : s.shareNote,
+        cta: s.shareCta,
+        url: `${location.host}${location.pathname}`,
+      },
+    );
+    const blob = await toBlob(canvas);
+    const file = new File([blob], `youtuber-gacha-${Date.now()}.png`, { type: 'image/png' });
+    if (shareImg.src.startsWith('blob:')) URL.revokeObjectURL(shareImg.src);
+    shareImg.src = downloadLink.href = URL.createObjectURL(blob);
+    downloadLink.download = file.name;
+    nativeBtn.hidden = !navigator.canShare?.({ files: [file] });
+    for (const l of socialLinks(url, text)) $<HTMLAnchorElement>(`[data-social="${l.id}"]`, shareDialog).href = l.href;
+    share = { text, url, file, tier: tierOf(big.s), count: drawn.length };
+    track('gacha_share_open', { source, count: drawn.length, tier: share.tier });
+    shareDialog.showModal();
+  }
+
+  $('#yg-share', root).addEventListener('click', () => void openShare('row'));
+  $('#yg-share-big', root).addEventListener('click', () => void openShare('stage'));
+  // GA4's recommended share event, as the site's share bar sends it; content_type tells gacha shares apart.
+  const shared = (method: string) =>
+    share && track('share', { method, content_type: 'gacha', item_id: share.count === 1 ? 'single' : 'ten', tier: share.tier });
+  nativeBtn.addEventListener('click', async () => {
+    if (!share) return;
+    shared('native');
+    try {
+      await navigator.share({ files: [share.file], text: share.text, url: share.url });
+    } catch {
+      /* cancelled */
+    }
+  });
+  $('#yg-share-copy', root).addEventListener('click', async (e) => {
+    const button = e.currentTarget as HTMLElement;
+    if (!share) return;
+    shared('copy_link');
+    if (await copyText(`${share.text} ${share.url}`)) flashButton(button, s.copied);
+  });
+  downloadLink.addEventListener('click', () => {
+    shared('download');
+    track('tool_download', { file_extension: 'png', content_type: 'gacha' });
+  });
+  for (const a of $$<HTMLAnchorElement>('[data-social]', shareDialog))
+    a.addEventListener('click', () => shared(a.dataset.social!));
+  $('#yg-share-close', root).addEventListener('click', () => shareDialog.close());
+  shareDialog.addEventListener('click', (e) => {
+    if (e.target === shareDialog) shareDialog.close();
+  });
+
+  // Someone opened a shared link: show the cards their friend drew above the pack.
+  const friendIds = sharedIds(location.search, (id) => byId.has(id));
+  if (friendIds.length) {
+    const box = $('#yg-friend-cards', root);
+    box.replaceChildren(...friendIds.map((id) => cardEl(byId.get(id)!)));
+    box.addEventListener('click', (e) => {
+      const el = (e.target as HTMLElement).closest<HTMLElement>('.yg-card');
+      if (el) showCard(byId.get(el.dataset.id!)!);
+    });
+    $('#yg-friend', root).hidden = false;
+    track('gacha_friend_link', { count: friendIds.length });
+  }
+
+  $('#yg-reset', root).addEventListener('click', () => {
+    if (!confirm(s.resetConfirm)) return;
+    col = { owned: {}, draws: 0 };
+    savePref(KEY, col);
+    renderBook();
+  });
+
+  renderBook();
+
+  /** Leaves the 3D stage for the flat CSS pack (no WebGL, a failed start, or a lost GPU context). */
+  function toFlat() {
+    stage = null;
+    stageEl.classList.remove('is-3d', 'has-share');
+    $('#yg-stage-share', root).hidden = true;
+    hintEl.hidden = true;
+    reveal.hidden = true;
+    packBtn.hidden = false;
+    packBtn.classList.remove('is-open');
+    goBtn.disabled = false;
+    goBtn.textContent = s.tear;
+  }
+
+  function hasWebGL() {
+    try {
+      const c = document.createElement('canvas');
+      return !!(c.getContext('webgl2') || c.getContext('webgl'));
+    } catch {
+      return false;
+    }
+  }
+
+  if (!reduced && hasWebGL()) {
+    stageEl.classList.add('is-3d');
+    try {
+      const { Stage } = await import('./stage3d');
+      stage = new Stage(stageEl, canvas, {
+        draw(method) {
+          // Swipes and taps on the canvas are not inputs or button clicks, so tell the site-wide tool_use tracker about them.
+          if (method !== 'button') root.dispatchEvent(new Event('input', { bubbles: true }));
+          const { cards, fresh } = drawPack(method);
+          return cards.map((c) => ({ id: c.id, face: faceOf(c, fresh.has(c.id)) }));
+        },
+        phase: setPhase,
+        // A face-up card opens its channel on YouTube.
+        tap: (id) => {
+          const c = byId.get(id)!;
+          track('gacha_channel_open', { source: drawn.length > 1 ? 'zoom' : 'reveal', tier: tierOf(c.s) });
+          window.open(channelUrl(c), '_blank', 'noopener');
+        },
+        hint: showHint,
+        zoom: (id) => track('gacha_zoom', { tier: tierOf(byId.get(id)!.s) }),
+        lost: toFlat,
+      });
+      await stage.setPack(THEMES[pack], packText());
+    } catch {
+      stage?.destroy();
+      toFlat();
+    }
+  }
+  goBtn.disabled = false;
+</script>
+
+<style is:global>
+  .yg-packs,
+  .yg-filter {
+    flex-wrap: wrap;
+  }
+  .yg-filter small {
+    color: var(--muted);
+    font-size: 0.78em;
+  }
+
+  /* ---------- Stage & pack ---------- */
+  .yg-stage {
+    position: relative;
+    display: grid;
+    place-items: center;
+    min-height: 430px;
+    margin: 18px 0 8px;
+    border-radius: var(--radius);
+    background:
+      radial-gradient(60% 55% at 50% 45%, #fff 0%, transparent 70%),
+      repeating-linear-gradient(115deg, #f2f3f6 0 14px, #f7f8fa 14px 28px);
+    overflow: hidden;
+    perspective: 1200px;
+  }
+  .yg-pack {
+    position: relative;
+    width: 210px;
+    height: 320px;
+    border: 0;
+    padding: 0;
+    cursor: pointer;
+    background: none;
+    filter: drop-shadow(0 18px 24px rgb(20 20 40 / 0.22));
+    animation: yg-float 3.2s ease-in-out infinite;
+  }
+  .yg-pack-top,
+  .yg-pack-body {
+    position: absolute;
+    left: 0;
+    right: 0;
+    background:
+      linear-gradient(115deg, transparent 30%, rgb(255 255 255 / 0.65) 45%, transparent 60%) 0 0 / 250% 100%,
+      linear-gradient(160deg, #c2185b 0%, #6a2bd1 50%, #3b1d8f 100%);
+    animation: yg-sheen 3.2s linear infinite;
+  }
+  .yg-pack-top {
+    top: 0;
+    height: 34px;
+    border-radius: 10px 10px 2px 2px;
+    -webkit-mask: radial-gradient(5px at 50% 100%, transparent 98%, #000) -5px 0 / 10px 100%;
+    mask: radial-gradient(5px at 50% 100%, transparent 98%, #000) -5px 0 / 10px 100%;
+  }
+  .yg-pack-body {
+    top: 30px;
+    bottom: 0;
+    border-radius: 2px 2px 12px 12px;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 6px;
+    color: #fff;
+  }
+  .yg-pack-logo {
+    display: grid;
+    place-items: center;
+    width: 76px;
+    height: 54px;
+    border-radius: 16px;
+    background: #fff;
+    color: #f2a900;
+    box-shadow: 0 6px 16px rgb(0 0 0 / 0.25);
+  }
+  .yg-pack-logo svg {
+    width: 44px;
+    height: 44px;
+  }
+  .yg-pack-title {
+    margin-top: 10px;
+    font-family: var(--display);
+    font-size: 1.35rem;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    text-shadow: 0 2px 6px rgb(0 0 0 / 0.25);
+  }
+  .yg-pack-sub {
+    font-size: 0.9rem;
+    opacity: 0.9;
+  }
+  .yg-pack.is-shake {
+    animation: yg-shake 0.16s linear infinite;
+  }
+  [data-best='XL'] .yg-pack.is-shake .yg-pack-body,
+  [data-best='XL'] .yg-pack.is-shake .yg-pack-top {
+    background: linear-gradient(160deg, #fff6c9 0%, #f5c542 40%, #c7841a 100%);
+    transition: background 0.4s;
+  }
+  [data-best='XL'] .yg-pack.is-shake {
+    filter: drop-shadow(0 0 28px rgb(255 196 60 / 0.9));
+  }
+  [data-best='L'] .yg-pack.is-shake {
+    filter: drop-shadow(0 0 22px rgb(170 110 255 / 0.85));
+  }
+  .yg-pack.is-open .yg-pack-top {
+    transform: translate(60px, -90px) rotate(28deg);
+    opacity: 0;
+    transition:
+      transform 0.38s ease-in,
+      opacity 0.38s ease-in;
+  }
+  .yg-pack.is-open .yg-pack-body {
+    transform: translateY(40px) scale(0.96);
+    opacity: 0;
+    transition:
+      transform 0.38s ease-in,
+      opacity 0.38s 0.1s;
+  }
+  @keyframes yg-float {
+    50% {
+      transform: translateY(-8px) rotate(-1deg);
+    }
+  }
+  @keyframes yg-sheen {
+    to {
+      background-position:
+        -250% 0,
+        0 0;
+    }
+  }
+  @keyframes yg-shake {
+    25% {
+      transform: translateX(-4px) rotate(-2deg);
+    }
+    75% {
+      transform: translateX(4px) rotate(2deg);
+    }
+  }
+
+  /* ---------- Cards ---------- */
+  .yg-reveal.one {
+    display: grid;
+    place-items: center;
+  }
+  .yg-reveal.ten {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 10px;
+    width: 100%;
+    padding: 14px;
+  }
+  /* Page cards show the same drawn face as the 3D card, with a foil layer: the star pattern lit in rainbow colors that
+     slide with the pointer (or drift by themselves on touch screens), plus a soft glare. */
+  .yg-card {
+    --holo: 0;
+    --glow: transparent;
+    position: relative;
+    width: 100%;
+    max-width: 150px;
+    aspect-ratio: 640 / 896;
+    border-radius: 4.5%/3.2%;
+    overflow: hidden;
+    box-shadow:
+      0 10px 22px -10px rgb(20 20 40 / 0.45),
+      0 0 22px var(--glow);
+    transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+    transition: transform 0.15s;
+    cursor: pointer;
+  }
+  .yg-card.big {
+    width: min(300px, 76vw);
+    max-width: none;
+    cursor: default;
+  }
+  .yg-card.r-M {
+    --holo: 0.55;
+  }
+  .yg-card.r-L {
+    --holo: 0.8;
+    --glow: rgb(150 90 255 / 0.4);
+  }
+  .yg-card.r-XL {
+    --holo: 1;
+    --glow: rgb(255 200 70 / 0.7);
+  }
+  .yg-face {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .yg-holo,
+  .yg-shine {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+  .yg-holo {
+    opacity: var(--holo);
+    background: linear-gradient(115deg, #ff7ac6, #ffd56b, #7dffb3, #6bc7ff, #b48cff, #ff7ac6, #ffd56b) var(--mx, 30%) var(--my, 30%) / 400% 400%;
+    -webkit-mask: var(--yg-pattern) 0 0 / 33.4% auto repeat;
+    mask: var(--yg-pattern) 0 0 / 33.4% auto repeat;
+    mix-blend-mode: color-dodge;
+    animation: yg-holo-drift 6s ease-in-out infinite alternate;
+  }
+  .yg-card:hover .yg-holo {
+    animation: none;
+  }
+  .yg-shine {
+    background: radial-gradient(circle at var(--mx, 50%) var(--my, 30%), rgb(255 255 255 / 0.45), transparent 45%);
+    mix-blend-mode: soft-light;
+  }
+  /* The broad rainbow sheen on foil cards, sliding with the pointer. */
+  .yg-card:is(.r-M, .r-L, .r-XL) .yg-shine {
+    background:
+      radial-gradient(circle at var(--mx, 50%) var(--my, 30%), rgb(255 255 255 / 0.45), transparent 45%),
+      linear-gradient(115deg, transparent 25%, rgb(255 120 200 / 0.5) 38%, rgb(255 230 120 / 0.5) 46%, rgb(120 255 200 / 0.5) 54%, rgb(120 190 255 / 0.5) 62%, transparent 75%)
+        var(--mx, 30%) var(--my, 30%) / 260% 260%;
+    mix-blend-mode: color-dodge;
+    opacity: var(--holo);
+    animation: yg-holo-drift 6s ease-in-out infinite alternate;
+  }
+  .yg-card:hover .yg-shine {
+    animation: none;
+  }
+  @keyframes yg-holo-drift {
+    to {
+      background-position: 90% 80%;
+    }
+  }
+  .yg-badge {
+    display: grid;
+    place-items: center;
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, hsl(var(--h) 75% 62%), hsl(calc(var(--h) + 40) 70% 38%));
+    color: #fff;
+    font: 900 1.3rem/1 var(--display);
+    text-shadow: 0 2px 6px rgb(0 0 0 / 0.3);
+  }
+  .yg-card.is-flip {
+    animation: yg-flip 0.7s cubic-bezier(0.2, 0.9, 0.25, 1.15) both;
+  }
+  .yg-card.big.is-flip {
+    animation-duration: 0.9s;
+  }
+  @keyframes yg-flip {
+    from {
+      transform: perspective(900px) translateY(80px) rotateY(180deg) scale(0.6);
+      opacity: 0;
+    }
+    to {
+      transform: perspective(900px) rotateY(0) scale(1);
+      opacity: 1;
+    }
+  }
+
+  .yg-rates {
+    margin: 0;
+    text-align: center;
+    font-size: 0.85rem;
+    color: var(--muted);
+  }
+  .yg-actions,
+  .yg-after {
+    justify-content: center;
+    margin-top: 12px;
+  }
+  .yg-actions .btn {
+    min-width: 140px;
+  }
+  .yg-actions {
+    align-items: center;
+  }
+
+  /* ---------- 3D stage ---------- */
+  .yg-canvas,
+  .yg-sound,
+  .yg-flash {
+    display: none;
+  }
+  .yg-stage.is-3d {
+    /* Nearly a full screen: the reveal is the point of the tool. */
+    height: clamp(480px, calc(100svh - 140px), 880px);
+    min-height: 0;
+    background:
+      radial-gradient(70% 55% at 50% 42%, #3a2f74 0%, #1a1538 55%, #0c0a1c 100%);
+    touch-action: pan-y;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .is-3d .yg-pack,
+  .is-3d .yg-reveal {
+    display: none;
+  }
+  .is-3d .yg-canvas {
+    display: block;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    cursor: grab;
+    touch-action: pan-y;
+  }
+  .is-3d .yg-sound {
+    display: grid;
+    place-items: center;
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    width: 38px;
+    height: 38px;
+    border: 0;
+    border-radius: 50%;
+    background: rgb(255 255 255 / 0.12);
+    color: #fff;
+    cursor: pointer;
+  }
+  .yg-sound svg {
+    width: 22px;
+    height: 22px;
+  }
+  .yg-sound[aria-pressed='true'] .off,
+  .yg-sound[aria-pressed='false'] .on {
+    display: none;
+  }
+  .yg-hint {
+    position: absolute;
+    left: 50%;
+    bottom: 16px;
+    margin: 0;
+    padding: 7px 14px;
+    border-radius: 999px;
+    background: rgb(0 0 0 / 0.82);
+    border: 1px solid rgb(255 255 255 / 0.18);
+    color: #fff;
+    font-size: 0.88rem;
+    font-weight: 700;
+    white-space: nowrap;
+    pointer-events: none;
+    transform: translateX(-50%);
+    animation: yg-hint-in 0.3s ease-out both;
+  }
+  /* Once the cards are revealed the bottom belongs to the share button; the tap hint moves to the top. */
+  .yg-stage.has-share .yg-hint {
+    top: 14px;
+    bottom: auto;
+  }
+  .yg-stage-share {
+    position: absolute;
+    left: 50%;
+    bottom: 20px;
+    display: grid;
+    justify-items: center;
+    gap: 6px;
+    transform: translateX(-50%);
+    animation: yg-share-in 0.45s cubic-bezier(0.2, 0.9, 0.25, 1.2) both;
+  }
+  .yg-share-badge {
+    position: absolute;
+    top: -11px;
+    right: -10px;
+    padding: 4px 9px;
+    border-radius: 999px;
+    background: #e0245e;
+    color: #fff;
+    font-size: 0.74rem;
+    font-weight: 900;
+    white-space: nowrap;
+    transform: rotate(6deg);
+    box-shadow: 0 3px 8px rgb(0 0 0 / 0.3);
+  }
+  .yg-share-big {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 14px 34px;
+    border: 0;
+    border-radius: 999px;
+    background: linear-gradient(135deg, #ffe27a, #ffb43c 55%, #ff7a3c);
+    color: #2a1300;
+    font: 900 1.12rem/1 var(--display);
+    white-space: nowrap;
+    cursor: pointer;
+    box-shadow:
+      0 8px 24px rgb(255 150 40 / 0.45),
+      inset 0 1px 0 rgb(255 255 255 / 0.6);
+    animation: yg-share-glow 2.2s ease-in-out 0.6s infinite;
+  }
+  .yg-share-big svg {
+    flex: none;
+    width: 22px;
+    height: 22px;
+  }
+  .yg-share-big:hover {
+    filter: brightness(1.06);
+  }
+  .yg-share-big:active {
+    transform: scale(0.97);
+  }
+  @keyframes yg-share-in {
+    from {
+      opacity: 0;
+      transform: translate(-50%, 24px);
+    }
+  }
+  @keyframes yg-share-glow {
+    50% {
+      box-shadow:
+        0 8px 34px rgb(255 170 50 / 0.85),
+        0 0 0 6px rgb(255 210 90 / 0.18),
+        inset 0 1px 0 rgb(255 255 255 / 0.6);
+    }
+  }
+  @keyframes yg-hint-in {
+    from {
+      opacity: 0;
+    }
+  }
+  .is-3d .yg-flash {
+    display: block;
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle, #fff 0%, rgb(255 236 170 / 0.8) 40%, transparent 75%);
+    opacity: 0;
+    pointer-events: none;
+  }
+  .yg-flash.on {
+    animation: yg-flash 0.7s ease-out;
+  }
+  @keyframes yg-flash {
+    10% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+    }
+  }
+
+  /* ---------- Sharing ---------- */
+  .yg-friend {
+    margin: 14px 0 0;
+    padding: 12px;
+    border-radius: var(--radius);
+    background: linear-gradient(135deg, #fff4d6, #fde3f1);
+    text-align: center;
+  }
+  .yg-friend-title,
+  .yg-friend-cta {
+    margin: 0;
+    font-weight: 800;
+  }
+  .yg-friend-cta {
+    margin-top: 8px;
+    color: var(--accent);
+  }
+  .yg-friend-cards {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    padding: 10px 2px 4px;
+    justify-content: safe center;
+  }
+  .yg-friend-cards .yg-card {
+    flex: none;
+    width: 104px;
+  }
+  .yg-share-dialog {
+    max-width: min(440px, 94vw);
+  }
+  .yg-share-img {
+    display: block;
+    width: 100%;
+    height: auto;
+    max-height: 58vh;
+    object-fit: contain;
+    border-radius: 12px;
+  }
+  .yg-share-main,
+  .yg-share-social {
+    flex-wrap: wrap;
+    justify-content: center;
+    margin-top: 12px;
+  }
+
+  /* ---------- Book ---------- */
+  .yg-book {
+    margin-top: 28px;
+  }
+  .yg-h {
+    margin: 0;
+    font-size: 1.15rem;
+  }
+  /* Filters on one bar with room around it, then a roomy grid. */
+  .yg-book-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 18px;
+    margin: 14px 0 16px;
+  }
+  .yg-only {
+    margin: 0;
+  }
+  .yg-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(86px, 1fr));
+    gap: 12px;
+    max-height: 540px;
+    overflow: auto;
+    padding: 6px;
+  }
+  .yg-slot {
+    --tc: #c4c8d0;
+    position: relative;
+    display: grid;
+    justify-items: center;
+    gap: 6px;
+    padding: 10px 6px 8px;
+    border: 2px solid var(--tc);
+    border-radius: 12px;
+    background: var(--surface);
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+    min-width: 0;
+  }
+  .yg-slot.r-S {
+    --tc: #46b37f;
+  }
+  .yg-slot.r-M {
+    --tc: #58a6ef;
+  }
+  .yg-slot.r-L {
+    --tc: #9a60ff;
+  }
+  .yg-slot.r-XL {
+    --tc: #e2ae45;
+  }
+  .yg-slot.r-XL:not(.empty) {
+    box-shadow: 0 0 0 3px rgb(226 174 69 / 0.2);
+  }
+  .yg-slot-name {
+    max-width: 100%;
+    font-size: 0.72rem;
+    line-height: 1.2;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .yg-slot-n {
+    position: absolute;
+    top: 3px;
+    right: 5px;
+    font-size: 0.7rem;
+    color: var(--muted);
+  }
+  /* Cards not drawn yet: quiet, a light dashed outline in the size color. */
+  .yg-slot.empty {
+    cursor: default;
+    border: 1.5px dashed color-mix(in srgb, var(--tc) 55%, transparent);
+    background: #f8f9fa;
+    color: var(--muted);
+  }
+  .yg-slot.empty b {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: #eceef1;
+    color: #a3a7b0;
+    font-size: 1.15rem;
+  }
+  .yg-reset {
+    margin-top: 10px;
+  }
+  .yg-source {
+    margin-top: 18px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+    font-size: 0.8rem;
+    line-height: 1.6;
+  }
+  .yg-source p {
+    margin: 0 0 2px;
+  }
+  .yg-dialog {
+    border: 0;
+    border-radius: var(--radius);
+    padding: 22px;
+    background: var(--surface);
+    box-shadow: var(--shadow-lg);
+  }
+  .yg-dialog::backdrop {
+    background: rgb(15 16 25 / 0.55);
+  }
+  .yg-dialog .row {
+    justify-content: center;
+    margin-top: 16px;
+  }
+  .yg-dialog-body {
+    display: grid;
+    place-items: center;
+  }
+
+  @media (max-width: 640px) {
+    .yg-stage {
+      min-height: 400px;
+    }
+    .yg-reveal.ten {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+      padding: 10px;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .yg-pack,
+    .yg-pack-top,
+    .yg-pack-body,
+    .yg-holo,
+    .yg-card.is-flip {
+      animation: none;
+    }
+  }
+</style>

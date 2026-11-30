@@ -71,6 +71,12 @@ npm run preview
 
 號碼存在 `src/tools/invoice-lottery/data.json`（保留最近 12 期），由 `npm run update:invoice`（`scripts/update-invoice.mjs`）從財政部 `invoice.etax.nat.gov.tw` 抓取、驗證後寫入；解析失敗時不寫檔並回傳錯誤碼。GitHub Action `.github/workflows/update-invoice.yml` 在單數月 25–27 日台北時間 19:00 自動執行，有變動就 commit 回 `main`，也可手動觸發。
 
+## YouTuber 抽卡頻道資料
+
+兩個卡池各自一個檔：中文頁抽台灣頻道（`src/tools/youtuber-gacha/data.json`），日文頁抽日本頻道（`data.jp.json`），由 `npm run update:youtubers`（`scripts/update-youtubers.mjs`）透過 YouTube Data API v3 更新，需要環境變數 `YOUTUBE_API_KEY`。預設重新抓取兩個卡池已收錄頻道的訂閱數（每 50 個頻道 1 單位額度）；加上 `-- --region TW --discover`（或 `JP`）會再從該地區的熱門影片、頻道搜尋與精選頻道找新頻道（`--budget` 限制額度）。只收國家設定為該地區、公開訂閱數 1 萬以上的創作者頻道，基本篩選規則在 `channels.ts`；另有一份不進 repo 的本機設定檔（`YOUTUBE_GACHA_RULES`，預設 `~/.config/yt-topic-research/youtuber-gacha-rules.json`），沒有它腳本會拒絕執行。YouTube API 政策要求儲存的統計數字至少每 30 天更新：每月 1 日在本機手動執行一次（不放自動排程，金鑰只留在本機），跑完測試、重做分享預覽圖後再 commit。`--ids UC…` 可以指定要加入的頻道（仍要通過所有篩選）。
+
+分享預覽圖（`public/og/<locale>/youtuber-gacha.png`）是用本機預覽裡真正的 3D 卡包截圖做的，`npm run og` 會跳過這個工具。要重做時，先清空 AdSense 變數 build 並開 `astro preview`，再跑 `node scripts/og-youtuber-gacha.mjs`。
+
 ## 目錄
 
 ```

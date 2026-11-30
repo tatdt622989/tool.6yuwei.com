@@ -61,6 +61,8 @@ export const site = {
   description: brands['zh-TW'].description,
   author: '6yuwei',
   blogUrl: 'https://blog.6yuwei.com',
+  /** The owner's official site; its contact page takes messages for every site. */
+  contactUrl: (locale: 'zh-TW' | 'ja' | 'en') => `https://iraiya.com/${locale}/contact`,
   repoUrl: 'https://github.com/tatdt622989/tool.6yuwei.com',
   license: 'AGPL-3.0',
   contactEmail: (env.PUBLIC_CONTACT_EMAIL ?? '').trim(),

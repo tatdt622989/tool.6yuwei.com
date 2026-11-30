@@ -1,0 +1,1268 @@
+// The 3D stage: a foil booster pack you tear open by swiping across its top, cards that slide out of the opening,
+// and a flip reveal with tier effects. Loaded on demand (three.js is only downloaded on this page). The page owns the
+// draw, the collection and the buttons; this module only animates and reports what the player did.
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import {
+  CARD,
+  PACK,
+  drawCardBack,
+  drawCardFace,
+  drawHoloPattern,
+  drawGlow,
+  drawPackBack,
+  drawPackBump,
+  drawPackFront,
+  drawRays,
+  drawShadow,
+  drawBackdrop,
+  type FaceText,
+  type PackTheme,
+  type PackText,
+} from './art';
+import { gridLayout, type Tier } from './logic';
+import * as sfx from './sfx';
+
+export type Phase = 'sealed' | 'tearing' | 'opening' | 'closed' | 'shown';
+/** How a pack was opened: swiped along the tear line, the button under the stage, or a tap on the pack. */
+export type OpenMethod = 'swipe' | 'button' | 'tap';
+export type HintKind = 'tear' | 'flip' | 'flipAll' | 'zoom' | 'open';
+
+export interface Drawn {
+  id: string;
+  face: FaceText;
+}
+
+export interface StageHooks {
+  /** Called once, when tearing starts: the cards inside this pack. */
+  draw(method: OpenMethod): Drawn[];
+  phase(p: Phase): void;
+  /** A face-up card was tapped. */
+  tap(id: string): void;
+  /** A 10-pull card was zoomed in. */
+  zoom(id: string): void;
+  /** WebGL stopped working; the stage has shut itself down. */
+  lost(): void;
+  /** Which hint to show under the stage; null hides it. */
+  hint(kind: HintKind | null): void;
+}
+
+const { w: PW, h: PH, crimp: CRIMP, tear: TEAR } = PACK;
+const COLS = 96;
+const X0 = -PW / 2 - 0.02;
+const X1 = PW / 2 + 0.02;
+/** How strong the holo foil is by channel size. */
+const HOLO: Record<Tier, number> = { XL: 1, L: 0.75, M: 0.45, S: 0 };
+const RARE_COLOR: Record<Tier, number> = {
+  S: 0x9ff0c8,
+  M: 0x7cc4ff,
+  L: 0xb47bff,
+  XL: 0xffc93c,
+};
+const SPARK_COLORS: Record<Tier, number[]> = {
+  S: [0xffffff],
+  M: [0xffffff, 0x8fd0ff],
+  L: [0xffffff, 0xc89bff, 0x8e4dff],
+  XL: [0xfff1a0, 0xff9fd6, 0x9fd8ff, 0xb8ffb0, 0xffd54a],
+};
+
+const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const smooth = (t: number) => t * t * (3 - 2 * t);
+const easeOut = (t: number) => 1 - (1 - t) ** 3;
+const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
+const easeBack = (t: number) => 1 + 2.4 * (t - 1) ** 3 + 1.4 * (t - 1) ** 2;
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+
+function rng(seed: number) {
+  let s = seed >>> 0;
+  return () => (s = (s * 1_664_525 + 1_013_904_223) >>> 0) / 2 ** 32;
+}
+
+/** Half-thickness of the pillow at (x, y): flat at the crimped seals and the side folds, puffy in the middle. */
+function bulge(x: number, y: number, b: number): number {
+  const u = clamp(x / PW + 0.5);
+  const ex = Math.sin(Math.PI * u) ** 0.55;
+  const d = Math.min(PH / 2 - CRIMP - y, y + PH / 2 - CRIMP);
+  const ey = d <= 0 ? 0 : smooth(Math.min(d / 0.2, 1));
+  return 0.0016 + b * ex * ey;
+}
+
+interface Piece {
+  mesh: THREE.Mesh;
+  geo: THREE.BufferGeometry;
+  /** x, y, side for every vertex. */
+  rest: Float32Array;
+  /** The tear line's y under every vertex. */
+  jag: Float32Array;
+}
+
+function buildPiece(kind: 'body' | 'top', jagCols: Float32Array, mats: THREE.Material[]): Piece {
+  const rows = kind === 'body' ? 64 : 8;
+  const n = (rows + 1) * (COLS + 1);
+  const pos = new Float32Array(n * 2 * 3);
+  const uv = new Float32Array(n * 2 * 2);
+  const tear = new Float32Array(n * 2 * 2);
+  const rest = new Float32Array(n * 2 * 3);
+  const jag = new Float32Array(n * 2);
+  const index: number[] = [];
+  const geo = new THREE.BufferGeometry();
+  let v = 0;
+  for (const side of [1, -1]) {
+    const base = v;
+    for (let j = 0; j <= rows; j++)
+      for (let i = 0; i <= COLS; i++, v++) {
+        const x = -PW / 2 + (i / COLS) * PW;
+        const jy = jagCols[i];
+        const t = j / rows;
+        // Rows bunch up toward the tear line so the curl stays smooth.
+        const y = kind === 'body' ? lerp(-PH / 2, jy, 1 - (1 - t) ** 1.4) : lerp(jy, PH / 2, t);
+        rest.set([x, y, side], v * 3);
+        jag[v] = jy;
+        uv.set([side > 0 ? x / PW + 0.5 : 0.5 - x / PW, y / PH + 0.5], v * 2);
+        tear.set([x, y - jy], v * 2);
+      }
+    const start = index.length;
+    for (let j = 0; j < rows; j++)
+      for (let i = 0; i < COLS; i++) {
+        const a = base + j * (COLS + 1) + i,
+          b = a + 1,
+          c = a + COLS + 1,
+          d = c + 1;
+        if (side > 0) index.push(a, b, d, a, d, c);
+        else index.push(a, d, b, a, c, d);
+      }
+    geo.addGroup(start, index.length - start, side > 0 ? 0 : 1);
+  }
+  geo.setIndex(index);
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  geo.setAttribute('aTear', new THREE.BufferAttribute(tear, 2));
+  const mesh = new THREE.Mesh(geo, mats);
+  mesh.frustumCulled = false;
+  return { mesh, geo, rest, jag };
+}
+
+/** Foil with a white torn edge along the tear line (only where it is already torn) and a silver inside. */
+function foilMaterial(map: THREE.Texture, bump: THREE.Texture, tearX: { value: number }) {
+  const m = new THREE.MeshPhysicalMaterial({
+    map,
+    normalMap: bump,
+    normalScale: new THREE.Vector2(0.55, 0.55),
+    metalness: 0.6,
+    roughness: 0.3,
+    clearcoat: 1,
+    clearcoatRoughness: 0.15,
+    iridescence: 0.35,
+    iridescenceIOR: 1.6,
+    iridescenceThicknessRange: [200, 600],
+    side: THREE.DoubleSide,
+  });
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uTearX = tearX;
+    sh.vertexShader = `attribute vec2 aTear;\nvarying vec2 vTear;\n${sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\nvTear = aTear;')}`;
+    sh.fragmentShader = `uniform float uTearX;\nvarying vec2 vTear;\n${sh.fragmentShader
+      .replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+        float fib = fract(sin(floor(vTear.x * 700.0) * 12.9898) * 43758.5453);
+        float w = 0.0018 + 0.0012 * fib;
+        float edge = vTear.x < uTearX ? 1.0 - smoothstep(w * 0.6, w, abs(vTear.y)) : 0.0;
+        if (!gl_FrontFacing) { diffuseColor.rgb = vec3(0.5, 0.51, 0.55); }
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.86, 0.88), edge * 0.85);`,
+      )
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= 1.0 - edge;')
+      .replace(
+        '#include <roughnessmap_fragment>',
+        '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.95, edge);',
+      )}`;
+  };
+  return m;
+}
+
+function roundRectShape(w: number, h: number, r: number) {
+  const s = new THREE.Shape();
+  const x = -w / 2,
+    y = -h / 2;
+  s.moveTo(x + r, y);
+  s.lineTo(x + w - r, y);
+  s.quadraticCurveTo(x + w, y, x + w, y + r);
+  s.lineTo(x + w, y + h - r);
+  s.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  s.lineTo(x + r, y + h);
+  s.quadraticCurveTo(x, y + h, x, y + h - r);
+  s.lineTo(x, y + r);
+  s.quadraticCurveTo(x, y, x + r, y);
+  return s;
+}
+
+interface CardObj {
+  id: string;
+  tier: Tier;
+  group: THREE.Group;
+  backMat: THREE.MeshPhysicalMaterial;
+  glow: THREE.Sprite;
+  holo: { uTilt: { value: THREE.Vector2 }; uTime: { value: number } };
+  /** Base pose that animations write; idle motion is added on top. */
+  pos: THREE.Vector3;
+  /** Where the card rests (its grid slot); zooming in returns here. */
+  home: THREE.Vector3;
+  /** Smoothed lean toward the pointer, -1..1 on each axis. */
+  tilt: THREE.Vector2;
+  rotY: number;
+  scale: number;
+  idle: number;
+  flipped: boolean;
+  flipping: boolean;
+  seed: number;
+  dispose: () => void;
+}
+
+interface Tween {
+  t: number;
+  dur: number;
+  fn: (k: number) => void;
+  done: () => void;
+}
+
+export class Stage {
+  private renderer: THREE.WebGLRenderer;
+  private scene = new THREE.Scene();
+  private camera = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
+  private clock = new THREE.Clock();
+  private tweens: Tween[] = [];
+  private observers: (ResizeObserver | IntersectionObserver)[] = [];
+  private visible = true;
+  private pointer = new THREE.Vector2();
+  private pointerTarget = new THREE.Vector2();
+  /** Whether a pointer is over the stage (a mouse hovering, or a finger down). */
+  private pointerOn = false;
+  private dt = 0;
+  /** Device tilt from the gyroscope on phones, -1..1 per axis; null when not in use. */
+  private motion: THREE.Vector2 | null = null;
+  private ndc = new THREE.Vector3();
+  private ndc2 = new THREE.Vector3();
+  private view = { y: 0, w: 1.6, h: 2.3 };
+  private viewNow = { y: 0, dist: 6 };
+  private flash: HTMLDivElement;
+
+  private packRoot = new THREE.Group();
+  private topPivot = new THREE.Group();
+  private body!: Piece;
+  private top!: Piece;
+  private tearX = { value: X0 };
+  private bodyMats: THREE.MeshPhysicalMaterial[] = [];
+  private topMats: THREE.MeshPhysicalMaterial[] = [];
+  private bumpFront = new THREE.CanvasTexture(drawPackBump(false));
+  private bumpBack = new THREE.CanvasTexture(drawPackBump(true));
+  private packTex: THREE.Texture[] = [];
+  private thickness = 0.07;
+  private open = 0;
+  private flying: { v: THREE.Vector3; w: THREE.Vector3; life: number } | null = null;
+  private dropT = 1;
+
+  private cards: CardObj[] = [];
+  private cardGeo = this.makeCardGeometry();
+  private edgeMats = {
+    hidden: new THREE.MeshBasicMaterial({ visible: false }),
+    edgeMat: new THREE.MeshStandardMaterial({
+      color: 0xe9ebf0,
+      roughness: 0.6,
+    }),
+  };
+  private backTex: THREE.CanvasTexture;
+  private patternTex: THREE.CanvasTexture;
+  private glowTex: THREE.CanvasTexture;
+  private leak: THREE.Sprite;
+  private rays: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  private shadow: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  private key: THREE.PointLight;
+  private sparks: {
+    points: THREE.Points;
+    pos: Float32Array;
+    col: Float32Array;
+    vel: Float32Array;
+    life: Float32Array;
+    base: Float32Array;
+    next: number;
+  };
+
+  phase: Phase = 'sealed';
+  private focused: CardObj | null = null;
+  private zooming = false;
+  /** Darkens the other cards while one is zoomed in. */
+  private dim = new THREE.Mesh(
+    new THREE.PlaneGeometry(40, 40),
+    new THREE.MeshBasicMaterial({ color: 0x05040c, transparent: true, opacity: 0, depthWrite: false }),
+  );
+  private best: Tier = 'S';
+  private drag: {
+    id: number;
+    x: number;
+    y: number;
+    lastX: number;
+    lastT: number;
+    moved: number;
+    tearing: boolean;
+  } | null = null;
+  private hintAt = '';
+  private lastBuzz = 0;
+
+  constructor(
+    private host: HTMLElement,
+    private canvas: HTMLCanvasElement,
+    private hooks: StageHooks,
+  ) {
+    this.renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: true,
+      powerPreference: 'high-performance',
+    });
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    this.renderer.toneMapping = THREE.NeutralToneMapping;
+    this.renderer.toneMappingExposure = 1;
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.scene.environmentIntensity = 0.85;
+    pmrem.dispose();
+
+    const sun = new THREE.DirectionalLight(0xffffff, 1.4);
+    sun.position.set(2, 3, 4);
+    this.scene.add(sun);
+    this.key = new THREE.PointLight(0xffffff, 3, 8, 1.5);
+    this.scene.add(this.key);
+
+    const tex = (c: HTMLCanvasElement, srgb = true) => {
+      const t = new THREE.CanvasTexture(c);
+      if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+      t.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
+      return t;
+    };
+    this.backTex = tex(drawCardBack());
+    this.patternTex = tex(drawHoloPattern(), false);
+    this.patternTex.wrapS = this.patternTex.wrapT = THREE.RepeatWrapping;
+    // Opaque background drawn by WebGL: additive glows on a transparent canvas would darken the page behind it.
+    this.scene.background = tex(drawBackdrop());
+    this.glowTex = tex(drawGlow());
+
+    this.shadow = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.7, 0.85),
+      new THREE.MeshBasicMaterial({
+        map: tex(drawShadow()),
+        transparent: true,
+        depthWrite: false,
+      }),
+    );
+    this.shadow.rotation.x = -Math.PI / 2;
+    this.shadow.position.y = -1.08;
+    this.scene.add(this.shadow);
+
+    this.leak = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: this.glowTex,
+        blending: THREE.AdditiveBlending,
+        transparent: true,
+        depthWrite: false,
+        opacity: 0,
+      }),
+    );
+    this.leak.position.set(0, TEAR + 0.05, 0);
+    this.packRoot.add(this.leak);
+
+    this.rays = new THREE.Mesh(
+      new THREE.PlaneGeometry(4.2, 4.2),
+      new THREE.MeshBasicMaterial({
+        map: tex(drawRays()),
+        blending: THREE.AdditiveBlending,
+        transparent: true,
+        depthWrite: false,
+        opacity: 0,
+        color: RARE_COLOR.XL,
+      }),
+    );
+    this.rays.position.z = -0.4;
+    this.scene.add(this.rays);
+
+    // Sparks.
+    const N = 360;
+    const sg = new THREE.BufferGeometry();
+    const sp = {
+      pos: new Float32Array(N * 3),
+      col: new Float32Array(N * 3),
+      vel: new Float32Array(N * 3),
+      life: new Float32Array(N),
+      base: new Float32Array(N * 3),
+      next: 0,
+    };
+    sg.setAttribute('position', new THREE.BufferAttribute(sp.pos, 3));
+    sg.setAttribute('color', new THREE.BufferAttribute(sp.col, 3));
+    const points = new THREE.Points(
+      sg,
+      new THREE.PointsMaterial({
+        map: this.glowTex,
+        size: 0.07,
+        vertexColors: true,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      }),
+    );
+    points.frustumCulled = false;
+    this.scene.add(points);
+    this.sparks = { points, ...sp };
+
+    this.scene.add(this.packRoot);
+    this.dim.position.z = 0.1;
+    this.scene.add(this.dim);
+    this.packRoot.add(this.topPivot);
+
+    this.flash = document.createElement('div');
+    this.flash.className = 'yg-flash';
+    host.append(this.flash);
+
+    this.bindInput();
+    this.observers = [new ResizeObserver(() => this.resize()), new IntersectionObserver(([e]) => (this.visible = e.isIntersecting))];
+    for (const o of this.observers) o.observe(host);
+    // A phone can drop the GPU context (memory pressure, app switch); the page then falls back to the flat pack.
+    canvas.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      this.destroy();
+      hooks.lost();
+    });
+    this.resize();
+    this.renderer.setAnimationLoop(() => this.frame());
+  }
+
+  /** Feeds the phone's tilt (-1..1 per axis), or null to stop using it. */
+  setMotion(x: number | null, y = 0) {
+    if (x === null) this.motion = null;
+    else (this.motion ??= new THREE.Vector2()).set(clamp(x, -1, 1), clamp(y, -1, 1));
+  }
+
+  /** Stops rendering and releases the GPU; the stage cannot be used afterwards. */
+  destroy() {
+    this.renderer.setAnimationLoop(null);
+    for (const o of this.observers) o.disconnect();
+    this.tweens = [];
+    this.hooks.hint(null);
+    this.flash.remove();
+    this.renderer.dispose();
+  }
+
+  /* ---------- Pack ---------- */
+
+  /** Shows a new sealed pack (dropping in), clearing any cards on the stage. */
+  async setPack(theme: PackTheme, text: PackText) {
+    this.focused = null;
+    this.dim.material.opacity = 0;
+    if (this.cards.length) {
+      const old = this.cards;
+      this.cards = [];
+      sfx.whoosh(false);
+      await this.tween(0.35, (k) => {
+        for (const c of old) {
+          c.pos.y += 0.12 * k;
+          c.scale = 1 - 0.6 * k;
+          c.group.position.z -= 0.05;
+        }
+      });
+      for (const c of old) {
+        this.scene.remove(c.group);
+        c.dispose();
+      }
+    }
+    this.rays.material.opacity = 0;
+    for (const t of this.packTex) t.dispose();
+    const front = new THREE.CanvasTexture(drawPackFront(theme, text));
+    const back = new THREE.CanvasTexture(drawPackBack(theme, text));
+    for (const t of [front, back]) {
+      t.colorSpace = THREE.SRGBColorSpace;
+      t.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
+    }
+    this.packTex = [front, back];
+    this.thickness = text.count > 1 ? 0.1 : 0.07;
+    this.buildPack(front, back);
+    this.phase = 'sealed';
+    this.hooks.phase('sealed');
+    this.view = { y: 0, w: 1.6, h: 2.35 };
+    this.packRoot.visible = true;
+    this.packRoot.position.set(0, 0, 0);
+    this.shadow.material.opacity = 1;
+    this.dropT = 0;
+    sfx.whoosh(false);
+  }
+
+  private buildPack(front: THREE.Texture, back: THREE.Texture) {
+    for (const p of [this.body, this.top]) {
+      if (!p) continue;
+      p.mesh.removeFromParent();
+      p.geo.dispose();
+    }
+    for (const m of [...this.bodyMats, ...this.topMats]) m.dispose();
+    const rand = rng(Math.floor(Math.random() * 1e6));
+    const jag = new Float32Array(COLS + 1);
+    // A real tear wanders gently with a little roughness, not a zigzag: smooth noise plus a faint high-frequency wobble.
+    const ctrl = Array.from({ length: 10 }, () => rand() - 0.5);
+    const phase = rand() * 6;
+    for (let i = 0; i <= COLS; i++) {
+      const f = (i / COLS) * 9,
+        k = Math.floor(f),
+        t = smooth(f - k);
+      const wander = lerp(ctrl[k], ctrl[Math.min(k + 1, 9)], t);
+      jag[i] = TEAR + 0.014 * wander + 0.0025 * Math.sin((i / COLS) * 47 + phase) + (rand() - 0.5) * 0.0012;
+    }
+    this.tearX.value = X0;
+    this.bodyMats = [foilMaterial(front, this.bumpFront, this.tearX), foilMaterial(back, this.bumpBack, this.tearX)];
+    this.topMats = [foilMaterial(front, this.bumpFront, this.tearX), foilMaterial(back, this.bumpBack, this.tearX)];
+    this.body = buildPiece('body', jag, this.bodyMats);
+    this.top = buildPiece('top', jag, this.topMats);
+    this.packRoot.add(this.body.mesh);
+    const cy = (TEAR + PH / 2) / 2;
+    this.topPivot.position.set(0, cy, 0);
+    this.topPivot.rotation.set(0, 0, 0);
+    this.topPivot.visible = true;
+    this.top.mesh.position.set(0, -cy, 0);
+    this.topPivot.add(this.top.mesh);
+    this.open = 0;
+    this.flying = null;
+    this.leak.material.opacity = 0;
+    this.updateBody();
+    this.updateTop();
+  }
+
+  private updateBody() {
+    const { rest, geo } = this.body;
+    const pos = geo.attributes.position as THREE.BufferAttribute;
+    const a = pos.array as Float32Array;
+    for (let v = 0; v < rest.length / 3; v++) {
+      const x = rest[v * 3],
+        y = rest[v * 3 + 1],
+        side = rest[v * 3 + 2];
+      let z = bulge(x, y, this.thickness);
+      if (this.open > 0) {
+        const near = smooth(clamp(1 - (this.body.jag[v] - y) / 0.32));
+        z += this.open * Math.sin(Math.PI * clamp(x / PW + 0.5)) ** 0.9 * near;
+      }
+      a[v * 3] = x;
+      a[v * 3 + 1] = y;
+      a[v * 3 + 2] = side * z;
+    }
+    pos.needsUpdate = true;
+    geo.computeVertexNormals();
+  }
+
+  /** The torn part of the strip peels forward and curls; the rest stays sealed. */
+  private updateTop() {
+    const { rest, jag, geo } = this.top;
+    const pos = geo.attributes.position as THREE.BufferAttribute;
+    const a = pos.array as Float32Array;
+    const tx = this.tearX.value;
+    for (let v = 0; v < rest.length / 3; v++) {
+      const x = rest[v * 3],
+        y = rest[v * 3 + 1],
+        side = rest[v * 3 + 2];
+      const z0 = side * bulge(x, y, this.thickness);
+      const rel = y - jag[v];
+      let ny = y,
+        nz = z0;
+      if (x < tx) {
+        // The torn part is pulled up and away like fingers holding the strip: it stays flat with its print facing the
+        // player, opens a gap above the pack that grows behind the tear front, and leans forward only slightly.
+        const d = tx - x;
+        const lift = smooth(Math.min(d / 0.3, 1));
+        const th = 0.28 * lift;
+        const gap = 0.012 * lift + d * 0.09;
+        ny = jag[v] + gap + rel * Math.cos(th);
+        nz = z0 + rel * Math.sin(th) + 0.015 * lift;
+      }
+      a[v * 3] = x;
+      a[v * 3 + 1] = ny;
+      a[v * 3 + 2] = nz;
+    }
+    pos.needsUpdate = true;
+    geo.computeVertexNormals();
+  }
+
+  private setTear(x: number, speed: number) {
+    if (this.phase !== 'sealed' && this.phase !== 'tearing') return;
+    // Only a swipe reaches here while sealed; the button and taps start the tear in autoTear().
+    if (this.phase === 'sealed') this.startTear('swipe');
+    const nx = clamp(x, X0, X1);
+    if (nx <= this.tearX.value) return;
+    this.tearX.value = nx;
+    this.updateTop();
+    sfx.tearTick(speed);
+    if (nx - this.lastBuzz > 0.12) {
+      this.lastBuzz = nx;
+      sfx.buzz(6);
+    }
+    if (nx >= X1) void this.finishTear();
+  }
+
+  private startTear(method: OpenMethod) {
+    this.phase = 'tearing';
+    this.lastBuzz = X0;
+    const drawn = this.hooks.draw(method);
+    this.makeCards(drawn);
+    this.hooks.phase('tearing');
+    this.hooks.hint(null);
+    this.hintAt = '';
+  }
+
+  /** Tears the pack open by itself (button or tap). */
+  async autoTear(method: 'button' | 'tap' = 'button') {
+    if (this.phase !== 'sealed' && this.phase !== 'tearing') return;
+    if (this.phase === 'sealed') this.startTear(method);
+    const from = this.tearX.value;
+    await this.tween(0.75 * ((X1 - from) / (X1 - X0)) + 0.05, (k) => this.setTear(lerp(from, X1 + 0.001, easeInOut(k)), 0.75));
+  }
+
+  private async finishTear() {
+    this.phase = 'opening';
+    this.hooks.phase('opening');
+    sfx.pop();
+    sfx.buzz(25);
+    for (const m of this.topMats) m.transparent = true;
+    this.flying = {
+      v: new THREE.Vector3(0.9, 1.5, 0.7),
+      w: new THREE.Vector3(0.5, -0.5, -1.8),
+      life: 1,
+    };
+    this.best = (['XL', 'L', 'M', 'S'] as Tier[]).find((r) => this.cards.some((c) => c.tier === r))!;
+    this.leak.material.color.setHex(RARE_COLOR[this.best]);
+
+    // The opening puffs out and light spills from inside.
+    const rare = this.best === 'XL' || this.best === 'L';
+    await this.tween(rare ? 0.7 : 0.35, (k) => {
+      this.open = 0.05 * easeOut(Math.min(k * 1.6, 1));
+      this.updateBody();
+      this.leak.material.opacity = (rare ? 1 : 0.6) * easeOut(k);
+      this.leak.scale.setScalar((rare ? 1.6 : 0.9) * (0.4 + k));
+      if (this.best === 'XL') {
+        this.packRoot.position.x = Math.sin(k * 60) * 0.012 * k;
+        this.rays.material.opacity = 0.5 * k;
+        this.rays.position.set(0, TEAR, -0.4);
+      }
+    });
+    this.packRoot.position.x = 0;
+
+    // Cards slide up out of the pack, back side toward the player.
+    sfx.whoosh(true);
+    const n = this.cards.length;
+    this.view = { y: 0.4, w: 1.6, h: 2.7 };
+    await this.tween(0.8, (k) => {
+      const e = easeInOut(k);
+      this.cards.forEach((c, i) => {
+        c.pos.set((i - (n - 1) / 2) * 0.004 * e, lerp(-0.12, 1.12, e) + i * 0.002, -0.002 * i);
+      });
+    });
+    await this.wait(0.15);
+
+    // The empty pack drops away while the cards come to the middle. Cards rode inside the pack until now.
+    for (const c of this.cards) {
+      this.scene.attach(c.group);
+      c.pos.copy(c.group.position);
+    }
+    sfx.whoosh(false);
+    const startY = this.cards.map((c) => c.pos.y);
+    void this.tween(0.6, (k) => {
+      const e = k * k;
+      this.packRoot.position.y = -3.2 * e;
+      this.packRoot.rotation.z = 0.5 * e;
+      this.shadow.material.opacity = 1 - k;
+      this.leak.material.opacity *= 0.9;
+      this.rays.material.opacity *= 0.92;
+    }).then(() => (this.packRoot.visible = false));
+
+    if (n === 1) {
+      const c = this.cards[0];
+      // Room under the card for the share button.
+      this.view = { y: -0.12, w: 1.05, h: 1.95 };
+      await this.tween(0.55, (k) => {
+        const e = easeOut(k);
+        c.pos.set(0, lerp(startY[0], 0, e), lerp(0, 0.15, e));
+        c.idle = e;
+      });
+      c.home.set(0, 0, 0.15);
+      this.phase = 'closed';
+      this.hooks.phase('closed');
+    } else {
+      // Pick the column count that makes the cards largest on this stage.
+      const tan = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+      const fit = (cols: number) => {
+        const rows = Math.ceil(n / cols);
+        const w = cols * (CARD.w + 0.1) + 0.15,
+          h = rows * (CARD.h + 0.1) + 1.15;
+        return Math.max(h / 2 / tan, w / 2 / (tan * this.camera.aspect));
+      };
+      const cols = [2, 3, 4, 5].reduce((best, c) => (fit(c) < fit(best) ? c : best), 5);
+      const slots = gridLayout(n, cols, CARD.w, CARD.h, 0.1);
+      const rows = Math.ceil(n / cols);
+      this.cards.forEach((c, i) => c.home.set(slots[i].x, slots[i].y, 0));
+      // A little room at the bottom for the hint and at the top for the sound button.
+      this.view = {
+        y: -0.14,
+        w: cols * (CARD.w + 0.1) + 0.15,
+        h: rows * (CARD.h + 0.1) + 1.15,
+      };
+      await this.tween(0.35, (k) => this.cards.forEach((c, i) => c.pos.set(c.pos.x, lerp(startY[i], 0, easeOut(k)), 0.002 * i)));
+      await Promise.all(
+        this.cards.map(async (c, i) => {
+          await this.wait(i * 0.07);
+          if (i % 2 === 0) sfx.whoosh(false);
+          const from = c.pos.clone();
+          await this.tween(0.45, (k) => {
+            const e = easeOut(k);
+            c.pos.set(lerp(from.x, slots[i].x, e), lerp(from.y, slots[i].y, e), lerp(from.z, 0, e) + Math.sin(k * Math.PI) * 0.25);
+            c.idle = e;
+          });
+        }),
+      );
+      this.phase = 'closed';
+      this.hooks.phase('closed');
+    }
+  }
+
+  /* ---------- Cards ---------- */
+
+  private makeCardGeometry() {
+    const shape = roundRectShape(CARD.w, CARD.h, CARD.r);
+    const face = new THREE.ShapeGeometry(shape, 6);
+    const uv = face.attributes.uv as THREE.BufferAttribute;
+    const p = face.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, p.getX(i) / CARD.w + 0.5, p.getY(i) / CARD.h + 0.5);
+    const edge = new THREE.ExtrudeGeometry(shape, {
+      depth: CARD.depth,
+      bevelEnabled: false,
+      curveSegments: 6,
+    });
+    edge.translate(0, 0, -CARD.depth / 2);
+    return { face, edge };
+  }
+
+  private makeCards(drawn: Drawn[]) {
+    const aniso = this.renderer.capabilities.getMaxAnisotropy();
+    const { hidden, edgeMat } = this.edgeMats;
+    this.cards = drawn.map((d, i) => {
+      const [faceC, mrC] = drawCardFace(d.face);
+      const map = new THREE.CanvasTexture(faceC);
+      map.colorSpace = THREE.SRGBColorSpace;
+      map.anisotropy = aniso;
+      const mr = new THREE.CanvasTexture(mrC);
+      const r = d.face.tier;
+      const holo = {
+        uTilt: { value: new THREE.Vector2() },
+        uTime: { value: 0 },
+        uStrength: { value: HOLO[r] },
+        uGlare: { value: r === 'S' ? 0.03 : 0.06 },
+      };
+      // The print mostly shows its own colors (self-light) with a little real shading on top, and skips tone mapping, which
+      // would fade bright, saturated frames toward white. Reflections and the holo foil add the shine.
+      const frontMat = new THREE.MeshStandardMaterial({
+        map,
+        color: new THREE.Color(0.4, 0.4, 0.4),
+        roughnessMap: mr,
+        metalnessMap: mr,
+        metalness: 1,
+        roughness: 1,
+        envMapIntensity: 0.3,
+        emissive: 0xffffff,
+        emissiveMap: map,
+        emissiveIntensity: 0.72,
+        toneMapped: false,
+      });
+      // Holo foil like a real trading card: a rainbow that slides as the card tilts, with fine diagonal foil lines, only where
+      // the material map marks foil (frame and badge ring); plus one soft glare band across the whole card.
+      frontMat.onBeforeCompile = (sh) => {
+        Object.assign(sh.uniforms, holo, { uPattern: { value: this.patternTex } });
+        sh.fragmentShader = `uniform vec2 uTilt;\nuniform float uTime;\nuniform float uStrength;\nuniform float uGlare;\nuniform sampler2D uPattern;\n${sh.fragmentShader
+          .replace(
+            '#include <map_fragment>',
+            `#include <map_fragment>
+            vec2 holoUv = vMapUv;
+            float holoMask = texture2D( metalnessMap, vMetalnessMapUv ).r * uStrength;
+            // The repeating star pattern; each star catches a different color as the card tilts.
+            float holoPat = texture2D( uPattern, holoUv * vec2( 3.0, 4.2 ) ).a;
+            float holoPhase = ( holoUv.x * 0.9 + holoUv.y * 1.3 ) * 1.5 + uTilt.x * 2.6 - uTilt.y * 2.0 + uTime * 0.05 + holoPat * 0.35;
+            vec3 holoRainbow = 0.5 + 0.5 * cos( 6.28318 * ( holoPhase + vec3( 0.0, 0.33, 0.67 ) ) );
+            float holoWave = 0.5 + 0.5 * sin( ( holoUv.x * 1.7 - holoUv.y * 1.1 ) * 8.0 + uTilt.x * 7.0 + uTilt.y * 5.0 + uTime * 0.6 );
+            // Stars from the pattern (always a little lit), plus fine glitter that winks as the card turns.
+            vec2 holoCell = floor( holoUv * vec2( 90.0, 126.0 ) );
+            float holoHash = fract( sin( dot( holoCell, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 );
+            float holoGlitter = step( 0.92, holoHash ) * pow( 0.5 + 0.5 * sin( holoHash * 40.0 + uTilt.x * 14.0 - uTilt.y * 11.0 + uTime * 1.5 ), 6.0 );
+            float holoSpark = holoPat * ( 0.45 + 0.55 * holoWave * holoWave ) * 2.0 + holoGlitter * 1.6;
+            // One broad rainbow sheen that sweeps across the foil as the card tilts.
+            float holoBandPos = ( holoUv.x * 0.8 + holoUv.y * 0.6 ) - 0.7 - uTilt.x * 1.6 + uTilt.y * 1.2 - sin( uTime * 0.35 ) * 0.3;
+            float holoBand = exp( -holoBandPos * holoBandPos * 9.0 );
+            // A gentle rainbow tint of the foil areas keeps them saturated.
+            diffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb * ( 0.65 + holoRainbow * 0.7 ), holoMask * 0.5 );`,
+          )
+          .replace(
+            '#include <emissivemap_fragment>',
+            `#include <emissivemap_fragment>
+            totalEmissiveRadiance += holoRainbow * ( holoSpark + holoBand * 0.6 ) * holoMask;
+            float holoD = ( holoUv.x + holoUv.y ) - 1.0 - uTilt.x * 2.0 + uTilt.y * 1.4 - sin( uTime * 0.5 ) * 0.35;
+            totalEmissiveRadiance += vec3( exp( -holoD * holoD * 14.0 ) ) * uGlare;`,
+          )}`;
+      };
+      const backMat = new THREE.MeshPhysicalMaterial({
+        map: this.backTex,
+        emissiveMap: this.backTex,
+        emissive: new THREE.Color(RARE_COLOR[r]),
+        emissiveIntensity: 0,
+        metalness: 0.35,
+        roughness: 0.4,
+        clearcoat: 0.6,
+        clearcoatRoughness: 0.25,
+        envMapIntensity: 0.7,
+      });
+      const group = new THREE.Group();
+      const front = new THREE.Mesh(this.cardGeo.face, frontMat);
+      front.position.z = CARD.depth / 2 + 0.0004;
+      const back = new THREE.Mesh(this.cardGeo.face, backMat);
+      back.rotation.y = Math.PI;
+      back.position.z = -CARD.depth / 2 - 0.0004;
+      const edge = new THREE.Mesh(this.cardGeo.edge, [hidden, edgeMat]);
+      const glow = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: this.glowTex,
+          color: RARE_COLOR[r],
+          blending: THREE.AdditiveBlending,
+          transparent: true,
+          depthWrite: false,
+          opacity: 0,
+        }),
+      );
+      glow.scale.set(1.5, 1.9, 1);
+      glow.position.z = -0.05;
+      group.add(glow, front, back, edge);
+      group.userData.card = d.id;
+      this.packRoot.add(group);
+      const c: CardObj = {
+        id: d.id,
+        tier: r,
+        group,
+        backMat,
+        glow,
+        holo,
+        pos: new THREE.Vector3(0, -0.12, -0.002 * i),
+        home: new THREE.Vector3(),
+        tilt: new THREE.Vector2(),
+        rotY: Math.PI,
+        scale: 1,
+        idle: 0,
+        flipped: false,
+        flipping: false,
+        seed: Math.random() * 10,
+        dispose: () => {
+          map.dispose();
+          mr.dispose();
+          frontMat.dispose();
+          backMat.dispose();
+          glow.material.dispose();
+        },
+      };
+      this.placeCard(c, 0);
+      return c;
+    });
+  }
+
+  private placeCard(c: CardObj, t: number) {
+    const g = c.group;
+    const idle = c.idle;
+    // A zoomed card tilts only a little, so its corners never dip behind the dimming layer.
+    const tilt = c === this.focused ? 0.3 : c.flipped && !c.flipping ? 1 : 0.4;
+    g.position.set(c.pos.x, c.pos.y + Math.sin(t * 1.4 + c.seed) * 0.02 * idle, c.pos.z);
+    // Each card leans toward the pointer measured from its own center on screen, reaching full tilt at its edges, like a
+    // card held in the hand; with no pointer it eases back to a gentle sway.
+    let tx = 0,
+      ty = 0;
+    if (this.motion) {
+      // Phones: the device's tilt (gyroscope) comes first and leans every face-up card; touch is only the fallback.
+      tx = this.motion.x;
+      ty = this.motion.y;
+    } else if (this.pointerOn) {
+      const center = this.ndc.copy(g.position).project(this.camera);
+      const edge = this.ndc2
+        .set(g.position.x + (CARD.w / 2) * c.scale, g.position.y + (CARD.h / 2) * c.scale, g.position.z)
+        .project(this.camera);
+      // Tilt only while the pointer is over the card: its position on the card maps straight to the angle (left edge = full
+      // left, top edge = full back), and leaving the card lets it ease back. Easier to control than following the pointer
+      // anywhere on the stage.
+      const w = this.canvas.clientWidth / 2,
+        h = this.canvas.clientHeight / 2;
+      const hw = Math.max(8, Math.abs(edge.x - center.x) * w),
+        hh = Math.max(8, Math.abs(edge.y - center.y) * h);
+      const dx = (this.pointerTarget.x - center.x) * w,
+        dy = (this.pointerTarget.y - center.y) * h;
+      if (Math.abs(dx) <= hw * 1.05 && Math.abs(dy) <= hh * 1.05) {
+        tx = clamp(dx / hw, -1, 1);
+        ty = clamp(dy / hh, -1, 1);
+      }
+    }
+    const f = 1 - Math.exp(-this.dt * 10);
+    c.tilt.x = lerp(c.tilt.x, tx, f);
+    c.tilt.y = lerp(c.tilt.y, ty, f);
+    g.rotation.set(
+      (-c.tilt.y * 0.55 * tilt + Math.sin(t * 0.9 + c.seed) * 0.03) * idle,
+      c.rotY + (c.tilt.x * 0.6 * tilt + Math.sin(t * 0.7 + c.seed) * 0.04) * idle,
+      0,
+    );
+    c.holo.uTilt.value.set(g.rotation.y - c.rotY, g.rotation.x);
+    c.holo.uTime.value = t + c.seed * 3;
+    g.scale.setScalar(c.scale);
+    // Rare cards glow through their backs before the flip.
+    if (!c.flipped && this.phase === 'closed' && (c.tier === 'L' || c.tier === 'XL')) {
+      const p = 0.5 + 0.5 * Math.sin(t * (c.tier === 'XL' ? 7 : 4));
+      c.backMat.emissiveIntensity = (c.tier === 'XL' ? 0.35 : 0.2) * p;
+      c.glow.material.opacity = (c.tier === 'XL' ? 0.9 : 0.55) * (0.6 + 0.4 * p);
+      if (c.tier === 'XL') g.position.x += Math.sin(t * 50) * 0.003;
+    }
+  }
+
+  async flip(c: CardObj) {
+    if (c.flipped || c.flipping || this.phase !== 'closed') return;
+    c.flipping = true;
+    const single = this.cards.length === 1;
+    const r = c.tier;
+    if (r === 'XL') {
+      // A held breath before a million-subscriber card turns.
+      await this.tween(0.45, (k) => {
+        c.scale = 1 + 0.06 * k;
+        c.glow.material.opacity = 1;
+      });
+    }
+    sfx.whoosh(false);
+    await this.tween(r === 'XL' ? 0.8 : 0.55, (k) => {
+      c.rotY = lerp(Math.PI, 0, easeBack(k));
+      c.pos.z = (single ? 0.15 : 0) + Math.sin(k * Math.PI) * (single ? 0.35 : 0.2);
+      if (k > 0.45 && !c.flipped) {
+        c.flipped = true;
+        this.burst(c, r);
+        sfx.chime(r);
+        if (r !== 'S') sfx.buzz(r === 'XL' ? 60 : 20);
+        if (r === 'XL') this.doFlash();
+      }
+    });
+    c.backMat.emissiveIntensity = 0;
+    c.flipping = false;
+    if (r === 'XL' && single) {
+      this.rays.position.set(c.pos.x, c.pos.y, -0.4);
+      void this.tween(0.6, (k) => {
+        this.rays.material.opacity = 0.85 * k;
+        c.scale = 1.06 - 0.06 * k;
+      });
+    } else c.scale = 1;
+    void this.tween(0.8, (k) => (c.glow.material.opacity = r === 'XL' && single ? 0.55 : (r === 'L' || r === 'XL' ? 0.5 : 0.25) * (1 - k)));
+    if (this.phase === 'closed' && this.cards.every((x) => x.flipped)) {
+      this.phase = 'shown';
+      this.hooks.phase('shown');
+    }
+  }
+
+  /** Flips every face-down card in turn; rare cards take longer. */
+  async flipAll() {
+    if (this.focused) await this.focus(null);
+    for (const c of this.cards) {
+      if (this.phase !== 'closed') return;
+      if (c.flipped) continue;
+      void this.flip(c);
+      await this.wait(c.tier === 'XL' ? 0.9 : c.tier === 'L' ? 0.45 : 0.16);
+    }
+  }
+
+  private burst(c: CardObj, r: Tier) {
+    const s = this.sparks;
+    const n = r === 'XL' ? 140 : r === 'L' ? 70 : r === 'M' ? 30 : 14;
+    const cols = SPARK_COLORS[r];
+    const color = new THREE.Color();
+    for (let i = 0; i < n; i++) {
+      const k = s.next++ % s.life.length;
+      const a = Math.random() * Math.PI * 2;
+      const sp = (r === 'XL' ? 2.2 : 1.4) * (0.3 + Math.random());
+      s.pos.set([c.pos.x + Math.cos(a) * 0.2, c.pos.y + Math.sin(a) * 0.3, c.pos.z + 0.05], k * 3);
+      s.vel.set([Math.cos(a) * sp, Math.sin(a) * sp + 0.6, (Math.random() - 0.3) * sp * 0.6], k * 3);
+      s.life[k] = 0.7 + Math.random() * (r === 'XL' ? 1.2 : 0.6);
+      color.setHex(cols[i % cols.length]);
+      s.base.set([color.r, color.g, color.b], k * 3);
+    }
+  }
+
+  private doFlash() {
+    this.flash.classList.remove('on');
+    void this.flash.offsetWidth;
+    this.flash.classList.add('on');
+  }
+
+  /* ---------- Input ---------- */
+
+  private bindInput() {
+    const el = this.canvas;
+    const local = (e: PointerEvent) => {
+      const b = el.getBoundingClientRect();
+      return {
+        x: e.clientX - b.left,
+        y: e.clientY - b.top,
+        w: b.width,
+        h: b.height,
+      };
+    };
+    el.addEventListener('pointermove', (e) => {
+      const p = local(e);
+      this.pointerTarget.set((p.x / p.w) * 2 - 1, -((p.y / p.h) * 2 - 1));
+      this.pointerOn = true;
+      const d = this.drag;
+      if (!d || d.id !== e.pointerId) return;
+      const dx = e.clientX - d.lastX;
+      d.moved = Math.max(d.moved, Math.hypot(e.clientX - d.x, e.clientY - d.y));
+      if (!d.tearing && d.moved > 6 && (this.phase === 'sealed' || this.phase === 'tearing')) {
+        if (Math.abs(e.clientX - d.x) > Math.abs(e.clientY - d.y)) {
+          d.tearing = true;
+          el.setPointerCapture(e.pointerId);
+        }
+      }
+      if (d.tearing && dx > 0) {
+        const now = performance.now();
+        const speed = dx / Math.max(8, now - d.lastT) / 1.2;
+        this.setTear(this.tearX.value + dx * this.worldPerPx() * 1.1, speed);
+        d.lastT = now;
+      }
+      d.lastX = e.clientX;
+    });
+    el.addEventListener('pointerdown', (e) => {
+      sfx.unlock();
+      this.drag = {
+        id: e.pointerId,
+        x: e.clientX,
+        y: e.clientY,
+        lastX: e.clientX,
+        lastT: performance.now(),
+        moved: 0,
+        tearing: false,
+      };
+    });
+    // Taps are handled on click, not pointerup: click counts as a user gesture in every browser, so opening a channel in a
+    // new tab is never blocked as a popup (iOS Safari is strict about this). A press that moved is a swipe, not a tap.
+    let lastMoved = 0;
+    const end = (e: PointerEvent) => {
+      const d = this.drag;
+      if (!d || d.id !== e.pointerId) return;
+      this.drag = null;
+      lastMoved = e.type === 'pointerup' ? d.moved : Infinity;
+      if (e.pointerType !== 'mouse') this.pointerOn = false;
+    };
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', end);
+    el.addEventListener('click', (e) => {
+      if (lastMoved >= 8) return;
+      const b = el.getBoundingClientRect();
+      this.tapAt({ x: e.clientX - b.left, y: e.clientY - b.top, w: b.width, h: b.height });
+    });
+    el.addEventListener('pointerleave', (e) => {
+      if (e.pointerType === 'mouse') {
+        this.pointerTarget.set(0, 0);
+        this.pointerOn = false;
+      }
+    });
+  }
+
+  private tapAt(p: { x: number; y: number; w: number; h: number }) {
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2((p.x / p.w) * 2 - 1, -((p.y / p.h) * 2 - 1)), this.camera);
+    if (this.phase === 'sealed') {
+      if (ray.intersectObject(this.packRoot, true).length) void this.autoTear('tap');
+      return;
+    }
+    const hit = ray
+      .intersectObjects(
+        this.cards.map((c) => c.group),
+        true,
+      )
+      .find((h) => h.object.type === 'Mesh');
+    let o: THREE.Object3D | null = hit?.object ?? null;
+    while (o && !o.userData.card) o = o.parent;
+    const c = this.cards.find((x) => x.group === o);
+    if (!c) {
+      if (this.focused) void this.focus(null);
+      return;
+    }
+    if (!c.flipped) {
+      if (this.focused) void this.focus(null);
+      void this.flip(c);
+    } else if (this.cards.length === 1) {
+      if (this.phase === 'shown') this.hooks.tap(c.id);
+    } else if (this.focused === c) this.hooks.tap(c.id);
+    else {
+      this.hooks.zoom(c.id);
+      void this.focus(c);
+    }
+  }
+
+  /** In a 10-pull, brings one face-up card to the front (first tap); null puts it back. */
+  private async focus(c: CardObj | null) {
+    if (this.focused === c || this.zooming) return;
+    this.zooming = true;
+    const prev = this.focused;
+    this.focused = c;
+    const jobs: Promise<void>[] = [];
+    if (prev) {
+      const from = prev.pos.clone(),
+        s0 = prev.scale;
+      jobs.push(
+        this.tween(0.3, (k) => {
+          const e = easeOut(k);
+          prev.pos.lerpVectors(from, prev.home, e);
+          prev.scale = lerp(s0, 1, e);
+        }),
+      );
+    }
+    if (c) {
+      sfx.whoosh(false);
+      const Z = 0.6,
+        D = this.viewNow.dist;
+      const hv = 2 * (D - Z) * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+      const size = Math.min((0.8 * hv) / CARD.h, (0.85 * hv * this.camera.aspect) / CARD.w);
+      // The point on the camera's line of sight at depth Z, so the card lands in the middle of the view.
+      const to = new THREE.Vector3(0, this.viewNow.y + 0.07 * Z, Z);
+      const from = c.pos.clone(),
+        s0 = c.scale;
+      jobs.push(
+        this.tween(0.35, (k) => {
+          const e = easeOut(k);
+          c.pos.lerpVectors(from, to, e);
+          c.scale = lerp(s0, size, e);
+        }),
+      );
+    }
+    const d0 = this.dim.material.opacity,
+      d1 = c ? 0.62 : 0;
+    jobs.push(this.tween(0.3, (k) => (this.dim.material.opacity = lerp(d0, d1, k))));
+    await Promise.all(jobs);
+    this.zooming = false;
+  }
+
+  /** World units per CSS pixel at the pack's depth. */
+  private worldPerPx() {
+    const h = 2 * this.viewNow.dist * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+    return h / Math.max(1, this.canvas.clientHeight);
+  }
+
+  /* ---------- Loop ---------- */
+
+  private tween(dur: number, fn: (k: number) => void): Promise<void> {
+    return new Promise((done) => this.tweens.push({ t: 0, dur, fn, done }));
+  }
+
+  private wait(s: number) {
+    return this.tween(s, () => {});
+  }
+
+  private resize() {
+    const w = this.host.clientWidth,
+      h = this.host.clientHeight;
+    if (!w || !h) return;
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+  }
+
+  private frame() {
+    const dt = Math.min(this.clock.getDelta(), 0.05);
+    const t = this.clock.elapsedTime;
+    for (const tw of [...this.tweens]) {
+      tw.t += dt;
+      const k = Math.min(tw.t / tw.dur, 1);
+      tw.fn(k);
+      if (k >= 1) {
+        this.tweens.splice(this.tweens.indexOf(tw), 1);
+        tw.done();
+      }
+    }
+    if (!this.visible) return;
+    this.dt = dt;
+    this.pointer.lerp(this.pointerTarget, 1 - Math.exp(-dt * 10));
+
+    // Camera framing.
+    const fov = THREE.MathUtils.degToRad(this.camera.fov / 2);
+    const want = Math.max(this.view.h / 2 / Math.tan(fov), this.view.w / 2 / (Math.tan(fov) * this.camera.aspect));
+    const f = 1 - Math.exp(-dt * 4);
+    this.viewNow.dist = lerp(this.viewNow.dist, want, f);
+    this.viewNow.y = lerp(this.viewNow.y, this.view.y, f);
+    this.camera.position.set(0, this.viewNow.y + this.viewNow.dist * 0.07, this.viewNow.dist);
+    this.camera.lookAt(0, this.viewNow.y, 0);
+    this.key.position.set(Math.sin(t * 0.8) * 2.2, 1.2 + Math.cos(t * 0.6) * 0.6, 2.2);
+
+    // Pack idle: float and turn toward the pointer; hold steady while tearing.
+    if (this.packRoot.visible) {
+      if (this.dropT < 1) {
+        this.dropT = Math.min(1, this.dropT + dt / 0.6);
+        const e = easeBack(this.dropT);
+        this.packRoot.position.y = lerp(2.6, 0, e);
+        this.packRoot.rotation.z = lerp(-0.5, 0, e);
+      }
+      if (this.phase === 'sealed' || this.phase === 'tearing') {
+        const steady = this.phase === 'tearing' ? 0.2 : 1;
+        const lean = this.motion ?? this.pointer;
+        const ry = (lean.x * 0.6 + Math.sin(t * 0.6) * 0.15) * steady - (1 - steady) * 0.12;
+        const rx = (-lean.y * 0.3 + Math.sin(t * 0.9) * 0.04) * steady + (1 - steady) * 0.08;
+        this.packRoot.rotation.y = lerp(this.packRoot.rotation.y, ry, f * 1.5);
+        this.packRoot.rotation.x = lerp(this.packRoot.rotation.x, rx, f * 1.5);
+        if (this.dropT >= 1) this.packRoot.position.y = Math.sin(t * 1.3) * 0.03 * steady;
+      }
+      if (this.phase === 'opening') {
+        this.packRoot.rotation.x = lerp(this.packRoot.rotation.x, 0, f * 2);
+        this.packRoot.rotation.y = lerp(this.packRoot.rotation.y, 0, f * 2);
+      }
+      this.shadow.scale.setScalar(1 - this.packRoot.position.y * 0.15);
+    }
+    if (this.flying) {
+      const fl = this.flying;
+      fl.v.y -= 4.5 * dt;
+      this.topPivot.position.addScaledVector(fl.v, dt);
+      this.topPivot.rotation.x += fl.w.x * dt;
+      this.topPivot.rotation.y += fl.w.y * dt;
+      this.topPivot.rotation.z += fl.w.z * dt;
+      fl.life -= dt / 1.1;
+      for (const m of this.topMats) m.opacity = clamp(fl.life * 2);
+      if (fl.life <= 0) {
+        this.topPivot.visible = false;
+        this.flying = null;
+      }
+    }
+
+    for (const c of this.cards) this.placeCard(c, t);
+    if (this.rays.material.opacity > 0) this.rays.rotation.z += dt * 0.25;
+
+    // Sparks.
+    const s = this.sparks;
+    for (let i = 0; i < s.life.length; i++) {
+      if (s.life[i] <= 0) {
+        s.col[i * 3] = s.col[i * 3 + 1] = s.col[i * 3 + 2] = 0;
+        continue;
+      }
+      s.life[i] -= dt;
+      s.vel[i * 3 + 1] -= 1.6 * dt;
+      for (let j = 0; j < 3; j++) {
+        s.vel[i * 3 + j] *= 1 - dt * 1.8;
+        s.pos[i * 3 + j] += s.vel[i * 3 + j] * dt;
+        s.col[i * 3 + j] = s.base[i * 3 + j] * clamp(s.life[i] * 1.5) * (0.6 + 0.4 * Math.sin(t * 30 + i));
+      }
+    }
+    s.points.geometry.attributes.position.needsUpdate = true;
+    s.points.geometry.attributes.color.needsUpdate = true;
+
+    this.renderer.render(this.scene, this.camera);
+    this.updateHint();
+  }
+
+  private updateHint() {
+    let kind: HintKind | null = null;
+    if (this.phase === 'sealed' && this.dropT >= 1) kind = 'tear';
+    else if (this.focused) kind = 'open';
+    else if (this.phase === 'closed') kind = this.cards.length > 1 ? 'flipAll' : 'flip';
+    else if (this.phase === 'shown' && this.cards.length) kind = this.cards.length > 1 ? 'zoom' : 'open';
+    const key = String(kind);
+    if (key === this.hintAt) return;
+    this.hintAt = key;
+    this.hooks.hint(kind);
+  }
+}

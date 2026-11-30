@@ -13,6 +13,7 @@ import sharp from 'sharp';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const only = process.argv.slice(2);
+const HANDMADE = new Set(['youtuber-gacha']);
 
 const LOCALES = {
   'zh-TW': {
@@ -121,6 +122,8 @@ for (const [locale, L] of Object.entries(LOCALES)) {
   const jobs = [{ slug: 'default', html: defaultHtml(L) }, ...tools.map((t) => ({ slug: t.slug, html: toolHtml(L, t) }))];
   for (const job of jobs) {
     if (only.length && !only.includes(job.slug)) continue;
+    // Hand-made image (the 3D pack): scripts/og-youtuber-gacha.mjs.
+    if (HANDMADE.has(job.slug)) continue;
     await p.setContent(job.html, { waitUntil: 'load' });
     await fitTitle(p);
     // Flat colors and text compress well into a palette PNG (about a third of the size).

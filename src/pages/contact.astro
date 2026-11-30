@@ -8,7 +8,7 @@ import { site } from '../config/site';
   {site.contactEmail ? (
     <p>電子郵件：<a href={`mailto:${site.contactEmail}`}>{site.contactEmail}</a></p>
   ) : (
-    <p>你也可以在 <a href={site.blogUrl}>6yuwei 部落格</a> 的文章下方留言。</p>
+    <p>請透過<a href={site.contactUrl('zh-TW')}>官方網站的聯絡頁面</a>與我們聯繫。</p>
   )}
   <h2>回報錯誤時請附上</h2>
   <ul>
