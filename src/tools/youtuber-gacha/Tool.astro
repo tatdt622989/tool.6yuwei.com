@@ -36,7 +36,8 @@ const [removalPre, removalPost] = s.removal.split('{link}');
     <p class="yg-friend-cta">{s.client.friendCta}</p>
   </section>
 
-  <div class="yg-stage" id="yg-stage">
+  <div class="yg-stage is-loading" id="yg-stage">
+    <div class="yg-loading" id="yg-loading" aria-live="polite"><span class="yg-spinner" aria-hidden="true"></span>{s.loading}</div>
     <canvas class="yg-canvas" id="yg-canvas" role="img" aria-label={s.stageAria}></canvas>
     <p class="yg-hint" id="yg-hint" hidden></p>
     <div class="yg-stage-share" id="yg-stage-share" hidden>
@@ -133,11 +134,14 @@ const [removalPre, removalPost] = s.removal.split('{link}');
     </div>
   </dialog>
 
-  <dialog class="yg-dialog" id="yg-dialog" aria-label={s.dialogAria}>
-    <div class="yg-dialog-body" id="yg-dialog-body"></div>
+  <dialog class="yg-dialog yg-viewer" id="yg-dialog" aria-label={s.dialogAria}>
+    <button class="yg-viewer-x" type="button" id="yg-dialog-close" aria-label={s.close} title={s.close}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+    </button>
+    <div class="yg-viewer-card" id="yg-dialog-body"></div>
+    <p class="yg-viewer-hint">{s.viewerHint}</p>
     <div class="row">
-      <a class="btn small" id="yg-dialog-open" href="#" target="_blank" rel="noopener">{s.open}</a>
-      <button class="btn small ghost" type="button" id="yg-dialog-close">{s.close}</button>
+      <a class="btn yg-viewer-go" id="yg-dialog-open" href="#" target="_blank" rel="noopener">{s.open} ↗</a>
     </div>
   </dialog>
 </div>
@@ -150,6 +154,7 @@ const [removalPre, removalPost] = s.removal.split('{link}');
   import type { Strings } from './i18n';
   import { drawCardFace, drawHoloPattern, hue, initial, THEMES, type FaceText, type PackText } from './art';
   import * as sfx from './sfx';
+  import { canUse3D, hasAudio, within } from './support';
   import type { HintKind, OpenMethod, Phase, Stage } from './stage3d';
   import { topicLine } from './topics';
   import { drawShare, sharedIds, socialLinks, toBlob } from './share';
@@ -274,16 +279,40 @@ const [removalPre, removalPost] = s.removal.split('{link}');
   }
 
   // Holo tilt that follows the pointer on big DOM cards (dialog and the flat fallback).
-  function tilt(el: HTMLElement) {
+  /** Leans a big card toward the pointer or finger anywhere in `area`: measured from where the card sits before it leans (its
+   * box moves as it tilts, which made the control jumpy), full tilt at the card's edges and held beyond them. */
+  const tilts = new WeakMap<HTMLElement, AbortController>();
+  function tilt(el: HTMLElement, area: HTMLElement = el.parentElement!) {
     if (reduced) return;
-    el.addEventListener('pointermove', (e) => {
-      const b = el.getBoundingClientRect(), x = (e.clientX - b.left) / b.width, y = (e.clientY - b.top) / b.height;
-      el.style.setProperty('--rx', `${(0.5 - y) * 16}deg`);
-      el.style.setProperty('--ry', `${(x - 0.5) * 20}deg`);
-      el.style.setProperty('--mx', `${x * 100}%`);
-      el.style.setProperty('--my', `${y * 100}%`);
-    });
-    el.addEventListener('pointerleave', () => ['--rx', '--ry'].forEach((p) => el.style.setProperty(p, '0deg')));
+    tilts.get(area)?.abort();
+    const off = new AbortController();
+    tilts.set(area, off);
+    const lean = (x: number, y: number) => {
+      el.style.setProperty('--rx', `${-y * 8}deg`);
+      el.style.setProperty('--ry', `${x * 11}deg`);
+      el.style.setProperty('--mx', `${(x + 1) * 50}%`);
+      el.style.setProperty('--my', `${(y + 1) * 50}%`);
+    };
+    area.addEventListener(
+      'pointermove',
+      (e) => {
+        const box = el.parentElement!.getBoundingClientRect();
+        const clampOne = (v: number) => Math.max(-1, Math.min(1, v));
+        lean(
+          clampOne((e.clientX - box.left - box.width / 2) / (el.offsetWidth / 2)),
+          clampOne((e.clientY - box.top - box.height / 2) / (el.offsetHeight / 2)),
+        );
+      },
+      { signal: off.signal },
+    );
+    area.addEventListener(
+      'pointerleave',
+      () => {
+        el.style.setProperty('--rx', '0deg');
+        el.style.setProperty('--ry', '0deg');
+      },
+      { signal: off.signal },
+    );
   }
 
   /** Draws this pack's cards and records them right away, so leaving mid-reveal still keeps them. */
@@ -378,8 +407,9 @@ const [removalPre, removalPost] = s.removal.split('{link}');
 
   function showCard(c: Card) {
     $('#yg-dialog-body', root).replaceChildren(cardEl(c, { big: true }));
-    tilt($('.yg-card', dialog));
+    tilt($('.yg-card', dialog), dialog);
     $<HTMLAnchorElement>('#yg-dialog-open', root).href = channelUrl(c);
+    dialog.dataset.tier = tierOf(c.s);
     dialogCard = c;
     dialog.showModal();
   }
@@ -415,6 +445,8 @@ const [removalPre, removalPost] = s.removal.split('{link}');
     savePref('youtuber-gacha-muted', m);
   }
   setMuted(muted);
+  // No Web Audio: no sound button.
+  if (!hasAudio()) soundBtn.remove();
   soundBtn.addEventListener('click', () => {
     sfx.unlock();
     setMuted(!muted);
@@ -617,19 +649,10 @@ const [removalPre, removalPost] = s.removal.split('{link}');
     goBtn.textContent = s.tear;
   }
 
-  function hasWebGL() {
-    try {
-      const c = document.createElement('canvas');
-      return !!(c.getContext('webgl2') || c.getContext('webgl'));
-    } catch {
-      return false;
-    }
-  }
-
-  if (!reduced && hasWebGL()) {
+  if (canUse3D()) {
     stageEl.classList.add('is-3d');
     try {
-      const { Stage } = await import('./stage3d');
+      const { Stage } = await within(import('./stage3d'), 12_000);
       stage = new Stage(stageEl, canvas, {
         draw(method) {
           // Swipes and taps on the canvas are not inputs or button clicks, so tell the site-wide tool_use tracker about them.
@@ -655,6 +678,7 @@ const [removalPre, removalPost] = s.removal.split('{link}');
     }
   }
   goBtn.disabled = false;
+  stageEl.classList.remove('is-loading');
 </script>
 
 <style is:global>
@@ -936,9 +960,44 @@ const [removalPre, removalPost] = s.removal.split('{link}');
   .yg-flash {
     display: none;
   }
-  .yg-stage.is-3d {
-    /* Nearly a full screen: the reveal is the point of the tool. */
-    height: clamp(480px, calc(100svh - 140px), 880px);
+  /* While loading, the stage is already the dark 3D stage with a spinner, so nothing else flashes first. */
+  .yg-stage.is-loading .yg-pack,
+  .yg-stage.is-loading .yg-reveal {
+    display: none;
+  }
+  .yg-loading {
+    display: none;
+  }
+  .yg-stage.is-loading .yg-loading {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 14px;
+    color: rgb(255 255 255 / 0.75);
+    font-weight: 700;
+    font-size: 0.92rem;
+  }
+  .yg-spinner {
+    width: 38px;
+    height: 38px;
+    border: 3px solid rgb(255 255 255 / 0.18);
+    border-top-color: #ffd54a;
+    border-radius: 50%;
+    animation: yg-spin 0.9s linear infinite;
+  }
+  @keyframes yg-spin {
+    to {
+      transform: rotate(1turn);
+    }
+  }
+  .yg-stage.is-3d,
+  .yg-stage.is-loading {
+    /* Nearly a screen on desktop; on phones, about one and a third of the width so it never fills the whole screen. */
+    height: clamp(400px, min(calc(100vh - 160px), 135vw), 880px);
+    height: clamp(400px, min(calc(100svh - 160px), 135vw), 880px);
     min-height: 0;
     background:
       radial-gradient(70% 55% at 50% 42%, #3a2f74 0%, #1a1538 55%, #0c0a1c 100%);
@@ -1112,16 +1171,24 @@ const [removalPre, removalPost] = s.removal.split('{link}');
     margin-top: 8px;
     color: var(--accent);
   }
+  /* Every card in view at once: rows that wrap (5 across on wide screens), never a strip that cuts cards off. */
   .yg-friend-cards {
-    display: flex;
-    gap: 8px;
-    overflow-x: auto;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(84px, 112px));
+    justify-content: center;
+    gap: 10px;
     padding: 10px 2px 4px;
-    justify-content: safe center;
+    max-width: calc(5 * 112px + 4 * 10px + 4px);
+    margin: 0 auto;
   }
   .yg-friend-cards .yg-card {
-    flex: none;
-    width: 104px;
+    width: 100%;
+    max-width: none;
+  }
+  @media (max-width: 560px) {
+    .yg-friend-cards {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
   }
   .yg-share-dialog {
     max-width: min(440px, 94vw);
@@ -1216,6 +1283,7 @@ const [removalPre, removalPost] = s.removal.split('{link}');
   /* Cards not drawn yet: quiet, a light dashed outline in the size color. */
   .yg-slot.empty {
     cursor: default;
+    border: 1.5px dashed #d3d6dc;
     border: 1.5px dashed color-mix(in srgb, var(--tc) 55%, transparent);
     background: #f8f9fa;
     color: var(--muted);
@@ -1257,9 +1325,145 @@ const [removalPre, removalPost] = s.removal.split('{link}');
     justify-content: center;
     margin-top: 16px;
   }
-  .yg-dialog-body {
+
+  /* Card viewer: the card alone on a dark stage, lit in its rarity color, with the foil following the finger or pointer. */
+  .yg-dialog.yg-viewer {
+    --tint: 140 150 180;
+    touch-action: none;
+    padding: 54px 10px 6px;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    overflow: visible;
+    color: #fff;
+  }
+  .yg-viewer[data-tier='S'] {
+    --tint: 70 190 130;
+  }
+  .yg-viewer[data-tier='M'] {
+    --tint: 80 150 255;
+  }
+  .yg-viewer[data-tier='L'] {
+    --tint: 165 105 255;
+  }
+  .yg-viewer[data-tier='XL'] {
+    --tint: 255 196 60;
+  }
+  .yg-viewer::backdrop {
+    background: radial-gradient(circle at 50% 45%, rgb(34 28 78 / 0.84), rgb(5 5 14 / 0.94) 72%);
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+  }
+  .yg-viewer[open]::backdrop {
+    animation: yg-fade 0.3s ease-out;
+  }
+  .yg-viewer-card {
+    position: relative;
     display: grid;
     place-items: center;
+    isolation: isolate;
+  }
+  /* The light behind the card. */
+  .yg-viewer-card::before {
+    content: '';
+    position: absolute;
+    inset: -14% -34%;
+    z-index: -1;
+    background: radial-gradient(closest-side, rgb(var(--tint) / 0.6), rgb(var(--tint) / 0.2) 55%, transparent);
+    filter: blur(10px);
+    animation: yg-viewer-glow 2.6s ease-in-out infinite alternate;
+  }
+  .yg-viewer .yg-card.big {
+    width: min(400px, 80vw, calc((100vh - 200px) * 0.714));
+    width: min(400px, 80vw, calc((100svh - 200px) * 0.714));
+    touch-action: none;
+    box-shadow:
+      0 30px 50px -18px rgb(0 0 0 / 0.8),
+      0 0 0 1px rgb(255 255 255 / 0.12),
+      0 0 46px rgb(var(--tint) / 0.4);
+    animation: yg-viewer-in 0.55s cubic-bezier(0.2, 1.3, 0.4, 1) backwards;
+  }
+  .yg-viewer-x {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border: 0;
+    border-radius: 50%;
+    background: rgb(255 255 255 / 0.14);
+    color: #fff;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+  .yg-viewer-x:hover,
+  .yg-viewer-x:focus-visible {
+    background: rgb(255 255 255 / 0.26);
+  }
+  .yg-viewer-x svg {
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.4;
+    stroke-linecap: round;
+  }
+  .yg-viewer-hint {
+    margin: 16px 0 0;
+    text-align: center;
+    font-size: 0.82rem;
+    color: rgb(255 255 255 / 0.62);
+  }
+  /* Plain cards have no foil to play with. */
+  .yg-viewer[data-tier='S'] .yg-viewer-hint {
+    visibility: hidden;
+  }
+  .yg-viewer .row {
+    justify-content: center;
+    margin-top: 12px;
+  }
+  .yg-viewer-go {
+    border: 0;
+    border-radius: 999px;
+    padding: 11px 24px;
+    background: #fff;
+    color: #15171c;
+    font-weight: 800;
+    box-shadow: 0 10px 24px -10px rgb(var(--tint) / 0.9);
+  }
+  .yg-viewer-go:hover {
+    background: #f1f2f6;
+    color: #15171c;
+  }
+  @keyframes yg-viewer-in {
+    from {
+      opacity: 0;
+      transform: perspective(900px) translateY(34px) scale(0.84) rotateX(18deg);
+    }
+  }
+  @keyframes yg-viewer-glow {
+    from {
+      opacity: 0.7;
+      transform: scale(0.94);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1.04);
+    }
+  }
+  @keyframes yg-fade {
+    from {
+      opacity: 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .yg-viewer .yg-card.big,
+    .yg-viewer-card::before,
+    .yg-viewer[open]::backdrop {
+      animation: none;
+    }
   }
 
   @media (max-width: 640px) {

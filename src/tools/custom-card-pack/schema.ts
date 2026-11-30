@@ -2,6 +2,7 @@
 // drawing. Everything a shared link brings in is untrusted, so it always goes back through the same validation.
 import type { Tier } from '../youtuber-gacha/logic';
 import { CHARSET_Y } from './charset.ts';
+import { PACK_STYLES } from '../youtuber-gacha/art';
 
 /** Limits keep a pack small enough to fit in a share link that chat apps pass along intact. */
 export const LIMITS = {
@@ -42,6 +43,8 @@ export interface CustomPack {
   cards: PackCard[];
   /** How many cards each friend may draw from a shared link; unset = no limit. Set on the page, not in the JSON. */
   limit?: number;
+  /** Wrapper and card design: an index into PACK_STYLES (0 = classic). Set on the page. */
+  style?: number;
 }
 
 /** Limits the maker can put on a shared pack (cards per friend). */
@@ -210,6 +213,9 @@ export function readPack(raw: unknown): { pack: CustomPack | null; issues: Issue
   const pack: CustomPack = { title: title || cards[0].name, sub, hue, rarities, cards };
   const limit = Number(get(o, 'limit', 'drawLimit'));
   if (Number.isInteger(limit) && limit > 0) pack.limit = Math.min(limit, 999);
+  const st = get(o, 'style');
+  const styleIndex = typeof st === 'number' ? st : PACK_STYLES.indexOf(String(st ?? '') as (typeof PACK_STYLES)[number]);
+  if (Number.isInteger(styleIndex) && styleIndex > 0 && styleIndex < PACK_STYLES.length) pack.style = styleIndex;
   return { pack, issues };
 }
 
@@ -318,7 +324,7 @@ const sameRarities = (r: Rarity[]) =>
   r.length === DEFAULT_RARITIES.length && r.every((x, i) => x.name === DEFAULT_RARITIES[i].name && x.weight === DEFAULT_RARITIES[i].weight);
 
 function toText(p: CustomPack): string {
-  const head = [p.title, p.sub, p.hue, p.limit ?? ''].join(US);
+  const head = [p.title, p.sub, p.hue, p.limit ?? '', p.style || ''].join(US).replace(/\u001f+$/, '');
   const rarities = sameRarities(p.rarities) ? '' : p.rarities.map((r) => r.name + US + r.weight).join(GS);
   const cards = p.cards
     .map((c) => [c.name, c.rarity, c.emoji === graphemes(c.name)[0] ? '' : c.emoji, c.text, c.hue ?? ''].join(US).replace(/\u001f+$/, ''))
@@ -328,8 +334,9 @@ function toText(p: CustomPack): string {
 
 function fromText(text: string): unknown {
   const [head = '', rarities = '', cards = ''] = text.split(RS);
-  const [title, subtitle, hue, limit] = head.split(US);
+  const [title, subtitle, hue, limit, style] = head.split(US);
   return {
+    style: style ? Number(style) : undefined,
     title,
     subtitle,
     hue: Number(hue),
@@ -350,8 +357,12 @@ function fromText(text: string): unknown {
 /** The pack as a link-safe string (format "y"; "x" where the browser cannot compress). */
 export async function encodePack(pack: CustomPack): Promise<string> {
   const bytes = packBytes(toText(pack));
-  if (typeof CompressionStream !== 'undefined') return 'y' + toB64(await pipe(bytes, new CompressionStream('deflate-raw')));
-  return 'x' + toB64(bytes);
+  try {
+    return 'y' + toB64(await pipe(bytes, new CompressionStream('deflate-raw')));
+  } catch {
+    // No CompressionStream, or one without "deflate-raw" (Chrome before 103): a longer link that still works everywhere.
+    return 'x' + toB64(bytes);
+  }
 }
 
 /** Reads a pack from a link; null when it is broken. The result is validated like any other input. */
@@ -360,8 +371,15 @@ export async function decodePack(code: string): Promise<CustomPack | null> {
     const kind = code[0],
       body = fromB64(code.slice(1));
     const inflate = async () => {
-      if (typeof DecompressionStream === 'undefined') throw new Error('no decompression');
-      return pipe(body, new DecompressionStream('deflate-raw'));
+      let stream: DecompressionStream | null = null;
+      try {
+        stream = new DecompressionStream('deflate-raw');
+      } catch {
+        // Older browsers (Safari before 16.4, Chrome before 103) get a small decoder instead, loaded only for them.
+        const { inflateRaw } = await import('./inflate');
+        return inflateRaw(body, 64_001);
+      }
+      return pipe(body, stream);
     };
     if (kind !== 'y' && kind !== 'x') return null;
     const bytes = kind === 'y' ? await inflate() : body;

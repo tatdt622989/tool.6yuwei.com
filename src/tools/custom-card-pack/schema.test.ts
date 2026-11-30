@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { SAMPLES } from './samples';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { SAMPLES, TEMPLATES } from './samples';
 import {
   chances,
   decodePack,
@@ -25,7 +25,7 @@ function lcg(seed = 1) {
 const codes = (issues: { code: string }[]) => issues.map((i) => i.code);
 
 describe('templates', () => {
-  it.each(Object.entries(SAMPLES))('%s template is a clean pack', (_lang, sample) => {
+  it.each([...TEMPLATES.zh, ...TEMPLATES.ja].map((tp) => [tp.id, tp.data] as const))('%s is a clean pack', (_id, sample) => {
     const { pack, issues } = parsePack(JSON.stringify(sample));
     expect(issues).toEqual([]);
     expect(pack!.cards).toHaveLength(sample.cards.length);
@@ -110,6 +110,7 @@ describe('drawing', () => {
 });
 
 describe('share links', () => {
+  afterEach(() => vi.unstubAllGlobals());
   it('round-trips a pack through the link', async () => {
     const pack = parsePack(JSON.stringify(SAMPLES.ja)).pack!;
     const code = await encodePack(pack);
@@ -117,6 +118,11 @@ describe('share links', () => {
     expect(await decodePack(code)).toEqual(pack);
     // The template fits comfortably inside the link budget.
     expect(code.length).toBeLessThan(LIMITS.link / 2);
+  });
+  it('carries the style in the link', async () => {
+    const pack = { ...parsePack(JSON.stringify(SAMPLES.zh)).pack!, style: 2 };
+    expect((await decodePack(await encodePack(pack)))!.style).toBe(2);
+    expect((await decodePack(await encodePack({ ...pack, style: 0 })))!.style).toBeUndefined();
   });
   it('carries the draw limit in the link but not in the JSON', async () => {
     const pack = { ...parsePack(JSON.stringify(SAMPLES.zh)).pack!, limit: 3 };
@@ -151,6 +157,16 @@ describe('share links', () => {
     const chars = [...CHARSET_Y];
     expect(new Set(chars).size).toBe(chars.length);
     expect(chars.length).toBeLessThan(4096 - 1000);
+  });
+  it('opens links in browsers without DecompressionStream, and writes them without CompressionStream', async () => {
+    const pack = parsePack(JSON.stringify(SAMPLES.zh)).pack!;
+    const code = await encodePack(pack);
+    vi.stubGlobal('DecompressionStream', undefined);
+    vi.stubGlobal('CompressionStream', undefined);
+    expect(await decodePack(code)).toEqual(pack);
+    const plain = await encodePack(pack);
+    expect(plain[0]).toBe('x');
+    expect(await decodePack(plain)).toEqual(pack);
   });
   it('refuses broken or hostile links', async () => {
     expect(await decodePack('yAAAA')).toBeNull();

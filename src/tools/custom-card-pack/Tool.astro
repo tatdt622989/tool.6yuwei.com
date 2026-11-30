@@ -6,6 +6,7 @@ import { t } from '../../i18n/format';
 import { i18nAttrs, pickStrings, type ToolProps } from '../../i18n/tool';
 import i18n from './i18n';
 import { DRAW_LIMITS, LIMITS } from './schema';
+import { PACK_STYLES } from '../youtuber-gacha/art';
 
 type Props = ToolProps;
 const { locale = 'zh-TW' } = Astro.props;
@@ -30,6 +31,7 @@ const COUNTS = [10, 15, 20, 30, 40, LIMITS.cards];
 
   <div class="cp-stage" id="cp-stage">
     <canvas class="cp-canvas" id="cp-canvas" role="img" aria-label={s.stageAria}></canvas>
+    <div class="cp-loading" id="cp-loading" aria-live="polite"><span class="cp-spinner" aria-hidden="true"></span>{s.loading}</div>
     <div class="cp-flat" id="cp-flat" hidden></div>
     <p class="cp-hint" id="cp-hint" hidden></p>
     <button class="cp-sound" type="button" id="cp-sound" aria-pressed="true" aria-label={s.sound} title={s.sound}>
@@ -77,6 +79,22 @@ const COUNTS = [10, 15, 20, 30, 40, LIMITS.cards];
 
   <details class="cp-make" id="cp-make" open>
     <summary>{s.makeTitle}</summary>
+    <div class="cp-step">
+      <h3>{s.templatesLabel}</h3>
+      <div class="cp-templates" id="cp-templates"></div>
+      <h3 class="cp-style-title">{s.styleLabel}</h3>
+      <div class="cp-styles" role="radiogroup" aria-label={s.styleLabel}>
+        {
+          PACK_STYLES.map((_, i) => (
+            <label class="cp-style">
+              <input type="radio" name="cp-style" value={i} checked={i === 0} />
+              <canvas class="cp-style-preview" data-style={i} width="240" height="180" aria-hidden="true" />
+              <span>{s.styleNames[i]}</span>
+            </label>
+          ))
+        }
+      </div>
+    </div>
     <div class="cp-step">
       <h3>1. {s.step1}</h3>
       <p class="hint">{s.step1Hint}</p>
@@ -127,9 +145,12 @@ const COUNTS = [10, 15, 20, 30, 40, LIMITS.cards];
 
   <p class="hint cp-notice">{s.notice}</p>
 
-  <dialog class="cp-dialog" id="cp-dialog" aria-label={s.dialogAria}>
-    <div class="cp-dialog-body" id="cp-dialog-body"></div>
-    <div class="row"><button class="btn small ghost" type="button" id="cp-dialog-close">{s.close}</button></div>
+  <dialog class="cp-dialog cp-viewer" id="cp-dialog" aria-label={s.dialogAria}>
+    <button class="cp-viewer-x" type="button" id="cp-dialog-close" aria-label={s.close} title={s.close}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+    </button>
+    <div class="cp-viewer-card" id="cp-dialog-body"></div>
+    <p class="cp-viewer-hint">{s.viewerHint}</p>
   </dialog>
 
   <dialog class="cp-dialog cp-share-dialog" id="cp-share-dialog" aria-label={s.shareTitle}>
@@ -158,12 +179,13 @@ const COUNTS = [10, 15, 20, 30, 40, LIMITS.cards];
   import { t } from '../../i18n/format';
   import type { Strings } from './i18n';
   import * as sfx from '../youtuber-gacha/sfx';
+  import { canUse3D, hasAudio, within } from '../youtuber-gacha/support';
   import type { HintKind, OpenMethod, Phase, Stage } from '../youtuber-gacha/stage3d';
   import { drawShare, socialLinks, toBlob } from '../youtuber-gacha/share';
-  import { drawHoloPattern } from '../youtuber-gacha/art';
+  import { drawCardBack, drawHoloPattern, drawPackFront, PACK_STYLES } from '../youtuber-gacha/art';
   import { drawCustomFace, packTheme } from './art';
   import { decodePack, drawCards, encodePack, LIMITS, packId, parsePack, promptFor, ratesText, readHash, tierFor, toJson, type CustomPack, type Issue } from './schema';
-  import { SAMPLES } from './samples';
+  import { SAMPLES, TEMPLATES } from './samples';
 
   const root = $('[data-tool="custom-card-pack"]');
   const { locale, s } = readI18n<Strings['client']>(root);
@@ -220,6 +242,7 @@ const COUNTS = [10, 15, 20, 30, 40, LIMITS.cards];
         number: `No.${String(i + 1).padStart(n, '0')} / ${pack.cards.length}`,
         packTitle: pack.title,
         fresh,
+        style: PACK_STYLES[pack.style ?? 0],
       },
       { bake },
     );
@@ -249,24 +272,47 @@ const COUNTS = [10, 15, 20, 30, 40, LIMITS.cards];
     return el;
   }
 
-  function tilt(el: HTMLElement) {
+  /** Leans a big card toward the pointer or finger anywhere in `area`: measured from where the card sits before it leans (its
+   * box moves as it tilts, which made the control jumpy), full tilt at the card's edges and held beyond them. */
+  const tilts = new WeakMap<HTMLElement, AbortController>();
+  function tilt(el: HTMLElement, area: HTMLElement = el.parentElement!) {
     if (reduced) return;
-    el.addEventListener('pointermove', (e) => {
-      const b = el.getBoundingClientRect(),
-        x = (e.clientX - b.left) / b.width,
-        y = (e.clientY - b.top) / b.height;
-      el.style.setProperty('--rx', `${(0.5 - y) * 16}deg`);
-      el.style.setProperty('--ry', `${(x - 0.5) * 20}deg`);
-      el.style.setProperty('--mx', `${x * 100}%`);
-      el.style.setProperty('--my', `${y * 100}%`);
-    });
-    el.addEventListener('pointerleave', () => ['--rx', '--ry'].forEach((p) => el.style.setProperty(p, '0deg')));
+    tilts.get(area)?.abort();
+    const off = new AbortController();
+    tilts.set(area, off);
+    const lean = (x: number, y: number) => {
+      el.style.setProperty('--rx', `${-y * 8}deg`);
+      el.style.setProperty('--ry', `${x * 11}deg`);
+      el.style.setProperty('--mx', `${(x + 1) * 50}%`);
+      el.style.setProperty('--my', `${(y + 1) * 50}%`);
+    };
+    area.addEventListener(
+      'pointermove',
+      (e) => {
+        const box = el.parentElement!.getBoundingClientRect();
+        const clampOne = (v: number) => Math.max(-1, Math.min(1, v));
+        lean(
+          clampOne((e.clientX - box.left - box.width / 2) / (el.offsetWidth / 2)),
+          clampOne((e.clientY - box.top - box.height / 2) / (el.offsetHeight / 2)),
+        );
+      },
+      { signal: off.signal },
+    );
+    area.addEventListener(
+      'pointerleave',
+      () => {
+        el.style.setProperty('--rx', '0deg');
+        el.style.setProperty('--ry', '0deg');
+      },
+      { signal: off.signal },
+    );
   }
 
   function showCard(i: number) {
     const el = cardEl(i, { big: true });
     $('#cp-dialog-body', root).replaceChildren(el);
-    tilt(el);
+    dialog.dataset.tier = tierOf(i);
+    tilt(el, dialog);
     dialog.showModal();
   }
 
@@ -287,6 +333,7 @@ const COUNTS = [10, 15, 20, 30, 40, LIMITS.cards];
       tear: s.packTear,
       contents: t(s.contents, { n: mode }),
       rates: ratesText(pack),
+      style: PACK_STYLES[pack.style ?? 0],
     };
   }
 
@@ -300,6 +347,8 @@ const COUNTS = [10, 15, 20, 30, 40, LIMITS.cards];
     $('#cp-summary', root).textContent = t(s.summary, { title: pack.title, n: pack.cards.length, rates: ratesText(pack) });
     renderBook();
     newPack();
+    drawPreviews();
+    setStyleRadio(pack.style ?? 0);
   }
 
   function renderIssues(issues: Issue[]) {
@@ -324,6 +373,9 @@ const COUNTS = [10, 15, 20, 30, 40, LIMITS.cards];
     const lim = Number(limitEl.value);
     if (lim > 0) next.limit = lim;
     else delete next.limit;
+    const styleIndex = Number($<HTMLInputElement>('input[name="cp-style"]:checked', root).value);
+    if (styleIndex > 0) next.style = styleIndex;
+    else delete next.style;
     await usePack(next);
     savePref(DRAFT, jsonEl.value);
     if (source !== 'start') track('custom_pack_apply', { cards: next.cards.length, source, fits: linkFits() });
@@ -403,7 +455,10 @@ const COUNTS = [10, 15, 20, 30, 40, LIMITS.cards];
     $('#cp-locked', root).hidden = true;
     updateLimit();
     if (!remaining()) return lockStage();
-    if (stage) void stage.setPack(packTheme(pack), packText());
+    if (stage) {
+      stage.setCardBack(drawCardBack('ORIGINAL CARDS', PACK_STYLES[pack.style ?? 0]));
+      void stage.setPack(packTheme(pack), packText());
+    }
     else {
       flat.replaceChildren();
       goBtn.textContent = s.tear;
@@ -542,10 +597,90 @@ const COUNTS = [10, 15, 20, 30, 40, LIMITS.cards];
     const button = e.currentTarget as HTMLElement;
     if (await apply('button')) flashButton(button, s.applied);
   });
-  $('#cp-sample', root).addEventListener('click', () => {
-    jsonEl.value = JSON.stringify(SAMPLES[lang], null, 2);
+  $('#cp-sample', root).addEventListener('click', () => useTemplate(0));
+
+  /* ---------- Templates and styles ---------- */
+
+  function setStyleRadio(index: number) {
+    const input = $<HTMLInputElement>(`input[name="cp-style"][value="${index}"]`, root);
+    input.checked = true;
+    markStyle();
+  }
+
+  /** Marks the chosen style with a class too (browsers without :has() still show which one is picked). */
+  function markStyle() {
+    for (const input of $$<HTMLInputElement>('input[name="cp-style"]', root)) input.parentElement!.classList.toggle('is-on', input.checked);
+  }
+
+  function useTemplate(k: number) {
+    const tp = TEMPLATES[lang][k];
+    jsonEl.value = JSON.stringify(tp.data, null, 2);
+    setStyleRadio(PACK_STYLES.indexOf(tp.style));
+    track('custom_pack_template', { id: tp.id });
     void apply('sample');
-  });
+  }
+
+  $('#cp-templates', root).replaceChildren(
+    ...TEMPLATES[lang].map((tp, k) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'btn small ghost';
+      b.textContent = tp.data.title;
+      b.addEventListener('click', () => useTemplate(k));
+      return b;
+    }),
+  );
+
+  for (const input of $$<HTMLInputElement>('input[name="cp-style"]', root))
+    input.addEventListener('change', async () => {
+      markStyle();
+      const i = Number(input.value);
+      if (i > 0) pack.style = i;
+      else delete pack.style;
+      savePref('custom-card-pack-style', i);
+      track('custom_pack_style', { style: PACK_STYLES[i] });
+      code = await encodePack(pack);
+      renderBook();
+      if (!stage || phase === 'sealed' || phase === 'shown') newPack();
+    });
+
+  /** Small previews of each style, drawn with the current pack (a pack wrapper and its first card). */
+  let previewTimer = 0;
+  function drawPreviews() {
+    clearTimeout(previewTimer);
+    previewTimer = window.setTimeout(() => {
+      const theme = packTheme(pack);
+      for (const cv of $$<HTMLCanvasElement>('.cp-style-preview', root)) {
+        const style = PACK_STYLES[Number(cv.dataset.style)];
+        const g = cv.getContext('2d')!;
+        g.clearRect(0, 0, cv.width, cv.height);
+        const front = drawPackFront(theme, { ...packText(), style, count: 1 });
+        g.drawImage(front, 18, 8, 102, 163);
+        const first = pack.cards.findIndex((c) => c.rarity === 0);
+        const i = first < 0 ? 0 : first;
+        const c = pack.cards[i];
+        const [faceCanvas] = drawCustomFace({
+          name: c.name,
+          emoji: c.emoji,
+          text: c.text,
+          hue: c.hue ?? (pack.hue + i * 47) % 360,
+          rarityName: pack.rarities[c.rarity].name,
+          tier: tierOf(i),
+          number: '',
+          packTitle: pack.title,
+          fresh: false,
+          style,
+        });
+        g.save();
+        g.translate(170, 92);
+        g.rotate(0.08);
+        g.shadowColor = 'rgb(0 0 0 / 0.3)';
+        g.shadowBlur = 10;
+        g.drawImage(faceCanvas, -54, -76, 108, 151);
+        g.restore();
+      }
+    }, 120);
+  }
   $('#cp-download', root).addEventListener('click', () => {
     const name = pack.title.replace(/[\\/:*?"<>|]+/g, '').trim() || 'card-pack';
     downloadBlob(new Blob([toJson(pack)], { type: 'application/json' }), `${name}.json`);
@@ -591,6 +726,8 @@ const COUNTS = [10, 15, 20, 30, 40, LIMITS.cards];
     savePref('youtuber-gacha-muted', m);
   }
   setMuted(muted);
+  // No Web Audio: no sound button.
+  if (!hasAudio()) soundBtn.remove();
   soundBtn.addEventListener('click', () => {
     sfx.unlock();
     setMuted(!muted);
@@ -675,6 +812,7 @@ const COUNTS = [10, 15, 20, 30, 40, LIMITS.cards];
     } else alertMsg(fromHash.code[0] === 'z' && typeof DecompressionStream === 'undefined' ? s.noBrowser : s.brokenLink);
   }
   if (!fromLink) {
+    setStyleRadio(Number(loadPref<number>('custom-card-pack-style', PACK_STYLES.indexOf(TEMPLATES[lang][0].style))) || 0);
     jsonEl.value = loadPref<string>(DRAFT, '') || JSON.stringify(SAMPLES[lang], null, 2);
     if (!(await apply('start'))) {
       jsonEl.value = JSON.stringify(SAMPLES[lang], null, 2);
@@ -682,19 +820,10 @@ const COUNTS = [10, 15, 20, 30, 40, LIMITS.cards];
     }
   }
 
-  function hasWebGL() {
-    try {
-      const c = document.createElement('canvas');
-      return !!(c.getContext('webgl2') || c.getContext('webgl'));
-    } catch {
-      return false;
-    }
-  }
-
-  if (!reduced && hasWebGL()) {
+  if (canUse3D()) {
     stageEl.classList.add('is-3d');
     try {
-      const { Stage } = await import('../youtuber-gacha/stage3d');
+      const { Stage } = await within(import('../youtuber-gacha/stage3d'), 12_000);
       stage = new Stage(
         stageEl,
         canvas,
@@ -709,7 +838,7 @@ const COUNTS = [10, 15, 20, 30, 40, LIMITS.cards];
           zoom: () => track('custom_pack_zoom', {}),
           lost: toFlat,
         },
-        { backLabel: 'ORIGINAL CARDS' },
+        { back: drawCardBack('ORIGINAL CARDS', PACK_STYLES[pack.style ?? 0]) },
       );
       await stage.setPack(packTheme(pack), packText());
     } catch {
@@ -718,9 +847,85 @@ const COUNTS = [10, 15, 20, 30, 40, LIMITS.cards];
     }
   }
   goBtn.disabled = false;
+  $('#cp-loading', root).hidden = true;
 </script>
 
 <style is:global>
+  /* Loading: the dark stage with a spinner until the 3D pack is ready (no flash of anything else). */
+  .cp-loading {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 14px;
+    color: rgb(255 255 255 / 0.75);
+    font-weight: 700;
+    font-size: 0.92rem;
+  }
+  .cp-loading[hidden] {
+    display: none;
+  }
+  .cp-spinner {
+    width: 38px;
+    height: 38px;
+    border: 3px solid rgb(255 255 255 / 0.18);
+    border-top-color: #ffd54a;
+    border-radius: 50%;
+    animation: cp-spin 0.9s linear infinite;
+  }
+  @keyframes cp-spin {
+    to {
+      transform: rotate(1turn);
+    }
+  }
+  .cp-templates {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 8px 0 4px;
+  }
+  .cp-style-title {
+    margin-top: 16px !important;
+  }
+  .cp-styles {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+    gap: 10px;
+    margin-top: 8px;
+  }
+  .cp-style {
+    position: relative;
+    display: grid;
+    justify-items: center;
+    gap: 4px;
+    padding: 8px 6px;
+    border: 2px solid var(--border);
+    border-radius: 12px;
+    background: #f6f5fb;
+    cursor: pointer;
+    font-weight: 700;
+    font-size: 0.88rem;
+  }
+  .cp-style input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .cp-style.is-on {
+    border-color: var(--accent);
+    background: #fff3ef;
+  }
+  .cp-style:has(input:focus-visible) {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .cp-style-preview {
+    width: 100%;
+    max-width: 200px;
+    height: auto;
+  }
   .cp-summary {
     margin: 4px 0 0;
     text-align: center;
@@ -758,7 +963,9 @@ const COUNTS = [10, 15, 20, 30, 40, LIMITS.cards];
   /* Stage (same look as YouTuber 抽卡). */
   .cp-stage {
     position: relative;
-    height: clamp(460px, calc(100svh - 140px), 860px);
+    /* Nearly a screen on desktop; on phones, about one and a third of the width so it never fills the whole screen. */
+    height: clamp(400px, min(calc(100vh - 160px), 135vw), 860px);
+    height: clamp(400px, min(calc(100svh - 160px), 135vw), 860px);
     margin: 14px 0 8px;
     border-radius: var(--radius);
     background: radial-gradient(70% 55% at 50% 42%, #3a2f74 0%, #1a1538 55%, #0c0a1c 100%);
@@ -1124,16 +1331,24 @@ const COUNTS = [10, 15, 20, 30, 40, LIMITS.cards];
     margin-top: 8px;
     color: var(--accent);
   }
+  /* Every card in view at once: rows that wrap (5 across on wide screens), never a strip that cuts cards off. */
   .cp-friend-cards {
-    display: flex;
-    gap: 8px;
-    overflow-x: auto;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(84px, 112px));
+    justify-content: center;
+    gap: 10px;
     padding: 10px 2px 4px;
-    justify-content: safe center;
+    max-width: calc(5 * 112px + 4 * 10px + 4px);
+    margin: 0 auto;
   }
   .cp-friend-cards .cp-card {
-    flex: none;
-    width: 104px;
+    width: 100%;
+    max-width: none;
+  }
+  @media (max-width: 560px) {
+    .cp-friend-cards {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
   }
   .cp-notice {
     margin-top: 16px;
@@ -1153,9 +1368,145 @@ const COUNTS = [10, 15, 20, 30, 40, LIMITS.cards];
     margin-top: 14px;
     flex-wrap: wrap;
   }
-  .cp-dialog-body {
+
+  /* Card viewer: the card alone on a dark stage, lit in its rarity color, with the foil following the finger or pointer. */
+  .cp-dialog.cp-viewer {
+    --tint: 140 150 180;
+    touch-action: none;
+    padding: 54px 10px 6px;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    overflow: visible;
+    color: #fff;
+  }
+  .cp-viewer[data-tier='S'] {
+    --tint: 70 190 130;
+  }
+  .cp-viewer[data-tier='M'] {
+    --tint: 80 150 255;
+  }
+  .cp-viewer[data-tier='L'] {
+    --tint: 165 105 255;
+  }
+  .cp-viewer[data-tier='XL'] {
+    --tint: 255 196 60;
+  }
+  .cp-viewer::backdrop {
+    background: radial-gradient(circle at 50% 45%, rgb(34 28 78 / 0.84), rgb(5 5 14 / 0.94) 72%);
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+  }
+  .cp-viewer[open]::backdrop {
+    animation: cp-fade 0.3s ease-out;
+  }
+  .cp-viewer-card {
+    position: relative;
     display: grid;
     place-items: center;
+    isolation: isolate;
+  }
+  /* The light behind the card. */
+  .cp-viewer-card::before {
+    content: '';
+    position: absolute;
+    inset: -14% -34%;
+    z-index: -1;
+    background: radial-gradient(closest-side, rgb(var(--tint) / 0.6), rgb(var(--tint) / 0.2) 55%, transparent);
+    filter: blur(10px);
+    animation: cp-viewer-glow 2.6s ease-in-out infinite alternate;
+  }
+  .cp-viewer .cp-card.big {
+    width: min(400px, 80vw, calc((100vh - 200px) * 0.714));
+    width: min(400px, 80vw, calc((100svh - 200px) * 0.714));
+    touch-action: none;
+    box-shadow:
+      0 30px 50px -18px rgb(0 0 0 / 0.8),
+      0 0 0 1px rgb(255 255 255 / 0.12),
+      0 0 46px rgb(var(--tint) / 0.4);
+    animation: cp-viewer-in 0.55s cubic-bezier(0.2, 1.3, 0.4, 1) backwards;
+  }
+  .cp-viewer-x {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border: 0;
+    border-radius: 50%;
+    background: rgb(255 255 255 / 0.14);
+    color: #fff;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+  .cp-viewer-x:hover,
+  .cp-viewer-x:focus-visible {
+    background: rgb(255 255 255 / 0.26);
+  }
+  .cp-viewer-x svg {
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.4;
+    stroke-linecap: round;
+  }
+  .cp-viewer-hint {
+    margin: 16px 0 0;
+    text-align: center;
+    font-size: 0.82rem;
+    color: rgb(255 255 255 / 0.62);
+  }
+  /* Plain cards have no foil to play with. */
+  .cp-viewer[data-tier='S'] .cp-viewer-hint {
+    visibility: hidden;
+  }
+  .cp-viewer .row {
+    justify-content: center;
+    margin-top: 12px;
+  }
+  .cp-viewer-go {
+    border: 0;
+    border-radius: 999px;
+    padding: 11px 24px;
+    background: #fff;
+    color: #15171c;
+    font-weight: 800;
+    box-shadow: 0 10px 24px -10px rgb(var(--tint) / 0.9);
+  }
+  .cp-viewer-go:hover {
+    background: #f1f2f6;
+    color: #15171c;
+  }
+  @keyframes cp-viewer-in {
+    from {
+      opacity: 0;
+      transform: perspective(900px) translateY(34px) scale(0.84) rotateX(18deg);
+    }
+  }
+  @keyframes cp-viewer-glow {
+    from {
+      opacity: 0.7;
+      transform: scale(0.94);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1.04);
+    }
+  }
+  @keyframes cp-fade {
+    from {
+      opacity: 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .cp-viewer .cp-card.big,
+    .cp-viewer-card::before,
+    .cp-viewer[open]::backdrop {
+      animation: none;
+    }
   }
   .cp-share-dialog {
     max-width: min(440px, 94vw);

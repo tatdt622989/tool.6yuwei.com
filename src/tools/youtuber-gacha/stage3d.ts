@@ -44,7 +44,7 @@ export interface StageHooks {
   tap(id: string): void;
   /** A 10-pull card was zoomed in. */
   zoom(id: string): void;
-  /** WebGL stopped working; the stage has shut itself down. */
+  /** WebGL stopped working, or the device is too slow for it; the stage has shut itself down. */
   lost(): void;
   /** Which hint to show under the stage; null hides it. */
   hint(kind: HintKind | null): void;
@@ -54,6 +54,8 @@ const { w: PW, h: PH, crimp: CRIMP, tear: TEAR } = PACK;
 const COLS = 96;
 const X0 = -PW / 2 - 0.02;
 const X1 = PW / 2 + 0.02;
+/** Self-light of the card back print. */
+const BACK_LIGHT = 0.9;
 /** How strong the holo foil is by channel size. */
 const HOLO: Record<Tier, number> = { XL: 1, L: 0.75, M: 0.45, S: 0 };
 const RARE_COLOR: Record<Tier, number> = {
@@ -75,6 +77,22 @@ const easeOut = (t: number) => 1 - (1 - t) ** 3;
 const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 const easeBack = (t: number) => 1 + 2.4 * (t - 1) ** 3 + 1.4 * (t - 1) ** 2;
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+
+/** Phones with little memory or few cores get a lighter stage (no multisampling, lower resolution, fewer sparks). */
+function lowEnd() {
+  const n = navigator as Navigator & { deviceMemory?: number };
+  return (n.deviceMemory ?? 8) <= 2 || (navigator.hardwareConcurrency || 8) <= 2;
+}
+
+/** Glows drawn before everything else and without depth: the cards and the pack always cover them cleanly. (A glow
+ * sprite that shares depth with a tilted card cuts a hard diagonal edge across it.) */
+function under<T extends THREE.Object3D>(o: T, m: THREE.Material): T {
+  m.transparent = false;
+  m.depthTest = false;
+  m.depthWrite = false;
+  o.renderOrder = -1;
+  return o;
+}
 
 function rng(seed: number) {
   let s = seed >>> 0;
@@ -202,7 +220,7 @@ interface CardObj {
   id: string;
   tier: Tier;
   group: THREE.Group;
-  backMat: THREE.MeshPhysicalMaterial;
+  backMat: THREE.MeshStandardMaterial;
   glow: THREE.Sprite;
   holo: { uTilt: { value: THREE.Vector2 }; uTime: { value: number } };
   /** Base pose that animations write; idle motion is added on top. */
@@ -240,9 +258,13 @@ export class Stage {
   /** Whether a pointer is over the stage (a mouse hovering, or a finger down). */
   private pointerOn = false;
   private dt = 0;
+  private low = lowEnd();
+  /** Frame pacing and the adaptive resolution. */
+  private pace = { next: 0, last: 0, sum: 0, count: 0, warm: 0, ratio: 1, min: 1 };
   /** Device tilt from the gyroscope on phones, -1..1 per axis; null when not in use. */
   private motion: THREE.Vector2 | null = null;
   private ndc = new THREE.Vector3();
+  private glowColor = new THREE.Color();
   private ndc2 = new THREE.Vector3();
   private view = { y: 0, w: 1.6, h: 2.3 };
   private viewNow = { y: 0, dist: 6 };
@@ -309,20 +331,26 @@ export class Stage {
   } | null = null;
   private hintAt = '';
   private lastBuzz = 0;
+  private get aniso() {
+    return Math.min(this.renderer.capabilities.getMaxAnisotropy(), 4);
+  }
 
   constructor(
     private host: HTMLElement,
     private canvas: HTMLCanvasElement,
     private hooks: StageHooks,
-    /** backLabel: the series name across the card backs (CREATOR CARDS by default). */
-    options: { backLabel?: string } = {},
+    /** backLabel: the series name across the card backs (CREATOR CARDS by default); back: a ready-made card back. */
+    options: { backLabel?: string; back?: HTMLCanvasElement } = {},
   ) {
     this.renderer = new THREE.WebGLRenderer({
       canvas,
-      antialias: true,
+      antialias: !this.low,
       powerPreference: 'high-performance',
     });
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    // Sharp on high-density screens, but never more than 2x; slower devices start lower and the stage steps down further
+    // by itself when frames run long (see pace()).
+    this.pace.ratio = Math.min(devicePixelRatio || 1, this.low ? 1.5 : 2);
+    this.pace.min = Math.min(this.pace.ratio, 1);
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.toneMappingExposure = 1;
     const pmrem = new THREE.PMREMGenerator(this.renderer);
@@ -339,10 +367,10 @@ export class Stage {
     const tex = (c: HTMLCanvasElement, srgb = true) => {
       const t = new THREE.CanvasTexture(c);
       if (srgb) t.colorSpace = THREE.SRGBColorSpace;
-      t.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
+      t.anisotropy = this.aniso;
       return t;
     };
-    this.backTex = tex(drawCardBack(options.backLabel));
+    this.backTex = tex(options.back ?? drawCardBack(options.backLabel));
     this.patternTex = tex(drawHoloPattern(), false);
     this.patternTex.wrapS = this.patternTex.wrapT = THREE.RepeatWrapping;
     // Opaque background drawn by WebGL: additive glows on a transparent canvas would darken the page behind it.
@@ -370,6 +398,7 @@ export class Stage {
         opacity: 0,
       }),
     );
+    under(this.leak, this.leak.material);
     this.leak.position.set(0, TEAR + 0.05, 0);
     this.packRoot.add(this.leak);
 
@@ -384,11 +413,12 @@ export class Stage {
         color: RARE_COLOR.XL,
       }),
     );
+    under(this.rays, this.rays.material);
     this.rays.position.z = -0.4;
     this.scene.add(this.rays);
 
     // Sparks.
-    const N = 360;
+    const N = this.low ? 180 : 360;
     const sg = new THREE.BufferGeometry();
     const sp = {
       pos: new Float32Array(N * 3),
@@ -437,6 +467,12 @@ export class Stage {
     this.renderer.setAnimationLoop(() => this.frame());
   }
 
+  /** Swaps the card back picture (cards on the stage update too). */
+  setCardBack(back: HTMLCanvasElement) {
+    this.backTex.image = back;
+    this.backTex.needsUpdate = true;
+  }
+
   /** Feeds the phone's tilt (-1..1 per axis), or null to stop using it. */
   setMotion(x: number | null, y = 0) {
     if (x === null) this.motion = null;
@@ -457,6 +493,8 @@ export class Stage {
 
   /** Shows a new sealed pack (dropping in), clearing any cards on the stage. */
   async setPack(theme: PackTheme, text: PackText) {
+    // The first frames of a new pack upload textures and compile shaders; they say nothing about the device's speed.
+    this.pace.warm = performance.now() + 2000;
     this.focused = null;
     this.dim.material.opacity = 0;
     if (this.cards.length) {
@@ -481,7 +519,7 @@ export class Stage {
     const back = new THREE.CanvasTexture(drawPackBack(theme, text));
     for (const t of [front, back]) {
       t.colorSpace = THREE.SRGBColorSpace;
-      t.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
+      t.anisotropy = this.aniso;
     }
     this.packTex = [front, back];
     this.thickness = text.count > 1 ? 0.1 : 0.07;
@@ -650,19 +688,21 @@ export class Stage {
     });
     this.packRoot.position.x = 0;
 
-    // Cards slide up out of the pack, back side toward the player.
+    // Cards slide up out of the pack, back side toward the player, until their bottom edge has fully cleared the opening.
     sfx.whoosh(true);
     const n = this.cards.length;
-    this.view = { y: 0.4, w: 1.6, h: 2.7 };
+    const out = TEAR + CARD.h / 2 + 0.05;
+    this.view = { y: 0.45, w: 1.6, h: 2.8 };
     await this.tween(0.8, (k) => {
       const e = easeInOut(k);
       this.cards.forEach((c, i) => {
-        c.pos.set((i - (n - 1) / 2) * 0.004 * e, lerp(-0.12, 1.12, e) + i * 0.002, -0.002 * i);
+        c.pos.set((i - (n - 1) / 2) * 0.004 * e, lerp(-0.12, out, e) + i * 0.002, -0.002 * i);
       });
     });
     await this.wait(0.15);
 
-    // The empty pack drops away while the cards come to the middle. Cards rode inside the pack until now.
+    // The empty pack drops away backwards while the cards come forward to the middle, so the two never pass through each
+    // other. Cards rode inside the pack until now.
     for (const c of this.cards) {
       this.scene.attach(c.group);
       c.pos.copy(c.group.position);
@@ -672,6 +712,7 @@ export class Stage {
     void this.tween(0.6, (k) => {
       const e = k * k;
       this.packRoot.position.y = -3.2 * e;
+      this.packRoot.position.z = -1.2 * easeOut(k);
       this.packRoot.rotation.z = 0.5 * e;
       this.shadow.material.opacity = 1 - k;
       this.leak.material.opacity *= 0.9;
@@ -709,7 +750,9 @@ export class Stage {
         w: cols * (CARD.w + 0.1) + 0.15,
         h: rows * (CARD.h + 0.1) + 1.15,
       };
-      await this.tween(0.35, (k) => this.cards.forEach((c, i) => c.pos.set(c.pos.x, lerp(startY[i], 0, easeOut(k)), 0.002 * i)));
+      await this.tween(0.35, (k) =>
+        this.cards.forEach((c, i) => c.pos.set(c.pos.x, lerp(startY[i], 0, easeOut(k)), 0.25 * easeOut(k) + 0.002 * i)),
+      );
       await Promise.all(
         this.cards.map(async (c, i) => {
           await this.wait(i * 0.07);
@@ -745,7 +788,7 @@ export class Stage {
   }
 
   private makeCards(drawn: Drawn[]) {
-    const aniso = this.renderer.capabilities.getMaxAnisotropy();
+    const aniso = this.aniso;
     const { hidden, edgeMat } = this.edgeMats;
     this.cards = drawn.map((d, i) => {
       const [faceC, mrC] = d.art ?? drawCardFace(d.face!);
@@ -758,67 +801,45 @@ export class Stage {
         uTilt: { value: new THREE.Vector2() },
         uTime: { value: 0 },
         uStrength: { value: HOLO[r] },
-        uGlare: { value: r === 'S' ? 0.03 : 0.06 },
+        uGlare: { value: r === 'S' ? 0.025 : 0.045 },
       };
-      // The print mostly shows its own colors (self-light) with a little real shading on top, and skips tone mapping, which
-      // would fade bright, saturated frames toward white. Reflections and the holo foil add the shine.
-      const frontMat = new THREE.MeshStandardMaterial({
-        map,
-        color: new THREE.Color(0.4, 0.4, 0.4),
-        roughnessMap: mr,
-        metalnessMap: mr,
-        metalness: 1,
-        roughness: 1,
-        envMapIntensity: 0.3,
-        emissive: 0xffffff,
-        emissiveMap: map,
-        emissiveIntensity: 0.72,
-        toneMapped: false,
-      });
-      // Holo foil like a real trading card: a rainbow that slides as the card tilts, with fine diagonal foil lines, only where
-      // the material map marks foil (frame and badge ring); plus one soft glare band across the whole card.
+      // The face shows its print exactly as drawn (unlit, no tone mapping): lighting and studio reflections lifted the dark
+      // colors toward grey and faded the frames. The shader adds what light would: a slight shade as the card turns away and
+      // one faint white glare passing over it.
+      // Holo foil like a real trading card, and like the page cards: a repeating star pattern whose stars catch rainbow
+      // colors that slide as the card tilts. The print between the stars keeps its own colors.
+      const frontMat = new THREE.MeshBasicMaterial({ map, toneMapped: false });
       frontMat.onBeforeCompile = (sh) => {
-        Object.assign(sh.uniforms, holo, { uPattern: { value: this.patternTex } });
-        sh.fragmentShader = `uniform vec2 uTilt;\nuniform float uTime;\nuniform float uStrength;\nuniform float uGlare;\nuniform sampler2D uPattern;\n${sh.fragmentShader
-          .replace(
-            '#include <map_fragment>',
-            `#include <map_fragment>
-            vec2 holoUv = vMapUv;
-            float holoMask = texture2D( metalnessMap, vMetalnessMapUv ).r * uStrength;
-            // The repeating star pattern; each star catches a different color as the card tilts.
+        Object.assign(sh.uniforms, holo, { uPattern: { value: this.patternTex }, uMask: { value: mr } });
+        sh.fragmentShader = `uniform vec2 uTilt;\nuniform float uTime;\nuniform float uStrength;\nuniform float uGlare;\nuniform sampler2D uPattern;\nuniform sampler2D uMask;\n${sh.fragmentShader.replace(
+          '#include <opaque_fragment>',
+          `vec2 holoUv = vMapUv;
+            // Stars cover the whole card like the page cards, strongest where the material map marks foil (frame and picture).
+            float holoMask = ( 0.6 + 0.4 * texture2D( uMask, holoUv ).r ) * uStrength;
             float holoPat = texture2D( uPattern, holoUv * vec2( 3.0, 4.2 ) ).a;
-            float holoPhase = ( holoUv.x * 0.9 + holoUv.y * 1.3 ) * 1.5 + uTilt.x * 2.6 - uTilt.y * 2.0 + uTime * 0.05 + holoPat * 0.35;
+            float holoPhase = ( holoUv.x * 0.9 + holoUv.y * 1.3 ) * 1.2 + uTilt.x * 2.6 - uTilt.y * 2.0 + uTime * 0.05;
             vec3 holoRainbow = 0.5 + 0.5 * cos( 6.28318 * ( holoPhase + vec3( 0.0, 0.33, 0.67 ) ) );
+            // A wave of light runs through the stars as the card turns, so they twinkle instead of sitting flat.
             float holoWave = 0.5 + 0.5 * sin( ( holoUv.x * 1.7 - holoUv.y * 1.1 ) * 8.0 + uTilt.x * 7.0 + uTilt.y * 5.0 + uTime * 0.6 );
-            // Stars from the pattern (always a little lit), plus fine glitter that winks as the card turns.
-            vec2 holoCell = floor( holoUv * vec2( 90.0, 126.0 ) );
-            float holoHash = fract( sin( dot( holoCell, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 );
-            float holoGlitter = step( 0.92, holoHash ) * pow( 0.5 + 0.5 * sin( holoHash * 40.0 + uTilt.x * 14.0 - uTilt.y * 11.0 + uTime * 1.5 ), 6.0 );
-            float holoSpark = holoPat * ( 0.45 + 0.55 * holoWave * holoWave ) * 2.0 + holoGlitter * 1.6;
-            // One broad rainbow sheen that sweeps across the foil as the card tilts.
-            float holoBandPos = ( holoUv.x * 0.8 + holoUv.y * 0.6 ) - 0.7 - uTilt.x * 1.6 + uTilt.y * 1.2 - sin( uTime * 0.35 ) * 0.3;
-            float holoBand = exp( -holoBandPos * holoBandPos * 9.0 );
-            // A gentle rainbow tint of the foil areas keeps them saturated.
-            diffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb * ( 0.65 + holoRainbow * 0.7 ), holoMask * 0.5 );`,
-          )
-          .replace(
-            '#include <emissivemap_fragment>',
-            `#include <emissivemap_fragment>
-            totalEmissiveRadiance += holoRainbow * ( holoSpark + holoBand * 0.6 ) * holoMask;
+            outgoingLight *= 1.0 - 0.1 * clamp( length( uTilt ), 0.0, 1.0 );
+            outgoingLight += holoRainbow * holoPat * ( 0.45 + 0.55 * holoWave ) * 0.9 * holoMask;
             float holoD = ( holoUv.x + holoUv.y ) - 1.0 - uTilt.x * 2.0 + uTilt.y * 1.4 - sin( uTime * 0.5 ) * 0.35;
-            totalEmissiveRadiance += vec3( exp( -holoD * holoD * 14.0 ) ) * uGlare;`,
-          )}`;
+            outgoingLight += vec3( exp( -holoD * holoD * 14.0 ) ) * uGlare;
+            #include <opaque_fragment>`,
+        )}`;
       };
-      const backMat = new THREE.MeshPhysicalMaterial({
+      // The back is a matte print like the front: its own colors with soft shading. (A glossy, metallic back mirrored the
+      // studio lights as a hard-edged band across the card.)
+      const backMat = new THREE.MeshStandardMaterial({
         map: this.backTex,
+        color: new THREE.Color(0.12, 0.12, 0.12),
         emissiveMap: this.backTex,
-        emissive: new THREE.Color(RARE_COLOR[r]),
-        emissiveIntensity: 0,
-        metalness: 0.35,
-        roughness: 0.4,
-        clearcoat: 0.6,
-        clearcoatRoughness: 0.25,
-        envMapIntensity: 0.7,
+        emissive: new THREE.Color(0xffffff),
+        emissiveIntensity: BACK_LIGHT,
+        metalness: 0,
+        roughness: 0.6,
+        envMapIntensity: 0.2,
+        toneMapped: false,
       });
       const group = new THREE.Group();
       const front = new THREE.Mesh(this.cardGeo.face, frontMat);
@@ -837,8 +858,8 @@ export class Stage {
           opacity: 0,
         }),
       );
+      under(glow, glow.material);
       glow.scale.set(1.5, 1.9, 1);
-      glow.position.z = -0.05;
       group.add(glow, front, back, edge);
       group.userData.card = d.id;
       this.packRoot.add(group);
@@ -918,7 +939,9 @@ export class Stage {
     // Rare cards glow through their backs before the flip.
     if (!c.flipped && this.phase === 'closed' && (c.tier === 'L' || c.tier === 'XL')) {
       const p = 0.5 + 0.5 * Math.sin(t * (c.tier === 'XL' ? 7 : 4));
-      c.backMat.emissiveIntensity = (c.tier === 'XL' ? 0.35 : 0.2) * p;
+      // Glow: the self-light warms toward the rarity color and pulses.
+      c.backMat.emissive.setHex(0xffffff).lerp(this.glowColor.setHex(RARE_COLOR[c.tier]), 0.6 * p);
+      c.backMat.emissiveIntensity = BACK_LIGHT + (c.tier === 'XL' ? 0.35 : 0.2) * p;
       c.glow.material.opacity = (c.tier === 'XL' ? 0.9 : 0.55) * (0.6 + 0.4 * p);
       if (c.tier === 'XL') g.position.x += Math.sin(t * 50) * 0.003;
     }
@@ -948,7 +971,8 @@ export class Stage {
         if (r === 'XL') this.doFlash();
       }
     });
-    c.backMat.emissiveIntensity = 0;
+    c.backMat.emissive.setHex(0xffffff);
+    c.backMat.emissiveIntensity = BACK_LIGHT;
     c.flipping = false;
     if (r === 'XL' && single) {
       this.rays.position.set(c.pos.x, c.pos.y, -0.4);
@@ -1165,12 +1189,42 @@ export class Stage {
     const w = this.host.clientWidth,
       h = this.host.clientHeight;
     if (!w || !h) return;
+    // Big screens also keep the drawing buffer within about 2.4 million pixels.
+    this.renderer.setPixelRatio(Math.min(this.pace.ratio, Math.sqrt(2.4e6 / (w * h))));
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
   }
 
+  /** Draws at most about 60 frames a second (a 120 Hz screen draws every other frame), and when frames keep running
+   * long lowers the resolution; a device that stays very slow even then gets the flat pack instead. False skips the frame. */
+  private paced(now: number) {
+    const p = this.pace;
+    const step = 1000 / 60;
+    if (now < p.next - 2) return false;
+    p.next = Math.max(p.next + step, now + step - 4);
+    const gap = now - p.last;
+    p.last = now;
+    if (!this.visible || document.hidden || gap > 250 || now < p.warm) return true;
+    p.sum += gap;
+    if (++p.count < 40) return true;
+    const avg = p.sum / p.count;
+    p.sum = p.count = 0;
+    // About 28 fps or worse. (iOS Low Power Mode holds pages at a steady 30 fps; that alone is no reason to blur.)
+    if (avg > 36 && p.ratio > p.min + 0.01) {
+      p.ratio = Math.max(p.min, p.ratio * 0.8);
+      p.warm = now + 600;
+      this.resize();
+    } else if (avg > 60 && this.phase === 'sealed') {
+      this.destroy();
+      this.hooks.lost();
+      return false;
+    }
+    return true;
+  }
+
   private frame() {
+    if (!this.paced(performance.now())) return;
     const dt = Math.min(this.clock.getDelta(), 0.05);
     const t = this.clock.elapsedTime;
     for (const tw of [...this.tweens]) {

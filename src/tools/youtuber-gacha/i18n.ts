@@ -10,6 +10,7 @@ export interface Strings {
   mode10: string;
   stageAria: string;
   sound: string;
+  loading: string;
   open: string;
   share: string;
   bookTitle: string;
@@ -25,6 +26,8 @@ export interface Strings {
   trademark: string;
   dialogAria: string;
   close: string;
+  /** Under the card in the card viewer. */
+  viewerHint: string;
   client: {
     /** Pack names; 'all' plus every category. */
     packs: Record<'all' | Category, string>;
@@ -91,6 +94,7 @@ export default defineToolI18n<Strings>({
     mode10: '10 連抽',
     stageAria: '卡包：往右滑過卡包上方就能拆開',
     sound: '音效',
+    loading: '卡包準備中…',
     open: '看頻道',
     share: '分享',
     bookTitle: '圖鑑',
@@ -104,6 +108,7 @@ export default defineToolI18n<Strings>({
     trademark: 'YouTube 是 Google LLC 的商標。',
     dialogAria: '卡片',
     close: '關閉',
+    viewerHint: '在卡片上滑動，看閃光變化',
     client: {
       packs: {
         all: '全部',
@@ -162,6 +167,7 @@ export default defineToolI18n<Strings>({
     mode10: '10連',
     stageAria: 'カードパック：上の部分を右へなぞると開けられます',
     sound: '効果音',
+    loading: 'パックを準備中…',
     open: 'チャンネルを見る',
     share: 'シェア',
     bookTitle: '図鑑',
@@ -176,6 +182,7 @@ export default defineToolI18n<Strings>({
     trademark: 'YouTube は Google LLC の商標です。',
     dialogAria: 'カード',
     close: '閉じる',
+    viewerHint: 'カードの上をなぞると、ホロがきらめきます',
     client: {
       packs: {
         all: '全ジャンル',

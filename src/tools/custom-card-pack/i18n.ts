@@ -3,6 +3,10 @@ import type { IssueCode } from './schema';
 
 export interface Strings {
   makeTitle: string;
+  templatesLabel: string;
+  styleLabel: string;
+  styleNames: string[];
+  loading: string;
   step1: string;
   step1Hint: string;
   themeLabel: string;
@@ -31,6 +35,8 @@ export interface Strings {
   sharedNote: string;
   dialogAria: string;
   close: string;
+  /** Under the card in the card viewer. */
+  viewerHint: string;
   shareTitle: string;
   notice: string;
   client: {
@@ -97,6 +103,10 @@ export interface Strings {
 export default defineToolI18n<Strings>({
   'zh-TW': {
     makeTitle: '做一套自己的卡包',
+    templatesLabel: '從範本開始',
+    styleLabel: '卡包與卡面樣式',
+    styleNames: ['經典', '星空', '漫畫', '簡約', '糖果'],
+    loading: '卡包準備中…',
     step1: '用 AI 產生卡片',
     step1Hint: '填好主題和張數，複製提示詞貼到 ChatGPT、Gemini 或 Claude，它會回你一段 JSON。',
     themeLabel: '卡包主題',
@@ -124,6 +134,7 @@ export default defineToolI18n<Strings>({
     sharedNote: '這個卡包是玩家自己做的，內容由製作者提供，與本站無關。',
     dialogAria: '卡片',
     close: '關閉',
+    viewerHint: '在卡片上滑動，看閃光變化',
     shareTitle: '分享',
     notice: '卡包資料只存在你的瀏覽器和分享連結裡，不會上傳到伺服器。',
     client: {
@@ -187,6 +198,10 @@ export default defineToolI18n<Strings>({
   },
   ja: {
     makeTitle: '自分のカードパックを作る',
+    templatesLabel: 'テンプレートから始める',
+    styleLabel: 'パックとカードのデザイン',
+    styleNames: ['クラシック', '星空', 'コミック', 'シンプル', 'キャンディ'],
+    loading: 'パックを準備中…',
     step1: 'AI でカードを作る',
     step1Hint: 'テーマと枚数を入れてプロンプトをコピーし、ChatGPT・Gemini・Claude に貼り付けると JSON が返ってきます。',
     themeLabel: 'パックのテーマ',
@@ -215,6 +230,7 @@ export default defineToolI18n<Strings>({
     sharedNote: 'このパックはプレイヤーが作ったもので、内容は作成者によるものです。当サイトとは関係ありません。',
     dialogAria: 'カード',
     close: '閉じる',
+    viewerHint: 'カードの上をなぞると、ホロがきらめきます',
     shareTitle: 'シェア',
     notice: 'パックのデータはブラウザとシェアリンクの中だけにあり、サーバーには送られません。',
     client: {

@@ -24,9 +24,15 @@ export const THEMES: Record<'all' | Category, PackTheme> = {
   music: { a: '#33106b', b: '#00c2ff', ink: '#ffb3f0' },
 };
 
+/** Wrapper and card designs a custom pack can pick; YouTuber 抽卡 always uses classic. */
+export const PACK_STYLES = ['classic', 'galaxy', 'comic', 'minimal', 'candy'] as const;
+export type PackStyle = (typeof PACK_STYLES)[number];
+
 export interface PackText {
   /** Series name printed on the pack; CREATOR CARDS by default. */
   brand?: string;
+  /** Wrapper design; classic by default. */
+  style?: PackStyle;
   title: string;
   sub: string;
   category: string;
@@ -145,6 +151,122 @@ function foilBase(g: CanvasRenderingContext2D, th: PackTheme, seed: number) {
   }
 }
 
+/** A four-point sparkle. */
+export function sparkle(g: CanvasRenderingContext2D, x: number, y: number, r: number, color: string) {
+  g.save();
+  g.translate(x, y);
+  g.fillStyle = color;
+  g.beginPath();
+  for (let i = 0; i < 8; i++) {
+    const ang = (i * Math.PI) / 4 - Math.PI / 2,
+      rr = i % 2 ? r * 0.22 : r;
+    g.lineTo(Math.cos(ang) * rr, Math.sin(ang) * rr);
+  }
+  g.fill();
+  g.restore();
+}
+
+/** The printed background of a pack face in the chosen style. */
+function packBackground(g: CanvasRenderingContext2D, th: PackTheme, seed: number, style: PackStyle) {
+  if (style === 'classic') return foilBase(g, th, seed);
+  const rand = rng(seed);
+  if (style === 'galaxy') {
+    const bg = g.createRadialGradient(PX * 0.5, PY * 0.42, 40, PX * 0.5, PY * 0.5, PY * 0.78);
+    bg.addColorStop(0, th.b);
+    bg.addColorStop(0.32, th.a);
+    bg.addColorStop(1, '#05040f');
+    g.fillStyle = bg;
+    g.fillRect(0, 0, PX, PY);
+    for (let i = 0; i < 8; i++) {
+      const x = rand() * PX,
+        y = rand() * PY,
+        r = 160 + rand() * 260;
+      const n = g.createRadialGradient(x, y, 0, x, y, r);
+      n.addColorStop(0, i % 2 ? 'rgb(255 120 220 / 0.22)' : 'rgb(120 180 255 / 0.22)');
+      n.addColorStop(1, 'rgb(0 0 0 / 0)');
+      g.fillStyle = n;
+      g.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    for (let i = 0; i < 520; i++) {
+      g.fillStyle = `rgb(255 255 255 / ${0.25 + rand() * 0.75})`;
+      const s = 0.6 + rand() * 2.2;
+      g.fillRect(rand() * PX, rand() * PY, s, s);
+    }
+    for (let i = 0; i < 16; i++) sparkle(g, rand() * PX, rand() * PY, 6 + rand() * 16, 'rgb(255 255 255 / 0.9)');
+    return;
+  }
+  if (style === 'comic') {
+    g.fillStyle = th.b;
+    g.fillRect(0, 0, PX, PY);
+    g.save();
+    g.translate(PX / 2, PY * 0.45);
+    g.strokeStyle = 'rgb(0 0 0 / 0.14)';
+    g.lineWidth = 3;
+    for (let i = 0; i < 90; i++) {
+      const ang = (i / 90) * Math.PI * 2;
+      g.beginPath();
+      g.moveTo(Math.cos(ang) * 260, Math.sin(ang) * 260);
+      g.lineTo(Math.cos(ang) * PY, Math.sin(ang) * PY);
+      g.stroke();
+    }
+    g.restore();
+    g.fillStyle = 'rgb(0 0 0 / 0.16)';
+    for (let y = 0; y < PY; y += 30)
+      for (let x = (y / 30) % 2 ? 15 : 0; x < PX; x += 30) {
+        const r = 2 + 9 * Math.max(0, (x + y) / (PX + PY) - 0.35);
+        g.beginPath();
+        g.arc(x, y, r, 0, Math.PI * 2);
+        g.fill();
+      }
+    return;
+  }
+  if (style === 'minimal') {
+    g.fillStyle = th.a;
+    g.fillRect(0, 0, PX, PY);
+    g.strokeStyle = 'rgb(255 255 255 / 0.05)';
+    g.lineWidth = 10;
+    for (let k = -PY; k < PX; k += 36) {
+      g.beginPath();
+      g.moveTo(k, 0);
+      g.lineTo(k + PY, PY);
+      g.stroke();
+    }
+    g.strokeStyle = 'rgb(255 255 255 / 0.4)';
+    g.lineWidth = 3;
+    g.strokeRect(70, CRIMP_PX + 90, PX - 140, PY - CRIMP_PX * 2 - 180);
+    return;
+  }
+  // candy
+  g.fillStyle = th.b;
+  g.fillRect(0, 0, PX, PY);
+  g.fillStyle = 'rgb(255 255 255 / 0.55)';
+  g.fillRect(0, 0, PX, PY);
+  g.save();
+  g.rotate(-0.5);
+  g.fillStyle = 'rgb(255 255 255 / 0.45)';
+  for (let k = -PY; k < PX + PY; k += 90) g.fillRect(k, -PY, 40, PY * 3);
+  g.restore();
+  g.fillStyle = th.b;
+  g.globalAlpha = 0.3;
+  for (let y = 40; y < PY; y += 110)
+    for (let x = (y / 110) % 2 ? 60 : 5; x < PX; x += 120) {
+      g.beginPath();
+      g.arc(x, y, 14, 0, Math.PI * 2);
+      g.fill();
+    }
+  g.globalAlpha = 1;
+  const colors = ['#ff6fae', '#ffd23f', '#5ce1b5', '#58b7ff', '#b78bff'];
+  for (let i = 0; i < 110; i++) {
+    g.save();
+    g.translate(rand() * PX, rand() * PY);
+    g.rotate(rand() * Math.PI);
+    g.fillStyle = colors[i % colors.length];
+    roundRect(g, -12, -4, 24, 8, 4);
+    g.fill();
+    g.restore();
+  }
+}
+
 /** Crimped seals keep the printed color; only fine ridges and a soft sheen sit on top, like a real heat-sealed pack. */
 function crimpBands(g: CanvasRenderingContext2D) {
   for (const [y0, y1] of [
@@ -183,7 +305,8 @@ export function emblem(g: CanvasRenderingContext2D, x: number, y: number, r: num
 
 export function drawPackFront(th: PackTheme, text: PackText): HTMLCanvasElement {
   const [c, g] = canvas(PX, PY);
-  foilBase(g, th, 7);
+  const style = text.style ?? 'classic';
+  packBackground(g, th, 7, style);
   crimpBands(g);
   const F = font();
 
@@ -214,6 +337,30 @@ export function drawPackFront(th: PackTheme, text: PackText): HTMLCanvasElement 
   g.fillStyle = '#fff';
   g.fillText(text.brand ?? 'CREATOR CARDS', 140, py(0.53) + 12);
 
+  // Behind the cards: a comic burst or a galaxy glow.
+  if (style === 'comic') {
+    g.save();
+    g.translate(PX / 2, py(0.06));
+    g.beginPath();
+    for (let i = 0; i < 28; i++) {
+      const ang = (i / 28) * Math.PI * 2,
+        r = i % 2 ? 260 : 380;
+      g.lineTo(Math.cos(ang) * r, Math.sin(ang) * r);
+    }
+    g.closePath();
+    g.fillStyle = th.ink;
+    g.fill();
+    g.lineWidth = 10;
+    g.strokeStyle = '#111';
+    g.stroke();
+    g.restore();
+  } else if (style === 'galaxy') {
+    const glow = g.createRadialGradient(PX / 2, py(0.06), 20, PX / 2, py(0.06), 380);
+    glow.addColorStop(0, 'rgb(255 255 255 / 0.55)');
+    glow.addColorStop(1, 'rgb(255 255 255 / 0)');
+    g.fillStyle = glow;
+    g.fillRect(0, 0, PX, PY);
+  }
   // A fan of three face-down cards.
   g.save();
   g.translate(PX / 2, py(0.06));
@@ -233,15 +380,30 @@ export function drawPackFront(th: PackTheme, text: PackText): HTMLCanvasElement 
     cg.addColorStop(0, '#fff');
     cg.addColorStop(0.5, th.ink);
     cg.addColorStop(1, '#fff');
-    g.fillStyle = cg;
-    roundRect(g, -cw / 2, -ch / 2, cw, ch, 22);
-    g.fill();
-    g.shadowBlur = 0;
-    g.fillStyle = th.a;
-    roundRect(g, -cw / 2 + 14, -ch / 2 + 14, cw - 28, ch - 28, 14);
-    g.fill();
+    if (style === 'minimal') {
+      // Outlines only.
+      g.shadowBlur = 0;
+      g.strokeStyle = 'rgb(255 255 255 / 0.9)';
+      g.lineWidth = 6;
+      roundRect(g, -cw / 2, -ch / 2, cw, ch, 22);
+      g.stroke();
+    } else {
+      g.fillStyle = cg;
+      roundRect(g, -cw / 2, -ch / 2, cw, ch, 22);
+      g.fill();
+      g.shadowBlur = 0;
+      g.fillStyle = style === 'candy' ? '#fff' : th.a;
+      roundRect(g, -cw / 2 + 14, -ch / 2 + 14, cw - 28, ch - 28, 14);
+      g.fill();
+      if (style === 'comic') {
+        g.strokeStyle = '#111';
+        g.lineWidth = 8;
+        roundRect(g, -cw / 2, -ch / 2, cw, ch, 22);
+        g.stroke();
+      }
+    }
     emblem(g, 0, -10, 70, th);
-    g.fillStyle = '#fff';
+    g.fillStyle = style === 'candy' ? th.a : '#fff';
     g.font = `900 64px ${F}`;
     g.textAlign = 'center';
     g.fillText('?', 0, 12);
@@ -254,14 +416,14 @@ export function drawPackFront(th: PackTheme, text: PackText): HTMLCanvasElement 
   g.lineJoin = 'round';
   const titleY = py(-0.36);
   fitText(g, text.title, PX - 120, 120, 900);
-  g.lineWidth = 18;
-  g.strokeStyle = th.a;
-  g.strokeText(text.title, PX / 2, titleY);
+  g.lineWidth = style === 'comic' ? 24 : style === 'minimal' ? 0 : 18;
+  g.strokeStyle = style === 'comic' ? '#111' : th.a;
+  if (g.lineWidth) g.strokeText(text.title, PX / 2, titleY);
   g.fillStyle = '#fff';
   g.fillText(text.title, PX / 2, titleY);
   g.font = `800 54px ${F}`;
-  g.lineWidth = 12;
-  g.strokeText(text.sub, PX / 2, titleY + 74);
+  g.lineWidth = style === 'minimal' ? 0 : 12;
+  if (g.lineWidth) g.strokeText(text.sub, PX / 2, titleY + 74);
   g.fillStyle = th.ink;
   g.fillText(text.sub, PX / 2, titleY + 74);
 
@@ -298,7 +460,7 @@ export function drawPackFront(th: PackTheme, text: PackText): HTMLCanvasElement 
 
 export function drawPackBack(th: PackTheme, text: PackText): HTMLCanvasElement {
   const [c, g] = canvas(PX, PY);
-  foilBase(g, { ...th, a: th.b, b: th.a }, 11);
+  packBackground(g, { ...th, a: th.b, b: th.a }, 11, text.style ?? 'classic');
   crimpBands(g);
   const F = font();
   // Center fin seal.
@@ -715,41 +877,126 @@ export function drawCardFace(t: FaceText, { bake = false } = {}): [HTMLCanvasEle
 }
 
 const backCache = new Map<string, HTMLCanvasElement>();
-/** The shared card back; `label` is the series name across it. */
-export function drawCardBack(label = 'CREATOR CARDS'): HTMLCanvasElement {
-  const cached = backCache.get(label);
+/** The card back; `label` is the series name across it, `style` matches the pack's design (classic for YouTuber 抽卡). */
+export function drawCardBack(label = 'CREATOR CARDS', style: PackStyle = 'classic'): HTMLCanvasElement {
+  const key = `${style}:${label}`;
+  const cached = backCache.get(key);
   if (cached) return cached;
   const [c, g] = canvas(CX, CY);
-  const bg = g.createLinearGradient(0, 0, CX, CY);
-  bg.addColorStop(0, '#1b1446');
-  bg.addColorStop(1, '#0d2a5c');
-  g.fillStyle = '#d9dce3';
+  const rand = rng(21);
+  const look = {
+    classic: { edge: '#d9dce3', a: '#1b1446', b: '#0d2a5c', ink: '#ffd54a', text: '#fff' },
+    galaxy: { edge: '#b9b3ff', a: '#0a0820', b: '#2a1660', ink: '#ffffff', text: '#fff' },
+    comic: { edge: '#111111', a: '#ffd23f', b: '#ffb703', ink: '#111111', text: '#111' },
+    minimal: { edge: '#e6e6e6', a: '#2b2f36', b: '#2b2f36', ink: '#e6e6e6', text: '#e6e6e6' },
+    candy: { edge: '#ffffff', a: '#ff9fc6', b: '#9fd9ff', ink: '#ffffff', text: '#7a2b5c' },
+  }[style];
+  g.fillStyle = look.edge;
   g.fillRect(0, 0, CX, CY);
+  const bg = g.createLinearGradient(0, 0, CX, CY);
+  bg.addColorStop(0, look.a);
+  bg.addColorStop(1, look.b);
   g.fillStyle = bg;
   roundRect(g, 22, 22, CX - 44, CY - 44, 22);
   g.fill();
-  const rand = rng(21);
-  for (let i = 0; i < 60; i++)
-    emblem(g, rand() * CX, rand() * CY, 4 + rand() * 10, {
-      a: '',
-      b: '',
-      ink: 'rgb(255 255 255 / 0.18)',
-    });
-  g.strokeStyle = 'rgb(255 213 74 / 0.8)';
-  g.lineWidth = 4;
+  g.save();
+  roundRect(g, 22, 22, CX - 44, CY - 44, 22);
+  g.clip();
+  if (style === 'classic')
+    for (let i = 0; i < 60; i++) emblem(g, rand() * CX, rand() * CY, 4 + rand() * 10, { a: '', b: '', ink: 'rgb(255 255 255 / 0.18)' });
+  else if (style === 'galaxy') {
+    for (let i = 0; i < 5; i++) {
+      const x = rand() * CX,
+        y = rand() * CY,
+        r = 120 + rand() * 200;
+      const n = g.createRadialGradient(x, y, 0, x, y, r);
+      n.addColorStop(0, i % 2 ? 'rgb(255 120 220 / 0.3)' : 'rgb(120 180 255 / 0.3)');
+      n.addColorStop(1, 'rgb(0 0 0 / 0)');
+      g.fillStyle = n;
+      g.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    for (let i = 0; i < 260; i++) {
+      g.fillStyle = `rgb(255 255 255 / ${0.3 + rand() * 0.7})`;
+      const s = 0.8 + rand() * 2.2;
+      g.fillRect(rand() * CX, rand() * CY, s, s);
+    }
+    for (let i = 0; i < 10; i++) sparkle(g, rand() * CX, rand() * CY, 5 + rand() * 10, 'rgb(255 255 255 / 0.9)');
+  } else if (style === 'comic') {
+    g.fillStyle = 'rgb(0 0 0 / 0.14)';
+    for (let y = 0; y < CY; y += 22)
+      for (let x = (y / 22) % 2 ? 11 : 0; x < CX; x += 22) {
+        g.beginPath();
+        g.arc(x, y, 4, 0, Math.PI * 2);
+        g.fill();
+      }
+    g.save();
+    g.translate(CX / 2, CY / 2 - 50);
+    g.beginPath();
+    for (let i = 0; i < 24; i++) {
+      const ang = (i / 24) * Math.PI * 2,
+        r = i % 2 ? 150 : 215;
+      g.lineTo(Math.cos(ang) * r, Math.sin(ang) * r);
+    }
+    g.closePath();
+    g.fillStyle = '#fff';
+    g.fill();
+    g.lineWidth = 8;
+    g.strokeStyle = '#111';
+    g.stroke();
+    g.restore();
+  } else if (style === 'minimal') {
+    g.strokeStyle = 'rgb(255 255 255 / 0.06)';
+    g.lineWidth = 8;
+    for (let k = -CY; k < CX; k += 30) {
+      g.beginPath();
+      g.moveTo(k, 0);
+      g.lineTo(k + CY, CY);
+      g.stroke();
+    }
+  } else {
+    g.save();
+    g.rotate(-0.5);
+    g.fillStyle = 'rgb(255 255 255 / 0.35)';
+    for (let k = -CY; k < CX + CY; k += 70) g.fillRect(k, -CY, 30, CY * 3);
+    g.restore();
+    const colors = ['#ff6fae', '#ffd23f', '#5ce1b5', '#58b7ff', '#b78bff'];
+    for (let i = 0; i < 70; i++) {
+      g.save();
+      g.translate(rand() * CX, rand() * CY);
+      g.rotate(rand() * Math.PI);
+      g.fillStyle = colors[i % colors.length];
+      roundRect(g, -10, -3.5, 20, 7, 3.5);
+      g.fill();
+      g.restore();
+    }
+  }
+  g.restore();
+  g.strokeStyle = style === 'comic' ? '#111' : style === 'classic' ? 'rgb(255 213 74 / 0.8)' : 'rgb(255 255 255 / 0.6)';
+  g.lineWidth = style === 'minimal' ? 2 : 4;
   roundRect(g, 48, 48, CX - 96, CY - 96, 16);
   g.stroke();
-  g.fillStyle = 'rgb(255 213 74 / 0.12)';
-  g.beginPath();
-  g.arc(CX / 2, CY / 2, 190, 0, Math.PI * 2);
-  g.fill();
-  emblem(g, CX / 2, CY / 2 - 20, 130, { a: '', b: '', ink: '#ffd54a' });
-  g.fillStyle = '#fff';
+  // The emblem sits a little above the middle with the series name below it, clear of any shape behind the emblem.
+  const ey = CY / 2 - 50;
+  if (style !== 'comic') {
+    g.fillStyle =
+      style === 'classic' ? 'rgb(255 213 74 / 0.12)' : style === 'candy' ? 'rgb(255 255 255 / 0.45)' : 'rgb(255 255 255 / 0.12)';
+    g.beginPath();
+    g.arc(CX / 2, ey, 180, 0, Math.PI * 2);
+    g.fill();
+  }
+  emblem(g, CX / 2, ey, 120, { a: '', b: '', ink: style === 'comic' ? '#111' : style === 'candy' ? '#ff5fa2' : look.ink });
   g.textAlign = 'center';
-  g.font = `900 40px ${font()}`;
-  fitText(g, label, CX - 140, 40, 900);
-  g.fillText(label, CX / 2, CY / 2 + 170);
-  backCache.set(label, c);
+  fitText(g, label, CX - 180, 38, 900);
+  const ly = ey + 250;
+  if (style === 'comic') {
+    const lw = g.measureText(label).width + 48;
+    g.fillStyle = '#111';
+    roundRect(g, (CX - lw) / 2, ly - 44, lw, 62, 10);
+    g.fill();
+    g.fillStyle = '#fff';
+  } else g.fillStyle = look.text;
+  g.fillText(label, CX / 2, ly);
+  backCache.set(key, c);
   return c;
 }
 
