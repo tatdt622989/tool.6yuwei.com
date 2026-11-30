@@ -3,6 +3,9 @@ import type { IssueCode } from './schema';
 
 export interface Strings {
   makeTitle: string;
+  /** Beginner walkthrough at the top of the maker. */
+  guideTitle: string;
+  guide: string[];
   templatesLabel: string;
   styleLabel: string;
   styleNames: string[];
@@ -103,6 +106,14 @@ export interface Strings {
 export default defineToolI18n<Strings>({
   'zh-TW': {
     makeTitle: '做一套自己的卡包',
+    guideTitle: '新手教學：5 步做好卡包',
+    guide: [
+      '輸入主題（例如：辦公室同事、午餐吃什麼），選好張數，按「複製提示詞」。',
+      '打開 ChatGPT（或 Gemini、Claude），貼上提示詞，送出。',
+      '複製 AI 回的整段 JSON，從「{」到「}」都要（可以直接按程式碼框的複製鈕）。',
+      '貼到下面「貼上 JSON」的框框，按「套用」，卡包就做好了，馬上能拆開抽卡。',
+      '想給朋友抽：選好每人最多抽幾張，按「複製卡包連結」，貼到 LINE 傳給朋友。',
+    ],
     templatesLabel: '從範本開始',
     styleLabel: '卡包與卡面樣式',
     styleNames: ['經典', '星空', '漫畫', '簡約', '糖果'],
@@ -198,6 +209,14 @@ export default defineToolI18n<Strings>({
   },
   ja: {
     makeTitle: '自分のカードパックを作る',
+    guideTitle: 'はじめての方へ：5ステップで完成',
+    guide: [
+      'テーマ（例：職場のメンバー、今日のランチ）を入れて枚数を選び、「プロンプトをコピー」を押します。',
+      'ChatGPT や Gemini（Claude でも OK）を開いて、プロンプトを貼り付けて送信します。',
+      'AI が返した JSON を「{」から「}」までまるごとコピーします（コード枠のコピーボタンが便利）。',
+      '下の「JSON を貼り付ける」の欄に貼って「適用」を押せば完成。すぐにパックを開けて引けます。',
+      '友だちにシェアするなら、1人が引ける枚数を選んで「パックのリンクをコピー」を押し、LINE などで送ります。',
+    ],
     templatesLabel: 'テンプレートから始める',
     styleLabel: 'パックとカードのデザイン',
     styleNames: ['クラシック', '星空', 'コミック', 'シンプル', 'キャンディ'],

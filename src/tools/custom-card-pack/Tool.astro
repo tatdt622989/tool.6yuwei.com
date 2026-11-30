@@ -79,6 +79,10 @@ const COUNTS = [10, 15, 20, 30, 40, LIMITS.cards];
 
   <details class="cp-make" id="cp-make" open>
     <summary>{s.makeTitle}</summary>
+    <div class="cp-guide">
+      <h3>{s.guideTitle}</h3>
+      <ol>{s.guide.map((step) => <li>{step}</li>)}</ol>
+    </div>
     <div class="cp-step">
       <h3>{s.templatesLabel}</h3>
       <div class="cp-templates" id="cp-templates"></div>
@@ -1164,6 +1168,47 @@ const COUNTS = [10, 15, 20, 30, 40, LIMITS.cards];
     font-weight: 800;
     font-size: 1.05rem;
     cursor: pointer;
+  }
+  /* Beginner walkthrough, numbered like the page's own how-to list. */
+  .cp-guide {
+    margin: 0 0 18px;
+    padding: 12px 14px 14px;
+    border-radius: var(--radius-sm);
+    background: var(--bg);
+  }
+  .cp-guide h3 {
+    margin: 0 0 8px;
+    font-size: 0.95rem;
+  }
+  .cp-guide ol {
+    list-style: none;
+    counter-reset: cp-guide;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 6px;
+  }
+  .cp-guide li {
+    counter-increment: cp-guide;
+    position: relative;
+    padding-left: 32px;
+    font-size: 0.92rem;
+    line-height: 1.65;
+  }
+  .cp-guide li::before {
+    content: counter(cp-guide);
+    position: absolute;
+    left: 0;
+    top: 1px;
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--accent);
+    background: var(--accent-soft);
   }
   .cp-step + .cp-step {
     margin-top: 18px;
