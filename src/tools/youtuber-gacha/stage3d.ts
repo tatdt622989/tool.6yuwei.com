@@ -24,8 +24,8 @@ import { gridLayout, type Tier } from './logic';
 import * as sfx from './sfx';
 
 export type Phase = 'sealed' | 'tearing' | 'opening' | 'closed' | 'shown';
-/** How a pack was opened: swiped along the tear line, the button under the stage, or a tap on the pack. */
-export type OpenMethod = 'swipe' | 'button' | 'tap';
+/** How a pack was opened: swiped on the pack or along the tear line, or the button under the stage. */
+export type OpenMethod = 'swipe' | 'button';
 export type HintKind = 'tear' | 'flip' | 'flipAll' | 'zoom' | 'open';
 
 /** A card to show: either a YouTuber face drawn here, or a ready-made face (art: picture and material map) with its size tier. */
@@ -325,10 +325,17 @@ export class Stage {
     x: number;
     y: number;
     lastX: number;
+    lastY: number;
     lastT: number;
     moved: number;
     tearing: boolean;
+    /** Whether the press started on the sealed pack. */
+    onPack: boolean;
+    /** Whether this touch scrolls the page (decided on its first move), or null before it moves. */
+    scroll: boolean | null;
   } | null = null;
+  /** A short wiggle of the sealed pack after a tap, 1 down to 0. */
+  private nudge = 0;
   private hintAt = '';
   private lastBuzz = 0;
   private get aniso() {
@@ -627,7 +634,7 @@ export class Stage {
 
   private setTear(x: number, speed: number) {
     if (this.phase !== 'sealed' && this.phase !== 'tearing') return;
-    // Only a swipe reaches here while sealed; the button and taps start the tear in autoTear().
+    // Only a swipe reaches here while sealed; the button starts the tear in autoTear().
     if (this.phase === 'sealed') this.startTear('swipe');
     const nx = clamp(x, X0, X1);
     if (nx <= this.tearX.value) return;
@@ -651,10 +658,10 @@ export class Stage {
     this.hintAt = '';
   }
 
-  /** Tears the pack open by itself (button or tap). */
-  async autoTear(method: 'button' | 'tap' = 'button') {
+  /** Tears the pack open by itself (the button under the stage). */
+  async autoTear() {
     if (this.phase !== 'sealed' && this.phase !== 'tearing') return;
-    if (this.phase === 'sealed') this.startTear(method);
+    if (this.phase === 'sealed') this.startTear('button');
     const from = this.tearX.value;
     await this.tween(0.75 * ((X1 - from) / (X1 - X0)) + 0.05, (k) => this.setTear(lerp(from, X1 + 0.001, easeInOut(k)), 0.75));
   }
@@ -1041,34 +1048,60 @@ export class Stage {
       this.pointerOn = true;
       const d = this.drag;
       if (!d || d.id !== e.pointerId) return;
-      const dx = e.clientX - d.lastX;
-      d.moved = Math.max(d.moved, Math.hypot(e.clientX - d.x, e.clientY - d.y));
+      const ax = e.clientX - d.x,
+        ay = e.clientY - d.y;
+      d.moved = Math.max(d.moved, Math.hypot(ax, ay));
       if (!d.tearing && d.moved > 6 && (this.phase === 'sealed' || this.phase === 'tearing')) {
-        if (Math.abs(e.clientX - d.x) > Math.abs(e.clientY - d.y)) {
+        // A sideways swipe anywhere tears along the line; on the pack itself an upward swipe tears too, which is what
+        // most people try first on a phone.
+        if (Math.abs(ax) > Math.abs(ay) || (d.onPack && -ay > Math.abs(ax))) {
           d.tearing = true;
           el.setPointerCapture(e.pointerId);
         }
       }
-      if (d.tearing && dx > 0) {
+      const push = Math.max(e.clientX - d.lastX, d.onPack ? (d.lastY - e.clientY) * 1.3 : 0);
+      if (d.tearing && push > 0) {
         const now = performance.now();
-        const speed = dx / Math.max(8, now - d.lastT) / 1.2;
-        this.setTear(this.tearX.value + dx * this.worldPerPx() * 1.1, speed);
+        const speed = push / Math.max(8, now - d.lastT) / 1.2;
+        this.setTear(this.tearX.value + push * this.worldPerPx() * 1.1, speed);
         d.lastT = now;
       }
       d.lastX = e.clientX;
+      d.lastY = e.clientY;
     });
     el.addEventListener('pointerdown', (e) => {
       sfx.unlock();
+      const sealed = this.phase === 'sealed' || this.phase === 'tearing';
       this.drag = {
         id: e.pointerId,
         x: e.clientX,
         y: e.clientY,
         lastX: e.clientX,
+        lastY: e.clientY,
         lastT: performance.now(),
         moved: 0,
         tearing: false,
+        onPack: sealed && this.hitsPack(local(e)),
+        scroll: null,
       };
     });
+    // A finger on the sealed pack must not scroll the page, or an upward swipe just moves the page and the pack never
+    // opens. The first move decides: pulling down still scrolls (to go back up the page); anything else tears.
+    el.addEventListener(
+      'touchmove',
+      (e) => {
+        const d = this.drag;
+        if (!d?.onPack || e.touches.length !== 1) return;
+        if (d.scroll === null) {
+          const t = e.touches[0];
+          const dx = t.clientX - d.x,
+            dy = t.clientY - d.y;
+          d.scroll = dy > 0 && dy > Math.abs(dx);
+        }
+        if (!d.scroll && e.cancelable) e.preventDefault();
+      },
+      { passive: false },
+    );
     // Taps are handled on click, not pointerup: click counts as a user gesture in every browser, so opening a channel in a
     // new tab is never blocked as a popup (iOS Safari is strict about this). A press that moved is a swipe, not a tap.
     let lastMoved = 0;
@@ -1078,6 +1111,8 @@ export class Stage {
       this.drag = null;
       lastMoved = e.type === 'pointerup' ? d.moved : Infinity;
       if (e.pointerType !== 'mouse') this.pointerOn = false;
+      // Letting go after tearing about a third of the way finishes the tear, so a short flick on a phone is enough.
+      if (d.tearing && this.phase === 'tearing' && (this.tearX.value - X0) / (X1 - X0) > 0.3) void this.autoTear();
     };
     el.addEventListener('pointerup', end);
     el.addEventListener('pointercancel', end);
@@ -1094,11 +1129,22 @@ export class Stage {
     });
   }
 
+  private hitsPack(p: { x: number; y: number; w: number; h: number }) {
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2((p.x / p.w) * 2 - 1, -((p.y / p.h) * 2 - 1)), this.camera);
+    return ray.intersectObject(this.packRoot, true).length > 0;
+  }
+
   private tapAt(p: { x: number; y: number; w: number; h: number }) {
     const ray = new THREE.Raycaster();
     ray.setFromCamera(new THREE.Vector2((p.x / p.w) * 2 - 1, -((p.y / p.h) * 2 - 1)), this.camera);
     if (this.phase === 'sealed') {
-      if (ray.intersectObject(this.packRoot, true).length) void this.autoTear('tap');
+      // A tap does not open the pack (a short swipe on a phone often lands as a tap, and the pack then seemed to open by
+      // itself). It wiggles instead, as a nudge to swipe; the button under the stage still opens it in one press.
+      if (ray.intersectObject(this.packRoot, true).length) {
+        this.nudge = 1;
+        sfx.buzz(10);
+      }
       return;
     }
     const hit = ray
@@ -1266,6 +1312,10 @@ export class Stage {
         this.packRoot.rotation.y = lerp(this.packRoot.rotation.y, ry, f * 1.5);
         this.packRoot.rotation.x = lerp(this.packRoot.rotation.x, rx, f * 1.5);
         if (this.dropT >= 1) this.packRoot.position.y = Math.sin(t * 1.3) * 0.03 * steady;
+        if (this.dropT >= 1 && this.nudge > 0) {
+          this.nudge = Math.max(0, this.nudge - dt * 1.8);
+          this.packRoot.rotation.z = Math.sin((1 - this.nudge) * 30) * 0.08 * this.nudge;
+        }
       }
       if (this.phase === 'opening') {
         this.packRoot.rotation.x = lerp(this.packRoot.rotation.x, 0, f * 2);
