@@ -22,6 +22,7 @@ const COUNTS = [10, 15, 20, 30, 40, LIMITS.cards];
   <section class="cp-friend" id="cp-friend" hidden>
     <p class="cp-friend-title" id="cp-friend-title"></p>
     <div class="cp-friend-cards" id="cp-friend-cards"></div>
+    <p class="cp-friend-cta">{s.client.friendCta}</p>
   </section>
   <p class="cp-alert" id="cp-alert" role="status" hidden></p>
 
@@ -961,6 +962,10 @@ const COUNTS = [10, 15, 20, 30, 40, LIMITS.cards];
   .cp-card.r-XL {
     --holo: 1;
   }
+  /* Small cards get a lighter foil, or the whole card turns hazy. */
+  .cp-card:not(.big) .cp-holo {
+    opacity: calc(var(--holo) * 0.5);
+  }
   .cp-face {
     display: block;
     width: 100%;
@@ -1110,9 +1115,14 @@ const COUNTS = [10, 15, 20, 30, 40, LIMITS.cards];
     background: linear-gradient(135deg, #fff4d6, #fde3f1);
     text-align: center;
   }
-  .cp-friend-title {
+  .cp-friend-title,
+  .cp-friend-cta {
     margin: 0;
     font-weight: 800;
+  }
+  .cp-friend-cta {
+    margin-top: 8px;
+    color: var(--accent);
   }
   .cp-friend-cards {
     display: flex;

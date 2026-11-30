@@ -66,6 +66,7 @@ export interface Strings {
     cardN: string;
     /** {title} */
     friendTitle: string;
+    friendCta: string;
     shareBig: string;
     shareBig10: string;
     shareTitle1: string;
@@ -164,6 +165,7 @@ export default defineToolI18n<Strings>({
       fields: { title: '卡包名稱', subtitle: '副標', name: '卡片名稱', text: '卡片描述' },
       cardN: '第 {n} 張卡的',
       friendTitle: '朋友在「{title}」抽到了這些卡',
+      friendCta: '換你拆一包，看看會抽到什麼！',
       shareBig: '分享抽到的卡',
       shareBig10: '分享 10 連抽結果',
       shareTitle1: '我抽到了這張卡',
@@ -254,6 +256,7 @@ export default defineToolI18n<Strings>({
       fields: { title: 'パック名', subtitle: 'サブタイトル', name: 'カード名', text: 'カードの説明' },
       cardN: '{n} 枚目の',
       friendTitle: '友だちが「{title}」で引いたカード',
+      friendCta: 'あなたもパックを開けて、何が出るか試してみよう！',
       shareBig: '引いたカードをシェア',
       shareBig10: '10連の結果をシェア',
       shareTitle1: '引いたカードはこれ',

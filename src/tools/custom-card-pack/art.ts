@@ -126,8 +126,9 @@ export function drawCustomFace(t: CustomFace, { bake = false } = {}): [HTMLCanva
   roundRect(g, ART.x, ART.y, ART.w, ART.h, 16);
   g.clip();
   const bg = g.createLinearGradient(ART.x, ART.y, ART.x + ART.w, ART.y + ART.h);
-  bg.addColorStop(0, `hsl(${t.hue} 80% 66%)`);
-  bg.addColorStop(1, `hsl(${(t.hue + 45) % 360} 70% 36%)`);
+  // Neighboring hues only, so the picture stays clean (a wide hue jump turns orange into a muddy olive).
+  bg.addColorStop(0, `hsl(${t.hue} 88% 70%)`);
+  bg.addColorStop(1, `hsl(${(t.hue + 22) % 360} 78% 46%)`);
   g.fillStyle = bg;
   g.fillRect(ART.x, ART.y, ART.w, ART.h);
   const cx = ART.x + ART.w / 2,
