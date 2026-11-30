@@ -286,6 +286,8 @@ export class Stage {
   private dropT = 1;
 
   private cards: CardObj[] = [];
+  /** The previous pack's cards while they shrink away. */
+  private leaving: CardObj[] = [];
   private cardGeo = this.makeCardGeometry();
   private edgeMats = {
     hidden: new THREE.MeshBasicMaterial({ visible: false }),
@@ -500,14 +502,21 @@ export class Stage {
 
   /** Shows a new sealed pack (dropping in), clearing any cards on the stage. */
   async setPack(theme: PackTheme, text: PackText) {
+    // A new pack stops whatever the old one was doing. Dropping the tweens means the old pack's opening never resumes:
+    // otherwise it went on with the new pack on stage, hiding it or leaving a card behind it.
+    this.tweens = [];
+    this.zooming = false;
+    for (const c of this.leaving) this.removeCard(c);
+    this.leaving = [];
     // The first frames of a new pack upload textures and compile shaders; they say nothing about the device's speed.
     this.pace.warm = performance.now() + 2000;
     this.focused = null;
     this.dim.material.opacity = 0;
     if (this.cards.length) {
-      const old = this.cards;
+      const old = (this.leaving = this.cards);
       this.cards = [];
       sfx.whoosh(false);
+      // If another pack is set meanwhile, this never resolves and that call removes these cards.
       await this.tween(0.35, (k) => {
         for (const c of old) {
           c.pos.y += 0.12 * k;
@@ -515,10 +524,8 @@ export class Stage {
           c.group.position.z -= 0.05;
         }
       });
-      for (const c of old) {
-        this.scene.remove(c.group);
-        c.dispose();
-      }
+      for (const c of old) this.removeCard(c);
+      this.leaving = [];
     }
     this.rays.material.opacity = 0;
     for (const t of this.packTex) t.dispose();
@@ -536,9 +543,17 @@ export class Stage {
     this.view = { y: 0, w: 1.6, h: 2.35 };
     this.packRoot.visible = true;
     this.packRoot.position.set(0, 0, 0);
+    this.packRoot.rotation.set(0, 0, 0);
+    this.nudge = 0;
     this.shadow.material.opacity = 1;
     this.dropT = 0;
     sfx.whoosh(false);
+  }
+
+  /** Takes a card off the stage, whether it is still inside the pack or already out. */
+  private removeCard(c: CardObj) {
+    c.group.removeFromParent();
+    c.dispose();
   }
 
   private buildPack(front: THREE.Texture, back: THREE.Texture) {
