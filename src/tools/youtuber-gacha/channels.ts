@@ -51,12 +51,26 @@ const MEDIA: Record<Region, RegExp> = {
 
 // Characters that also exist in Traditional Chinese, so OpenCC changing them says nothing about the script.
 const SHARED = new Set('台里着只干后面发系制范松斗谷丑冲云几余准卷历志才表游周回');
-let toTrad: ((s: string) => string) | undefined;
+let toTrad: ((s: string) => string)[] | undefined;
 /** True when the title uses Simplified-only characters (a channel from mainland China that lists Taiwan as its country). */
 export function isSimplified(title: string): boolean {
-  toTrad ??= OpenCC.Converter({ from: 'cn', to: 't' });
-  const out = [...toTrad(title)];
-  return [...title].some((ch, i) => out[i] !== ch && !SHARED.has(ch));
+  // A character counts only when both OpenCC's standard and Taiwan's standard would change it: each alone has variants that
+  // flag ordinary Taiwan titles (the standard writes 群 as 羣 and 吃 as 喫; Taiwan's writes 癡 as 痴 and 蔘 as 參).
+  toTrad ??= [OpenCC.Converter({ from: 'cn', to: 't' }), OpenCC.Converter({ from: 'cn', to: 'tw' })];
+  const [a, b] = toTrad.map((f) => [...f(title)]);
+  return [...title].some((ch, i) => a[i] !== ch && b[i] !== ch && !SHARED.has(ch));
+}
+
+// Many Taiwan creators never fill in a country. For the Taiwan pool such a channel counts when its title and description are in
+// Traditional Chinese with nothing pointing elsewhere (Cantonese, Hong Kong, Macau, Malaysia, Singapore, Japanese or Korean).
+const ELSEWHERE = /[嘅咗喺哋嘢冇啲佢]|香港|澳門|馬來西亞|新加坡|hong\s?kong|malaysia|singapore|[\u3040-\u30ff\uac00-\ud7af]/i;
+let toSimp: ((s: string) => string) | undefined;
+export function looksTaiwanese(sn: NonNullable<ApiChannel['snippet']>): boolean {
+  const title = sn.title ?? '',
+    text = `${title}\n${sn.description ?? ''}`;
+  if (ELSEWHERE.test(text) || isSimplified(title)) return false;
+  toSimp ??= OpenCC.Converter({ from: 'tw', to: 'cn' });
+  return toSimp(text) !== text;
 }
 
 const VTUBER =
@@ -161,7 +175,9 @@ function skipped(ch: ApiChannel, rules: Rules): boolean {
 export function toCard(ch: ApiChannel, region: Region = 'TW', rules: Rules = NO_RULES): Card | null {
   const sn = ch.snippet,
     st = ch.statistics;
-  if (!sn || !st || sn.country !== region || st.hiddenSubscriberCount) return null;
+  if (!sn || !st || st.hiddenSubscriberCount) return null;
+  const home = sn.country === region || rules.allow.has(ch.id) || (region === 'TW' && !sn.country && looksTaiwanese(sn));
+  if (!home) return null;
   const s = Number(st.subscriberCount);
   if (!Number.isFinite(s) || s < MIN_SUBSCRIBERS) return null;
   if (Number(st.videoCount) > MAX_VIDEOS || skipped(ch, rules)) return null;

@@ -176,6 +176,15 @@ describe('channels.ts', () => {
     // Simplified characters only matter for the Taiwan pool.
     expect(toCard(ch({ title: '広島の猫', country: 'JP' }), 'JP')).not.toBeNull();
   });
+  it('takes Taiwan channels that never filled in a country, when they are written in Traditional Chinese', () => {
+    expect(toCard(ch({ country: undefined, description: '每週更新搞笑影片，合作請來信' }))?.t).toBe('阿明的頻道');
+    expect(toCard(ch({ country: undefined, title: 'Aming', description: '' }))).toBeNull();
+    expect(toCard(ch({ country: undefined, description: '我哋係香港人' }))).toBeNull();
+    expect(toCard(ch({ country: undefined, title: '阿明の日常', description: '毎日更新' }))).toBeNull();
+    expect(toCard(ch({ country: undefined, title: '动漫频道' }))).toBeNull();
+    // Only the Taiwan pool guesses; Japan channels still need their country.
+    expect(toCard(ch({ country: undefined, title: 'ゲーム実況' }), 'JP')).toBeNull();
+  });
   it('skips channels outside the pool', () => {
     expect(toCard(ch({ country: 'HK' }))).toBeNull();
     expect(toCard(ch({}, { subscriberCount: '9999' }))).toBeNull();
@@ -198,6 +207,10 @@ describe('channels.ts', () => {
     expect(isSimplified('谁还不是个腕儿')).toBe(true);
     expect(isSimplified('台灣大胃王丁丁')).toBe(false);
     expect(isSimplified('谷阿莫Life')).toBe(false);
+    expect(isSimplified('這群人TGOP')).toBe(false);
+    expect(isSimplified('吃貨豪豪HowHowEat')).toBe(false);
+    expect(isSimplified('白癡公主')).toBe(false);
+    expect(isSimplified('科技人蔘 Tech Life')).toBe(false);
   });
   it('sorts channels into categories', () => {
     expect(categoryOf({ id: 'x', snippet: { title: '雪羽 Vtuber' } })).toBe('vtuber');
