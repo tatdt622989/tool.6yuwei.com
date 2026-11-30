@@ -179,6 +179,7 @@ const COUNTS = [10, 15, 20, 30, 40, LIMITS.cards];
   import { t } from '../../i18n/format';
   import type { Strings } from './i18n';
   import * as sfx from '../youtuber-gacha/sfx';
+  import { enableMotion, onMotion, tilt } from '../youtuber-gacha/tilt';
   import { canUse3D, hasAudio, within } from '../youtuber-gacha/support';
   import type { HintKind, OpenMethod, Phase, Stage } from '../youtuber-gacha/stage3d';
   import { drawShare, socialLinks, toBlob } from '../youtuber-gacha/share';
@@ -272,43 +273,8 @@ const COUNTS = [10, 15, 20, 30, 40, LIMITS.cards];
     return el;
   }
 
-  /** Leans a big card toward the pointer or finger anywhere in `area`: measured from where the card sits before it leans (its
-   * box moves as it tilts, which made the control jumpy), full tilt at the card's edges and held beyond them. */
-  const tilts = new WeakMap<HTMLElement, AbortController>();
-  function tilt(el: HTMLElement, area: HTMLElement = el.parentElement!) {
-    if (reduced) return;
-    tilts.get(area)?.abort();
-    const off = new AbortController();
-    tilts.set(area, off);
-    const lean = (x: number, y: number) => {
-      el.style.setProperty('--rx', `${-y * 8}deg`);
-      el.style.setProperty('--ry', `${x * 11}deg`);
-      el.style.setProperty('--mx', `${(x + 1) * 50}%`);
-      el.style.setProperty('--my', `${(y + 1) * 50}%`);
-    };
-    area.addEventListener(
-      'pointermove',
-      (e) => {
-        const box = el.parentElement!.getBoundingClientRect();
-        const clampOne = (v: number) => Math.max(-1, Math.min(1, v));
-        lean(
-          clampOne((e.clientX - box.left - box.width / 2) / (el.offsetWidth / 2)),
-          clampOne((e.clientY - box.top - box.height / 2) / (el.offsetHeight / 2)),
-        );
-      },
-      { signal: off.signal },
-    );
-    area.addEventListener(
-      'pointerleave',
-      () => {
-        el.style.setProperty('--rx', '0deg');
-        el.style.setProperty('--ry', '0deg');
-      },
-      { signal: off.signal },
-    );
-  }
-
   function showCard(i: number) {
+    askMotion();
     const el = cardEl(i, { big: true });
     $('#cp-dialog-body', root).replaceChildren(el);
     dialog.dataset.tier = tierOf(i);
@@ -733,37 +699,13 @@ const COUNTS = [10, 15, 20, 30, 40, LIMITS.cards];
     setMuted(!muted);
   });
 
-  // Phones tilt the cards with the gyroscope first; iOS asks once, from a tap.
-  const coarse = matchMedia('(pointer: coarse)').matches;
-  let motionAsked = false;
-  function enableMotion() {
-    if (!coarse || motionAsked || !stage || typeof DeviceOrientationEvent === 'undefined') return;
-    motionAsked = true;
-    const D = DeviceOrientationEvent as unknown as { requestPermission?: () => Promise<string> };
-    void (D.requestPermission ? D.requestPermission() : Promise.resolve('granted'))
-      .then((answer) => {
-        if (answer !== 'granted') return;
-        let base: { b: number; g: number } | null = null;
-        addEventListener('deviceorientation', (e) => {
-          if (e.beta == null || e.gamma == null || !stage) return;
-          const angle = screen.orientation?.angle ?? 0;
-          let b = e.beta,
-            g = e.gamma;
-          if (angle === 90) [b, g] = [-g, b];
-          else if (angle === 270 || angle === -90) [b, g] = [g, -b];
-          else if (angle === 180) [b, g] = [-b, -g];
-          base ??= { b, g };
-          base.b += (b - base.b) * 0.015;
-          base.g += (g - base.g) * 0.015;
-          stage.setMotion(-(g - base.g) / 22, -(b - base.b) / 22);
-        });
-      })
-      .catch(() => {});
-  }
-  canvas.addEventListener('click', enableMotion);
+  // Phones tilt the cards with the gyroscope, on the stage and in the card viewer; iOS asks once, from a tap.
+  const askMotion = () => enableMotion();
+  onMotion((m) => stage?.setMotion(m.x, -m.y));
+  canvas.addEventListener('click', askMotion);
 
   goBtn.addEventListener('click', () => {
-    enableMotion();
+    askMotion();
     sfx.unlock();
     if (!stage) return void drawFlat();
     if (phase === 'sealed' || phase === 'tearing') void stage.autoTear();
@@ -1163,6 +1105,10 @@ const COUNTS = [10, 15, 20, 30, 40, LIMITS.cards];
     transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
     transition: transform 0.15s;
     cursor: pointer;
+  }
+  /* Easing back after the finger lifts. */
+  .cp-card.is-settle {
+    transition-duration: 0.5s;
   }
   .cp-card.big {
     width: min(300px, 76vw);

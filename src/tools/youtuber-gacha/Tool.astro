@@ -154,6 +154,7 @@ const [removalPre, removalPost] = s.removal.split('{link}');
   import type { Strings } from './i18n';
   import { drawCardFace, drawHoloPattern, hue, initial, THEMES, type FaceText, type PackText } from './art';
   import * as sfx from './sfx';
+  import { enableMotion, onMotion, tilt } from './tilt';
   import { canUse3D, hasAudio, within } from './support';
   import type { HintKind, OpenMethod, Phase, Stage } from './stage3d';
   import { topicLine } from './topics';
@@ -278,43 +279,6 @@ const [removalPre, removalPost] = s.removal.split('{link}');
     };
   }
 
-  // Holo tilt that follows the pointer on big DOM cards (dialog and the flat fallback).
-  /** Leans a big card toward the pointer or finger anywhere in `area`: measured from where the card sits before it leans (its
-   * box moves as it tilts, which made the control jumpy), full tilt at the card's edges and held beyond them. */
-  const tilts = new WeakMap<HTMLElement, AbortController>();
-  function tilt(el: HTMLElement, area: HTMLElement = el.parentElement!) {
-    if (reduced) return;
-    tilts.get(area)?.abort();
-    const off = new AbortController();
-    tilts.set(area, off);
-    const lean = (x: number, y: number) => {
-      el.style.setProperty('--rx', `${-y * 8}deg`);
-      el.style.setProperty('--ry', `${x * 11}deg`);
-      el.style.setProperty('--mx', `${(x + 1) * 50}%`);
-      el.style.setProperty('--my', `${(y + 1) * 50}%`);
-    };
-    area.addEventListener(
-      'pointermove',
-      (e) => {
-        const box = el.parentElement!.getBoundingClientRect();
-        const clampOne = (v: number) => Math.max(-1, Math.min(1, v));
-        lean(
-          clampOne((e.clientX - box.left - box.width / 2) / (el.offsetWidth / 2)),
-          clampOne((e.clientY - box.top - box.height / 2) / (el.offsetHeight / 2)),
-        );
-      },
-      { signal: off.signal },
-    );
-    area.addEventListener(
-      'pointerleave',
-      () => {
-        el.style.setProperty('--rx', '0deg');
-        el.style.setProperty('--ry', '0deg');
-      },
-      { signal: off.signal },
-    );
-  }
-
   /** Draws this pack's cards and records them right away, so leaving mid-reveal still keeps them. */
   function drawPack(method: OpenMethod): { cards: Card[]; fresh: Set<string> } {
     const cards = mode === 1 ? [drawOne(pool)] : drawTen(pool);
@@ -406,6 +370,7 @@ const [removalPre, removalPost] = s.removal.split('{link}');
   /* ---------- Book & dialog ---------- */
 
   function showCard(c: Card) {
+    askMotion();
     $('#yg-dialog-body', root).replaceChildren(cardEl(c, { big: true }));
     tilt($('.yg-card', dialog), dialog);
     $<HTMLAnchorElement>('#yg-dialog-open', root).href = channelUrl(c);
@@ -453,49 +418,24 @@ const [removalPre, removalPost] = s.removal.split('{link}');
     track('gacha_sound', { on: !muted });
   });
 
-  // Phones tilt the cards with the gyroscope. iOS asks for permission, which it only allows from a tap, so the first tap
-  // on the button or the stage asks; if it is refused, swiping sideways still tilts the cards.
-  const coarse = matchMedia('(pointer: coarse)').matches;
-  let motionAsked = false;
-  function enableMotion() {
-    if (!coarse || motionAsked || !stage || typeof DeviceOrientationEvent === 'undefined') return;
-    motionAsked = true;
-    const D = DeviceOrientationEvent as unknown as { requestPermission?: () => Promise<string> };
-    const ask = D.requestPermission ? D.requestPermission() : Promise.resolve('granted');
-    void ask
-      .then((answer) => {
-        track('gacha_motion', { granted: answer === 'granted' });
-        if (answer !== 'granted') return;
-        let base: { b: number; g: number } | null = null;
-        addEventListener('deviceorientation', (e) => {
-          if (e.beta == null || e.gamma == null || !stage) return;
-          // Turn the readings into the screen's own axes when the phone is held sideways.
-          const angle = screen.orientation?.angle ?? 0;
-          let b = e.beta,
-            g = e.gamma;
-          if (angle === 90) [b, g] = [-g, b];
-          else if (angle === 270 || angle === -90) [b, g] = [g, -b];
-          else if (angle === 180) [b, g] = [-b, -g];
-          // The neutral angle slowly follows how the phone is held, so lying down or sitting both work.
-          base ??= { b, g };
-          base.b += (b - base.b) * 0.015;
-          base.g += (g - base.g) * 0.015;
-          stage.setMotion(-(g - base.g) / 22, -(b - base.b) / 22);
-        });
-      })
-      .catch(() => {});
-  }
-  canvas.addEventListener('click', enableMotion);
+  // Phones tilt the cards with the gyroscope, both on the stage and in the card viewer. iOS asks for permission, which it
+  // only allows from a tap, so the first tap on the button, the stage or a card asks; if it is refused, swiping still tilts.
+  const askMotion = () => enableMotion((granted) => track('gacha_motion', { granted }));
+  onMotion((m) => stage?.setMotion(m.x, -m.y));
+  canvas.addEventListener('click', askMotion);
 
   goBtn.addEventListener('click', () => {
-    enableMotion();
+    askMotion();
     sfx.unlock();
     if (!stage) return void drawFlat();
     if (phase === 'sealed' || phase === 'tearing') void stage.autoTear();
     else if (phase === 'closed') void stage.flipAll();
     else if (phase === 'shown') newPack();
   });
-  packBtn.addEventListener('click', () => void drawFlat());
+  packBtn.addEventListener('click', () => {
+    askMotion();
+    void drawFlat();
+  });
 
   function onPoolChange() {
     pool = poolOf(pack, CARDS);
@@ -847,6 +787,10 @@ const [removalPre, removalPost] = s.removal.split('{link}');
     transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
     transition: transform 0.15s;
     cursor: pointer;
+  }
+  /* Easing back after the finger lifts. */
+  .yg-card.is-settle {
+    transition-duration: 0.5s;
   }
   .yg-card.big {
     width: min(300px, 76vw);
