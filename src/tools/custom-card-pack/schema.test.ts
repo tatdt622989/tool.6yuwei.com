@@ -180,6 +180,9 @@ describe('share links', () => {
   it('reads the hash with drawn cards', () => {
     expect(readHash('#p=zABC&r=3.0.12')).toEqual({ code: 'zABC', drawn: [3, 0, 12] });
     expect(readHash('#r=1.-2.x.4')).toEqual({ code: null, drawn: [1, 4] });
+    // A pack-only link (複製卡包連結, the /drink and /lunch short links) has no results, not 「card 1」.
+    expect(readHash('#p=zABC')).toEqual({ code: 'zABC', drawn: [] });
+    expect(readHash('#p=zABC&r=')).toEqual({ code: 'zABC', drawn: [] });
     expect(packId('zABC')).toBe(packId('zABC'));
     expect(packId('zABC')).not.toBe(packId('zABD'));
   });

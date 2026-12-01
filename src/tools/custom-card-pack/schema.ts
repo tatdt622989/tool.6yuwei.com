@@ -395,8 +395,10 @@ export async function decodePack(code: string): Promise<CustomPack | null> {
 /** Reads the share hash: #p=<pack>&r=<card numbers drawn, dot separated>. */
 export function readHash(hash: string): { code: string | null; drawn: number[] } {
   const params = new URLSearchParams(hash.replace(/^#/, ''));
+  // A link without results has no r: ''.split('.') gives [''], and Number('') is 0, which read as 「a friend drew card 1」.
   const drawn = (params.get('r') ?? '')
     .split('.')
+    .filter((x) => x.trim() !== '')
     .map((x) => Number(x))
     .filter((n) => Number.isInteger(n) && n >= 0)
     .slice(0, 10);
