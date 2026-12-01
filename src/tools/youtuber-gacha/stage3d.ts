@@ -164,7 +164,12 @@ function buildPiece(kind: 'body' | 'top', jagCols: Float32Array, mats: THREE.Mat
 }
 
 /** Foil with a white torn edge along the tear line (only where it is already torn) and a silver inside. */
-function foilMaterial(map: THREE.Texture, bump: THREE.Texture, tearX: { value: number }) {
+function foilMaterial(
+  map: THREE.Texture,
+  bump: THREE.Texture,
+  tearX: { value: number },
+  tearDir: { value: number },
+) {
   const m = new THREE.MeshPhysicalMaterial({
     map,
     normalMap: bump,
@@ -180,14 +185,15 @@ function foilMaterial(map: THREE.Texture, bump: THREE.Texture, tearX: { value: n
   });
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uTearX = tearX;
+    sh.uniforms.uTearDir = tearDir;
     sh.vertexShader = `attribute vec2 aTear;\nvarying vec2 vTear;\n${sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\nvTear = aTear;')}`;
-    sh.fragmentShader = `uniform float uTearX;\nvarying vec2 vTear;\n${sh.fragmentShader
+    sh.fragmentShader = `uniform float uTearX;\nuniform float uTearDir;\nvarying vec2 vTear;\n${sh.fragmentShader
       .replace(
         '#include <map_fragment>',
         `#include <map_fragment>
         float fib = fract(sin(floor(vTear.x * 700.0) * 12.9898) * 43758.5453);
         float w = 0.0018 + 0.0012 * fib;
-        float edge = vTear.x < uTearX ? 1.0 - smoothstep(w * 0.6, w, abs(vTear.y)) : 0.0;
+        float edge = vTear.x * uTearDir < uTearX ? 1.0 - smoothstep(w * 0.6, w, abs(vTear.y)) : 0.0;
         if (!gl_FrontFacing) { diffuseColor.rgb = vec3(0.5, 0.51, 0.55); }
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.86, 0.88), edge * 0.85);`,
       )
@@ -274,7 +280,10 @@ export class Stage {
   private topPivot = new THREE.Group();
   private body!: Piece;
   private top!: Piece;
+  /** How far the tear has gone, measured along its direction: X0 untorn, X1 all the way. */
   private tearX = { value: X0 };
+  /** 1 tears from left to right, -1 from right to left (set by the first sideways swipe). */
+  private tearDir = { value: 1 };
   private bodyMats: THREE.MeshPhysicalMaterial[] = [];
   private topMats: THREE.MeshPhysicalMaterial[] = [];
   private bumpFront = new THREE.CanvasTexture(drawPackBump(false));
@@ -576,8 +585,10 @@ export class Stage {
       jag[i] = TEAR + 0.014 * wander + 0.0025 * Math.sin((i / COLS) * 47 + phase) + (rand() - 0.5) * 0.0012;
     }
     this.tearX.value = X0;
-    this.bodyMats = [foilMaterial(front, this.bumpFront, this.tearX), foilMaterial(back, this.bumpBack, this.tearX)];
-    this.topMats = [foilMaterial(front, this.bumpFront, this.tearX), foilMaterial(back, this.bumpBack, this.tearX)];
+    this.tearDir.value = 1;
+    const foil = (map: THREE.Texture, bump: THREE.Texture) => foilMaterial(map, bump, this.tearX, this.tearDir);
+    this.bodyMats = [foil(front, this.bumpFront), foil(back, this.bumpBack)];
+    this.topMats = [foil(front, this.bumpFront), foil(back, this.bumpBack)];
     this.body = buildPiece('body', jag, this.bodyMats);
     this.top = buildPiece('top', jag, this.topMats);
     this.packRoot.add(this.body.mesh);
@@ -620,7 +631,8 @@ export class Stage {
     const { rest, jag, geo } = this.top;
     const pos = geo.attributes.position as THREE.BufferAttribute;
     const a = pos.array as Float32Array;
-    const tx = this.tearX.value;
+    const tx = this.tearX.value,
+      dir = this.tearDir.value;
     for (let v = 0; v < rest.length / 3; v++) {
       const x = rest[v * 3],
         y = rest[v * 3 + 1],
@@ -629,10 +641,10 @@ export class Stage {
       const rel = y - jag[v];
       let ny = y,
         nz = z0;
-      if (x < tx) {
+      if (x * dir < tx) {
         // The torn part is pulled up and away like fingers holding the strip: it stays flat with its print facing the
         // player, opens a gap above the pack that grows behind the tear front, and leans forward only slightly.
-        const d = tx - x;
+        const d = tx - x * dir;
         const lift = smooth(Math.min(d / 0.3, 1));
         const th = 0.28 * lift;
         const gap = 0.012 * lift + d * 0.09;
@@ -687,9 +699,11 @@ export class Stage {
     sfx.pop();
     sfx.buzz(25);
     for (const m of this.topMats) m.transparent = true;
+    // The strip flies off toward the side the tear ended on.
+    const dir = this.tearDir.value;
     this.flying = {
-      v: new THREE.Vector3(0.9, 1.5, 0.7),
-      w: new THREE.Vector3(0.5, -0.5, -1.8),
+      v: new THREE.Vector3(0.9 * dir, 1.5, 0.7),
+      w: new THREE.Vector3(0.5, -0.5 * dir, -1.8 * dir),
       life: 1,
     };
     this.best = (['XL', 'L', 'M', 'S'] as Tier[]).find((r) => this.cards.some((c) => c.tier === r))!;
@@ -1071,10 +1085,12 @@ export class Stage {
         // most people try first on a phone.
         if (Math.abs(ax) > Math.abs(ay) || (d.onPack && -ay > Math.abs(ax))) {
           d.tearing = true;
+          // Either way along the line: a swipe to the left tears from the right edge. Set only before any tearing.
+          if (this.tearX.value === X0 && Math.abs(ax) > Math.abs(ay)) this.tearDir.value = ax < 0 ? -1 : 1;
           el.setPointerCapture(e.pointerId);
         }
       }
-      const push = Math.max(e.clientX - d.lastX, d.onPack ? (d.lastY - e.clientY) * 1.3 : 0);
+      const push = Math.max((e.clientX - d.lastX) * this.tearDir.value, d.onPack ? (d.lastY - e.clientY) * 1.3 : 0);
       if (d.tearing && push > 0) {
         const now = performance.now();
         const speed = push / Math.max(8, now - d.lastT) / 1.2;
