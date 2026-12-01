@@ -1,0 +1,698 @@
+---
+import { t } from '../../i18n/format';
+import { formatInteger } from '../../lib/format';
+import { localePath } from '../../i18n/locales';
+import { i18nAttrs, pickStrings, type ToolProps } from '../../i18n/tool';
+import { absoluteUrl } from '../../config/site';
+import Icon from '../../components/Icon.astro';
+import { FREE_DEFAULT_HZ, FREE_MAX_HZ, FREE_MIN_HZ, FREE_STEP_HZ, MAX_TONE_SEC, STEPS_HZ } from './logic';
+import i18n from './i18n';
+
+type Props = ToolProps;
+const { locale = 'zh-TW' } = Astro.props;
+const s = pickStrings(i18n, locale);
+const c = s.client;
+// The share line ends with the page address.
+const client = { ...c, url: absoluteUrl(localePath(locale, '/hearing-age-test/')) };
+const num = (n: number) => formatInteger(n, locale);
+---
+
+<div class="tool" data-tool="hearing-age-test" {...i18nAttrs(locale, client)}>
+  <p class="notice ha-disclaimer"><Icon name="Info" size={18} /><span>{s.disclaimer}</span></p>
+  <p class="notice error" id="ha-unsupported" role="alert" hidden>{s.unsupported}</p>
+  <p class="notice error" id="ha-error" role="alert" hidden></p>
+
+  <section class="ha-panel" id="ha-setup">
+    <h3 class="ha-title">{s.setupTitle}</h3>
+    <ol class="ha-steps">
+      {s.setupSteps.map((step) => <li>{step}</li>)}
+    </ol>
+    <p class="ha-warn"><Icon name="TriangleAlert" size={18} /><span>{s.warn}</span></p>
+    <div class="row">
+      <button class="btn" type="button" id="ha-ref" aria-pressed="false">
+        <Icon name="Volume1" size={18} /><span id="ha-ref-label">{c.refPlay}</span>
+      </button>
+      <button class="btn primary" type="button" id="ha-begin" disabled>{s.begin}</button>
+    </div>
+    <p class="hint" id="ha-begin-hint">{s.beginHint}</p>
+    <p class="hint">{s.silentHint}</p>
+  </section>
+
+  <section class="ha-panel" id="ha-test" hidden>
+    <p class="notice" id="ha-limit" hidden></p>
+    <div class="ha-stage" id="ha-stage" data-playing="false">
+      <span class="ha-progress" id="ha-progress">{t(c.progress, { i: 1, n: STEPS_HZ.length })}</span>
+      <span class="ha-freq"><span id="ha-hz">{num(STEPS_HZ[0])}</span> <small>{s.hzUnit}</small></span>
+      <span class="ha-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+      <span class="ha-status" id="ha-status">{c.statusAsk}</span>
+    </div>
+    <div class="ha-answers">
+      <button class="btn primary ha-answer" type="button" id="ha-heard"><Icon name="Check" size={20} />{s.heard}</button>
+      <button class="btn ha-answer" type="button" id="ha-missed"><Icon name="X" size={20} />{s.missed}</button>
+    </div>
+    <div class="row between">
+      <button class="btn small" type="button" id="ha-replay"><Icon name="Repeat" size={16} />{s.replay}</button>
+      <button class="btn small ghost" type="button" id="ha-quit">{s.quit}</button>
+    </div>
+    <p class="hint">{s.testHint}</p>
+  </section>
+
+  <section class="result ha-result" id="ha-result" tabindex="-1" hidden>
+    <div class="ha-result-head">
+      <div>
+        <span class="result-label">{s.resultLabel}</span>
+        <div class="result-value" id="ha-top">—</div>
+      </div>
+      <div class="ha-band">
+        <span class="result-label">{s.bandLabel}</span>
+        <span class="ha-badge" id="ha-band">—</span>
+      </div>
+    </div>
+    <p class="ha-note" id="ha-note"></p>
+    <p class="ha-note" id="ha-limited" hidden></p>
+    <ol class="ha-chips" id="ha-chips" aria-label={s.stepsAria}></ol>
+    <p class="output ha-share" id="ha-share-text"></p>
+    <div class="row">
+      <button class="btn" type="button" id="ha-copy"><Icon name="Copy" size={16} /><span id="ha-copy-label">{s.copy}</span></button>
+      <button class="btn" type="button" id="ha-share" hidden><Icon name="Share2" size={16} />{s.share}</button>
+      <button class="btn primary" type="button" id="ha-restart">{s.restart}</button>
+    </div>
+    <p class="hint">{s.resultNote}</p>
+  </section>
+
+  <section class="ha-panel ha-free">
+    <h3 class="ha-title">{s.freeTitle}</h3>
+    <div class="field">
+      <div class="row between">
+        <label for="ha-free-range">{s.freeLabel}</label>
+        <span class="ha-free-read"><output id="ha-free-hz" for="ha-free-range">{num(FREE_DEFAULT_HZ)}</output> {s.hzUnit}</span>
+      </div>
+      <input type="range" id="ha-free-range" min={FREE_MIN_HZ} max={FREE_MAX_HZ} step={FREE_STEP_HZ} value={FREE_DEFAULT_HZ} />
+      <div class="ha-free-scale" aria-hidden="true"><span>{num(FREE_MIN_HZ)}</span><span>{num(FREE_MAX_HZ)} {s.hzUnit}</span></div>
+    </div>
+    <div class="row">
+      <button class="btn" type="button" id="ha-free-minus" aria-label={s.freeMinus} title={s.freeMinus}><Icon name="Minus" size={18} /></button>
+      <button class="btn" type="button" id="ha-free-plus" aria-label={s.freePlus} title={s.freePlus}><Icon name="Plus" size={18} /></button>
+      <button class="btn primary" type="button" id="ha-free-play" aria-pressed="false">
+        <Icon name="Volume2" size={18} /><span id="ha-free-label">{c.freePlay}</span>
+      </button>
+    </div>
+    <p class="hint">{t(s.freeHint, { min: num(FREE_MIN_HZ), max: num(FREE_MAX_HZ), sec: MAX_TONE_SEC })}</p>
+  </section>
+
+  <p class="hint">{s.footnote}</p>
+</div>
+
+<script>
+  import { $, copyText, flashButton } from '../../lib/client';
+  import { track } from '../../lib/analytics';
+  import { formatInteger } from '../../lib/format';
+  import { t } from '../../i18n/format';
+  import { readI18n } from '../../i18n/client';
+  import { hasAudio } from '../youtuber-gacha/support';
+  import type { Strings } from './i18n';
+  import {
+    FREE_FADE_SEC,
+    FREE_STEP_HZ,
+    MAX_TONE_SEC,
+    RAMP_SEC,
+    REFERENCE_FADE_SEC,
+    REFERENCE_GAIN,
+    REFERENCE_HZ,
+    STEPS_HZ,
+    answer,
+    capGain,
+    clampFreeHz,
+    createTest,
+    currentHz,
+    khzText,
+    maxPlayableHz,
+    playableSteps,
+    pulseSchedule,
+    shareLine,
+    summarize,
+    toneGain,
+    type TestResult,
+    type TestState,
+  } from './logic';
+
+  type Client = Strings['client'] & { url: string };
+  type Owner = 'ref' | 'test' | 'free';
+
+  /** The one tone that may sound at a time. */
+  interface Voice {
+    owner: Owner;
+    osc: OscillatorNode;
+    /** Level and beep pattern of the tone. Never above MAX_GAIN (see capGain). */
+    env: GainNode;
+    /** Only fades the whole tone in and out (0..1), so starting and stopping never clicks. */
+    gate: GainNode;
+    /** Audio clock times at which the fade in starts and ends. */
+    fadeFrom: number;
+    openAt: number;
+    timer: number;
+  }
+
+  const root = $('[data-tool="hearing-age-test"]');
+  const { locale, s } = readI18n<Client>(root);
+  const unsupported = $('#ha-unsupported', root);
+  const errorBox = $('#ha-error', root);
+  const setup = $('#ha-setup', root);
+  const refBtn = $<HTMLButtonElement>('#ha-ref', root);
+  const refLabel = $('#ha-ref-label', root);
+  const beginBtn = $<HTMLButtonElement>('#ha-begin', root);
+  const beginHint = $('#ha-begin-hint', root);
+  const testPanel = $('#ha-test', root);
+  const limitNote = $('#ha-limit', root);
+  const stage = $('#ha-stage', root);
+  const progress = $('#ha-progress', root);
+  const hzOut = $('#ha-hz', root);
+  const status = $('#ha-status', root);
+  const resultPanel = $('#ha-result', root);
+  const topOut = $('#ha-top', root);
+  const bandOut = $('#ha-band', root);
+  const noteOut = $('#ha-note', root);
+  const limitedOut = $('#ha-limited', root);
+  const chips = $('#ha-chips', root);
+  const shareOut = $('#ha-share-text', root);
+  const copyBtn = $<HTMLButtonElement>('#ha-copy', root);
+  const copyLabel = $('#ha-copy-label', root);
+  const shareBtn = $<HTMLButtonElement>('#ha-share', root);
+  const freeRange = $<HTMLInputElement>('#ha-free-range', root);
+  const freeOut = $('#ha-free-hz', root);
+  const freeBtn = $<HTMLButtonElement>('#ha-free-play', root);
+  const freeLabel = $('#ha-free-label', root);
+
+  const num = (n: number) => formatInteger(n, locale);
+
+  let ctx: AudioContext | null = null;
+  let voice: Voice | null = null;
+  let test: TestState | null = null;
+  let result: TestResult | null = null;
+  let freeHz = clampFreeHz(Number(freeRange.value));
+
+  // ---------- Audio ----------
+
+  /**
+   * Creates or wakes the audio context. Must run inside a tap or click handler: iOS Safari only lets audio start from
+   * a user gesture, and suspends it again after a phone call or when the page was in the background.
+   */
+  function unlock(): AudioContext | null {
+    try {
+      ctx ??= new AudioContext();
+      // iOS 16.4+: play like a media app, so the tone is not silenced by the ring/silent switch (the visitor pressed play).
+      const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+      if (session) session.type = 'playback';
+      if (ctx.state !== 'running') void ctx.resume().catch(() => undefined);
+      errorBox.hidden = true;
+    } catch {
+      ctx = null;
+      errorBox.textContent = s.audioError;
+      errorBox.hidden = false;
+    }
+    return ctx;
+  }
+
+  /** Fades the current tone out and releases it. */
+  function stopTone() {
+    const v = voice;
+    if (!v || !ctx) return;
+    voice = null;
+    window.clearTimeout(v.timer);
+    v.osc.onended = null;
+    // Fade out from wherever the fade in has got to, so the gate never jumps (a jump is a click).
+    const now = ctx.currentTime;
+    const level = Math.min(1, Math.max(0, (now - v.fadeFrom) / (v.openAt - v.fadeFrom)));
+    try {
+      v.gate.gain.cancelScheduledValues(now);
+      v.gate.gain.setValueAtTime(level, now);
+      v.gate.gain.linearRampToValueAtTime(0, now + RAMP_SEC);
+      v.osc.stop(now + RAMP_SEC + 0.02);
+    } catch {
+      /* the tone already ended */
+    }
+    syncControls();
+  }
+
+  /**
+   * Plays one sine tone: three short beeps for a test step, a continuous tone with a slow fade in for the reference
+   * tone and the free slider. Every level goes through capGain.
+   */
+  function startTone(owner: Owner, hz: number): boolean {
+    const c = unlock();
+    if (!c) return false;
+    stopTone();
+    try {
+      const osc = c.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.value = hz;
+      const env = c.createGain();
+      const gate = c.createGain();
+      const level = capGain(owner === 'ref' ? REFERENCE_GAIN : toneGain(hz));
+      const t0 = c.currentTime + 0.06;
+      const fadeSec = owner === 'ref' ? REFERENCE_FADE_SEC : owner === 'free' ? FREE_FADE_SEC : RAMP_SEC;
+      gate.gain.value = 0;
+      gate.gain.setValueAtTime(0, t0);
+      gate.gain.linearRampToValueAtTime(1, t0 + fadeSec);
+      let endsAt: number | null = null;
+      if (owner === 'test') {
+        const { pulses, total } = pulseSchedule();
+        env.gain.value = 0;
+        for (const p of pulses) {
+          env.gain.setValueAtTime(0, t0 + p.start);
+          env.gain.linearRampToValueAtTime(level, t0 + p.fullFrom);
+          env.gain.setValueAtTime(level, t0 + p.fullTo);
+          env.gain.linearRampToValueAtTime(0, t0 + p.end);
+        }
+        endsAt = t0 + total + 0.05;
+      } else {
+        env.gain.value = level;
+      }
+      osc.connect(env).connect(gate).connect(c.destination);
+      osc.start(t0);
+      const v: Voice = { owner, osc, env, gate, fadeFrom: t0, openAt: t0 + fadeSec, timer: 0 };
+      if (endsAt !== null) {
+        osc.stop(endsAt);
+        osc.onended = () => {
+          if (voice !== v) return;
+          voice = null;
+          syncControls();
+        };
+      } else {
+        // Continuous tones never run for long.
+        v.timer = window.setTimeout(() => {
+          if (voice === v) stopTone();
+        }, MAX_TONE_SEC * 1000);
+      }
+      voice = v;
+      syncControls();
+      return true;
+    } catch {
+      errorBox.textContent = s.audioError;
+      errorBox.hidden = false;
+      return false;
+    }
+  }
+
+  /** Button labels and the stage follow whichever tone is sounding. */
+  function syncControls() {
+    const owner = voice?.owner;
+    refLabel.textContent = owner === 'ref' ? s.refStop : s.refPlay;
+    refBtn.setAttribute('aria-pressed', String(owner === 'ref'));
+    freeLabel.textContent = owner === 'free' ? s.freeStop : s.freePlay;
+    freeBtn.setAttribute('aria-pressed', String(owner === 'free'));
+    stage.dataset.playing = String(owner === 'test');
+    if (test && !test.done) status.textContent = owner === 'test' ? s.statusPlaying : s.statusAsk;
+  }
+
+  // ---------- Test ----------
+
+  function show(panel: 'setup' | 'test' | 'result') {
+    setup.hidden = panel !== 'setup';
+    testPanel.hidden = panel !== 'test';
+    resultPanel.hidden = panel !== 'result';
+  }
+
+  function playCurrent() {
+    if (!test) return;
+    const hz = currentHz(test);
+    if (hz === null) return;
+    progress.textContent = t(s.progress, { i: test.answers.length + 1, n: test.steps.length });
+    hzOut.textContent = num(hz);
+    startTone('test', hz);
+  }
+
+  function beginTest() {
+    const c = unlock();
+    if (!c) return;
+    const steps = playableSteps(c.sampleRate);
+    if (steps.length === 0) {
+      errorBox.textContent = s.audioError;
+      errorBox.hidden = false;
+      return;
+    }
+    limitNote.hidden = steps.length === STEPS_HZ.length;
+    if (!limitNote.hidden) limitNote.textContent = t(s.outputLimit, { hz: num(steps[steps.length - 1]) });
+    test = createTest(steps);
+    result = null;
+    show('test');
+    playCurrent();
+  }
+
+  function renderResult(r: TestResult) {
+    const band = s.bands[r.band];
+    topOut.textContent = r.topHz === null ? '—' : t(s.topValue, { hz: num(r.topHz) });
+    bandOut.textContent = band.label;
+    bandOut.dataset.band = r.band;
+    noteOut.textContent = band.note;
+    limitedOut.hidden = !r.deviceLimited;
+    if (r.deviceLimited && r.topHz !== null) limitedOut.textContent = t(s.deviceLimited, { hz: num(r.topHz) });
+    chips.replaceChildren(
+      ...r.steps.map((step) => {
+        const li = document.createElement('li');
+        li.className = step.heard ? 'is-heard' : 'is-missed';
+        const mark = document.createElement('span');
+        mark.className = 'ha-chip-mark';
+        mark.setAttribute('aria-hidden', 'true');
+        mark.textContent = step.heard ? '○' : '×';
+        const label = document.createElement('span');
+        label.textContent = t(s.chip, { khz: khzText(step.hz) });
+        const sr = document.createElement('span');
+        sr.className = 'visually-hidden';
+        sr.textContent = step.heard ? s.chipHeard : s.chipMissed;
+        li.append(mark, label, sr);
+        return li;
+      }),
+    );
+    shareOut.textContent = shareLine(r, band.label, s.url, s.shareText, s.shareNone);
+  }
+
+  function handleAnswer(heard: boolean) {
+    if (!test || test.done) return;
+    stopTone();
+    test = answer(test, heard);
+    if (!test.done) {
+      playCurrent();
+      return;
+    }
+    result = summarize(test);
+    renderResult(result);
+    show('result');
+    resultPanel.focus({ preventScroll: true });
+  }
+
+  refBtn.addEventListener('click', () => {
+    if (voice?.owner === 'ref') {
+      stopTone();
+      return;
+    }
+    if (!startTone('ref', REFERENCE_HZ)) return;
+    // The test opens only after the reference tone was played, so the volume has been set by ear first.
+    beginBtn.disabled = false;
+    beginHint.hidden = true;
+  });
+  beginBtn.addEventListener('click', beginTest);
+  $('#ha-heard', root).addEventListener('click', () => handleAnswer(true));
+  $('#ha-missed', root).addEventListener('click', () => handleAnswer(false));
+  $('#ha-replay', root).addEventListener('click', playCurrent);
+  $('#ha-quit', root).addEventListener('click', () => {
+    stopTone();
+    test = null;
+    show('setup');
+  });
+  $('#ha-restart', root).addEventListener('click', beginTest);
+
+  copyBtn.addEventListener('click', async () => {
+    if (result && (await copyText(shareOut.textContent ?? ''))) flashButton(copyLabel);
+  });
+  if (typeof navigator.share === 'function') {
+    shareBtn.hidden = false;
+    shareBtn.addEventListener('click', async () => {
+      if (!result) return;
+      try {
+        // The address goes in its own field, so it is left out of the text.
+        const text = shareLine(result, s.bands[result.band].label, '', s.shareText, s.shareNone).trim();
+        await navigator.share({ text, url: s.url });
+        track('share', { method: 'native', content_type: 'tool_result' });
+      } catch {
+        /* the visitor closed the share sheet */
+      }
+    });
+  }
+
+  // ---------- Free frequency slider ----------
+
+  function setFreeHz(value: number) {
+    freeHz = clampFreeHz(value, ctx ? maxPlayableHz(ctx.sampleRate) : undefined);
+    freeRange.value = String(freeHz);
+    freeOut.textContent = num(freeHz);
+    if (voice?.owner !== 'free' || !ctx) return;
+    // Glide to the new pitch and level instead of jumping, which would click.
+    const now = ctx.currentTime;
+    voice.osc.frequency.setTargetAtTime(freeHz, now, 0.015);
+    voice.env.gain.setTargetAtTime(capGain(toneGain(freeHz)), now, 0.03);
+  }
+
+  freeRange.addEventListener('input', () => setFreeHz(Number(freeRange.value)));
+  $('#ha-free-minus', root).addEventListener('click', () => setFreeHz(freeHz - FREE_STEP_HZ));
+  $('#ha-free-plus', root).addEventListener('click', () => setFreeHz(freeHz + FREE_STEP_HZ));
+  freeBtn.addEventListener('click', () => {
+    if (voice?.owner === 'free') {
+      stopTone();
+      return;
+    }
+    if (!unlock()) return;
+    // The context now tells the real output range.
+    setFreeHz(freeHz);
+    startTone('free', freeHz);
+  });
+
+  // ---------- Page lifecycle ----------
+
+  // No sound may keep playing in a tab the visitor cannot see.
+  function silence() {
+    const wasTest = voice?.owner === 'test';
+    stopTone();
+    if (wasTest) status.textContent = s.statusHidden;
+    const c = ctx;
+    // Let the short fade out finish, then put the audio hardware to sleep; the next tap wakes it (see unlock).
+    if (c)
+      window.setTimeout(() => {
+        if (document.hidden && c.state === 'running') void c.suspend().catch(() => undefined);
+      }, 150);
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) silence();
+  });
+  window.addEventListener('pagehide', silence);
+
+  if (!hasAudio()) {
+    unsupported.hidden = false;
+    for (const button of [refBtn, beginBtn, freeBtn]) button.disabled = true;
+    freeRange.disabled = true;
+  }
+</script>
+
+<style>
+  [data-tool='hearing-age-test'] p {
+    margin: 0;
+  }
+  .ha-disclaimer,
+  .ha-warn {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    text-wrap: pretty;
+  }
+  .ha-disclaimer :global(svg),
+  .ha-warn :global(svg) {
+    flex: none;
+    margin-top: 2px;
+  }
+  .ha-warn {
+    padding: 10px 14px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--warning);
+    background: color-mix(in oklab, var(--warning) 10%, var(--surface));
+    border: 1px solid color-mix(in oklab, var(--warning) 35%, transparent);
+    border-radius: var(--radius-sm);
+  }
+  .ha-panel {
+    display: grid;
+    gap: 12px;
+  }
+  .ha-free {
+    padding-top: 16px;
+    border-top: 1px solid var(--border);
+  }
+  .ha-title {
+    margin: 0;
+    font-size: 17px;
+  }
+  .ha-steps {
+    display: grid;
+    gap: 6px;
+    margin: 0;
+    padding-left: 1.4em;
+    font-size: 15px;
+    color: var(--text-2);
+  }
+
+  .ha-stage {
+    display: grid;
+    justify-items: center;
+    gap: 6px;
+    padding: 24px 16px;
+    text-align: center;
+    border-radius: var(--radius);
+    background: var(--surface-2);
+    border: 2px solid transparent;
+  }
+  .ha-stage[data-playing='true'] {
+    background: var(--accent-soft);
+    border-color: color-mix(in oklab, var(--accent) 35%, var(--border));
+  }
+  .ha-progress {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+  .ha-freq {
+    font-family: var(--display);
+    font-size: clamp(40px, 13vw, 64px);
+    font-weight: 700;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+  }
+  .ha-freq small {
+    font-size: 0.4em;
+    font-weight: 600;
+    letter-spacing: 0;
+    color: var(--text-2);
+  }
+  .ha-bars {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    height: 28px;
+  }
+  .ha-bars i {
+    width: 5px;
+    height: 8px;
+    border-radius: 3px;
+    background: var(--border-strong);
+  }
+  .ha-stage[data-playing='true'] .ha-bars i {
+    background: var(--accent);
+    animation: ha-bar 0.9s ease-in-out infinite;
+  }
+  .ha-bars i:nth-child(2) {
+    animation-delay: 0.1s;
+  }
+  .ha-bars i:nth-child(3) {
+    animation-delay: 0.2s;
+  }
+  .ha-bars i:nth-child(4) {
+    animation-delay: 0.3s;
+  }
+  .ha-bars i:nth-child(5) {
+    animation-delay: 0.4s;
+  }
+  @keyframes ha-bar {
+    0%,
+    100% {
+      height: 8px;
+    }
+    50% {
+      height: 26px;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ha-stage[data-playing='true'] .ha-bars i {
+      animation: none;
+      height: 18px;
+    }
+  }
+  .ha-status {
+    min-height: 1.5em;
+    font-size: 15px;
+    color: var(--text-2);
+  }
+  .ha-answers {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .ha-answer {
+    min-height: 60px;
+    font-size: 18px;
+    touch-action: manipulation;
+  }
+
+  .ha-result {
+    display: grid;
+    gap: 14px;
+  }
+  .ha-result:focus {
+    outline: none;
+  }
+  .ha-result-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px 20px;
+  }
+  .ha-band {
+    display: grid;
+    justify-items: start;
+    gap: 4px;
+  }
+  .ha-badge {
+    padding: 4px 14px;
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--on-accent);
+    background: var(--accent);
+    border-radius: 999px;
+  }
+  .ha-badge[data-band='none'] {
+    color: var(--text);
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+  }
+  .ha-note {
+    font-size: 15px;
+    color: var(--text-2);
+  }
+  .ha-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .ha-chips :global(li) {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 10px;
+    font-size: 13px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface);
+  }
+  .ha-chips :global(li.is-heard) {
+    color: var(--success);
+    border-color: color-mix(in oklab, var(--success) 40%, transparent);
+  }
+  .ha-chips :global(li.is-missed) {
+    color: var(--muted);
+  }
+  .ha-share {
+    font-family: var(--font);
+    background: var(--surface);
+  }
+
+  .ha-free-read {
+    font-size: 20px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .ha-free input[type='range'] {
+    height: 32px;
+    touch-action: pan-y;
+  }
+  .ha-free-scale {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+</style>
