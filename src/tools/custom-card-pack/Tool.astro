@@ -189,7 +189,7 @@ const COUNTS = [10, 15, 20, 30, 40, LIMITS.cards];
   import { drawShare, socialLinks, toBlob } from '../youtuber-gacha/share';
   import { drawCardBack, drawHoloPattern, drawPackFront, PACK_STYLES } from '../youtuber-gacha/art';
   import { drawCustomFace, packTheme } from './art';
-  import { decodePack, drawCards, encodePack, LIMITS, packId, parsePack, promptFor, ratesText, readHash, tierFor, toJson, type CustomPack, type Issue } from './schema';
+  import { cleanJson, decodePack, drawCards, encodePack, LIMITS, packId, parsePack, promptFor, ratesText, readHash, tierFor, toJson, type CustomPack, type Issue } from './schema';
   import { SAMPLES, TEMPLATES } from './samples';
 
   const root = $('[data-tool="custom-card-pack"]');
@@ -335,6 +335,8 @@ const COUNTS = [10, 15, 20, 30, 40, LIMITS.cards];
   }
 
   async function apply(source: 'button' | 'sample' | 'start') {
+    const cleaned = cleanJson(jsonEl.value);
+    if (cleaned !== jsonEl.value) jsonEl.value = cleaned;
     const { pack: next, issues } = parsePack(jsonEl.value);
     renderIssues(issues);
     if (!next) return false;
@@ -562,6 +564,18 @@ const COUNTS = [10, 15, 20, 30, 40, LIMITS.cards];
     updatePrompt();
     track('custom_pack_prompt_copy', { count: Number(countEl.value), themed: themeEl.value.trim() !== '' });
     if (await copyText(promptEl.textContent ?? '')) flashButton(button, s.copied);
+  });
+  // Some AI apps (notably Gemini's copy button on bare JSON) copy Markdown escapes like leading &#x20; and trailing \.
+  jsonEl.addEventListener('paste', (e) => {
+    const raw = e.clipboardData?.getData('text/plain');
+    if (!raw) return;
+    const cleaned = cleanJson(raw);
+    if (cleaned === raw) return;
+    e.preventDefault();
+    const start = jsonEl.selectionStart ?? jsonEl.value.length;
+    const end = jsonEl.selectionEnd ?? jsonEl.value.length;
+    jsonEl.setRangeText(cleaned, start, end, 'end');
+    jsonEl.dispatchEvent(new Event('input', { bubbles: true }));
   });
   $('#cp-apply', root).addEventListener('click', async (e) => {
     const button = e.currentTarget as HTMLElement;

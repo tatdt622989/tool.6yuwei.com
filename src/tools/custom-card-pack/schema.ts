@@ -123,11 +123,80 @@ function hashHue(text: string): number {
   return h % 360;
 }
 
-/** Pulls the JSON object out of what an AI replied: code fences and chatter around it are ignored. */
+const MD_UNESCAPE = /^[*_~`[\]{}#\-+.!<>()&^:;,=?@$%|']$/;
+
+/** Cleans Markdown copy artifacts (such as Gemini's leading &#x20;, trailing \ line breaks, and \_ escapes) from pasted JSON. */
+export function cleanJson(text: string): string {
+  return text
+    .replace(/[\ufeff\u200b]/g, '')
+    .replace(/\u00a0/g, ' ')
+    .replace(/"(?:\\.|[^"\\\r\n])*"|(?:&#x0*20;|&#0*32;|&nbsp;|&#0*160;|&#x0*a0;)/gi, (m) => (m[0] === '"' ? m : ' '))
+    .replace(/"(?:\\.|[^"\\\r\n])*"|(?:&#x0*9;|&#0*9;)/gi, (m) => (m[0] === '"' ? m : '\t'))
+    .replace(/\\[ \t]*(\r?\n)/g, '$1')
+    .replace(/\\[ \t]*$/, '')
+    .replace(/\\(.)/g, (m, ch: string) => (MD_UNESCAPE.test(ch) ? ch : m));
+}
+
+function stripTrailingCommas(json: string): string {
+  return json.replace(/"(?:\\.|[^"\\\r\n])*"|,(\s*[}\]])/g, (m, close?: string) => (close ? close : m));
+}
+
+function decodeHtmlEntities(text: string): string {
+  return text
+    .replace(/&quot;|&#0*34;|&#x0*22;/gi, '"')
+    .replace(/&apos;|&#0*39;|&#x0*27;/gi, "'")
+    .replace(/&lt;|&#0*60;|&#x0*3c;/gi, '<')
+    .replace(/&gt;|&#0*62;|&#x0*3e;/gi, '>')
+    .replace(/&amp;|&#0*38;|&#x0*26;/gi, '&');
+}
+
+/** Pulls the JSON object out of what an AI replied: code fences, chatter and Markdown copy artifacts are ignored. */
 export function extractJson(text: string): string {
-  const start = text.indexOf('{'),
-    end = text.lastIndexOf('}');
-  return start >= 0 && end > start ? text.slice(start, end + 1) : text;
+  const cleaned = cleanJson(text);
+  const sliceObject = (s: string) => {
+    const start = s.indexOf('{'),
+      end = s.lastIndexOf('}');
+    return start >= 0 && end > start ? s.slice(start, end + 1) : null;
+  };
+  // Prefer a fenced code block so stray { } in the AI's prose around it don't widen the slice.
+  const fenced = [...cleaned.matchAll(/```[^\r\n]*\r?\n([\s\S]*?)```/g)]
+    .map((m) => sliceObject(m[1]))
+    .filter((s): s is string => s !== null);
+  if (fenced.length === 1) return fenced[0];
+  if (fenced.length > 1) {
+    const valid = fenced.find((s) => {
+      try {
+        JSON.parse(s);
+        return true;
+      } catch {
+        return false;
+      }
+    });
+    return valid ?? fenced[0];
+  }
+  return sliceObject(cleaned) ?? cleaned;
+}
+
+function parseJsonValue(text: string): unknown {
+  const tryParse = (s: string): { ok: true; value: unknown } | { ok: false } => {
+    try {
+      return { ok: true, value: JSON.parse(s) };
+    } catch {
+      try {
+        return { ok: true, value: JSON.parse(stripTrailingCommas(s)) };
+      } catch {
+        return { ok: false };
+      }
+    }
+  };
+  const extracted = extractJson(text);
+  const direct = tryParse(extracted);
+  if (direct.ok) return direct.value;
+  if (/&(?:quot|amp|lt|gt|apos);|&#(?:x0*22|0*34);/i.test(extracted)) {
+    const decoded = tryParse(decodeHtmlEntities(extracted));
+    if (decoded.ok) return decoded.value;
+  }
+  throw new SyntaxError('Invalid JSON');
 }
 
 const get = (o: Record<string, unknown>, ...keys: string[]) => keys.map((k) => o[k]).find((v) => v !== undefined);
@@ -136,7 +205,7 @@ const get = (o: Record<string, unknown>, ...keys: string[]) => keys.map((k) => o
 export function parsePack(text: string): { pack: CustomPack | null; issues: Issue[] } {
   let raw: unknown;
   try {
-    raw = JSON.parse(extractJson(text));
+    raw = parseJsonValue(text);
   } catch {
     return { pack: null, issues: [{ level: 'error', code: 'json' }] };
   }
@@ -439,8 +508,9 @@ export function promptFor(lang: 'zh' | 'ja', theme: string, count: number): stri
   const t = theme.trim() || (lang === 'ja' ? '（ここにテーマ）' : '（在這裡填主題）');
   if (lang === 'ja')
     return `ガチャゲームのカードパックを作ってください。テーマは「${t}」です。
-説明文は書かず、次の形の JSON だけを出力してください。
+説明文は書かず、\`\`\`json のコードブロックで次の形の JSON だけを出力してください。
 
+\`\`\`json
 {
   "title": "パック名（${LIMITS.title}文字以内）",
   "subtitle": "ひとことサブタイトル（${LIMITS.sub}文字以内）",
@@ -455,6 +525,7 @@ export function promptFor(lang: 'zh' | 'ja', theme: string, count: number): stri
     { "name": "カード名（${LIMITS.name}文字以内）", "rarity": "SSR", "emoji": "カードの絵：絵文字1つ、または漢字やひらがな1文字", "text": "カードの説明（${LIMITS.text}文字以内）" }
   ]
 }
+\`\`\`
 
 ルール：
 - cards はちょうど ${count} 枚。名前は重複させない。
@@ -462,8 +533,9 @@ export function promptFor(lang: 'zh' | 'ja', theme: string, count: number): stri
 - 各カードの rarity は rarities の name のどれか。
 - テーマに沿って、思わずシェアしたくなる楽しい内容に。実在の人物の個人情報、差別、性的・暴力的な内容は入れない。`;
   return `請幫我設計一套抽卡遊戲的卡包，主題是：「${t}」。
-不要任何說明文字，只輸出下面這種格式的 JSON：
+不要任何說明文字，請用 \`\`\`json 程式碼區塊，只輸出下面這種格式的 JSON：
 
+\`\`\`json
 {
   "title": "卡包名稱（${LIMITS.title} 字內）",
   "subtitle": "一句副標（${LIMITS.sub} 字內）",
@@ -478,6 +550,7 @@ export function promptFor(lang: 'zh' | 'ja', theme: string, count: number): stri
     { "name": "卡片名稱（${LIMITS.name} 字內）", "rarity": "SSR", "emoji": "卡面圖案：一個 emoji，或是一個字", "text": "卡片描述（${LIMITS.text} 字內）" }
   ]
 }
+\`\`\`
 
 規則：
 - cards 剛好 ${count} 張，名稱不要重複。

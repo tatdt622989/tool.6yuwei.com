@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SAMPLES, TEMPLATES } from './samples';
 import {
   chances,
+  cleanJson,
   decodePack,
   drawCards,
   encodePack,
@@ -43,6 +44,55 @@ describe('parsePack', () => {
     // Cards without a rarity fall to the most common one, with a note.
     expect(pack!.cards.every((c) => c.rarity === 3)).toBe(true);
     expect(codes(issues)).toEqual(['noRarity', 'noRarity', 'noRarity']);
+  });
+  it('cleans Markdown-copied JSON (leading &#x20;, trailing backslashes and punctuation escapes)', () => {
+    const geminiCopy = [
+      '{\\',
+      '&#x20; "title": "日本旅行夢幻探索卡包",\\',
+      '&#x20; "subtitle": "下一站去哪裡？抽一張卡，開啟日本冒險！",\\',
+      '&#x20; "color": "#E85D75",\\',
+      '&#x20; "rarities": [\\',
+      '&#x20;   { "name": "SSR", "weight": 3 },\\',
+      '&#x20;   { "name": "N", "weight": 50 }\\',
+      '&#x20; ],\\',
+      '&#x20; "cards": [\\',
+      '&#x20;   {\\',
+      '&#x20;     "name": "1\\. 北海道\\_雪國",\\',
+      '&#x20;     "rarity": "SSR",\\',
+      '&#x20;     "emoji": "❄️",\\',
+      '&#x20;     "text": "5\\*評分、100\\~200分 \\[限定\\]"\\',
+      '&#x20;   },\\',
+      '&#x20;   { "name": "京都古寺", "rarity": "N", "emoji": "⛩️", "text": "說 \\"你好\\" 與 \\\\_" },\\',
+      '&#x20;   { "name": "東京拉麵", "rarity": "N", "emoji": "🍜", "text": "空白用 &nbsp; 表示" }\\',
+      '&#x20; ]\\',
+      '}',
+    ].join('\n');
+    const cleaned = cleanJson(geminiCopy);
+    expect(cleaned).not.toContain('&#x20;');
+    expect(cleaned).not.toMatch(/\\\n/);
+    const { pack, issues } = parsePack(geminiCopy);
+    expect(issues).toEqual([]);
+    expect(pack!.title).toBe('日本旅行夢幻探索卡包');
+    expect(pack!.cards[0].name).toBe('1. 北海道_雪國');
+    expect(pack!.cards[0].text).toBe('5*評分、100~200分 [限定]');
+    expect(pack!.cards[1].text).toBe('說 "你好" 與 \\_');
+    expect(pack!.cards[2].text).toBe('空白用 &nbsp; 表示');
+  });
+  it('prefers fenced JSON when surrounding AI chatter also contains braces', () => {
+    const reply =
+      '可以調整 { "weight": 3 } 來改機率：\n```json\n{"title":"旅","cards":[{"name":"A","rarity":"N"},{"name":"B","rarity":"N"},{"name":"C","rarity":"N"}]}\n```\n也可以改 { "color": "#fff" }。';
+    const { pack, issues } = parsePack(reply);
+    expect(issues).toEqual([]);
+    expect(pack!.title).toBe('旅');
+  });
+  it('tolerates trailing commas and HTML-escaped quotes', () => {
+    const trailing = '{"title":"卡","cards":[{"name":"A","rarity":"N","text":"x, ]"}, {"name":"B","rarity":"N"}, {"name":"C","rarity":"N"},],}';
+    const { pack, issues } = parsePack(trailing);
+    expect(issues).toEqual([]);
+    expect(pack!.cards[0].text).toBe('x, ]');
+
+    const escaped = '{&quot;title&quot;:&quot;卡&quot;,&quot;cards&quot;:[{&quot;name&quot;:&quot;A&quot;,&quot;rarity&quot;:&quot;N&quot;},{&quot;name&quot;:&quot;B&quot;,&quot;rarity&quot;:&quot;N&quot;},{&quot;name&quot;:&quot;C&quot;,&quot;rarity&quot;:&quot;N&quot;}]}';
+    expect(parsePack(escaped).pack!.title).toBe('卡');
   });
   it('rejects what it cannot use', () => {
     expect(codes(parsePack('not json').issues)).toEqual(['json']);
@@ -193,6 +243,8 @@ describe('share links', () => {
   it('writes a prompt with the theme and card count', () => {
     expect(promptFor('zh', '我家的貓', 30)).toContain('「我家的貓」');
     expect(promptFor('zh', '我家的貓', 30)).toContain('cards 剛好 30 張');
+    expect(promptFor('zh', '我家的貓', 30)).toContain('```json');
     expect(promptFor('ja', 'ねこ', 15)).toContain('ちょうど 15 枚');
+    expect(promptFor('ja', 'ねこ', 15)).toContain('```json');
   });
 });
