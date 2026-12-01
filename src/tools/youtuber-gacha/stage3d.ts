@@ -285,6 +285,9 @@ export class Stage {
   private tearR = { value: X1 };
   /** The end the last swipe tore: 1 the left end (swiping right), -1 the right end. */
   private tearDir = 1;
+  /** Where the current swipe wants that end's tear front; the frame loop moves the front there quickly, so the tear
+   * catches up to the finger and then stays under it. */
+  private tearGoal: { dir: number; x: number } | null = null;
   private bodyMats: THREE.MeshPhysicalMaterial[] = [];
   private topMats: THREE.MeshPhysicalMaterial[] = [];
   private bumpFront = new THREE.CanvasTexture(drawPackBump(false));
@@ -338,11 +341,12 @@ export class Stage {
     y: number;
     lastX: number;
     lastY: number;
-    lastT: number;
     moved: number;
     tearing: boolean;
     /** Which end this swipe tears (see setTear). */
     dir: number;
+    /** Tearing by swiping along the line (the tear follows the finger), not upward. */
+    sideways: boolean;
     /** Whether the press started on the sealed pack. */
     onPack: boolean;
     /** Whether this touch scrolls the page (decided on its first move), or null before it moves. */
@@ -590,6 +594,7 @@ export class Stage {
     this.tearL.value = X0;
     this.tearR.value = X1;
     this.tearDir = 1;
+    this.tearGoal = null;
     const foil = (map: THREE.Texture, bump: THREE.Texture) => foilMaterial(map, bump, this.tearL, this.tearR);
     this.bodyMats = [foil(front, this.bumpFront), foil(back, this.bumpBack)];
     this.topMats = [foil(front, this.bumpFront), foil(back, this.bumpBack)];
@@ -668,6 +673,15 @@ export class Stage {
     return (this.tearL.value - X0 + X1 - this.tearR.value) / (X1 - X0);
   }
 
+  /** torn() once the tear has caught up with the current swipe. */
+  private tornSoon() {
+    const g = this.tearGoal;
+    if (!g) return this.torn();
+    const L = g.dir > 0 ? Math.max(this.tearL.value, g.x) : this.tearL.value,
+      R = g.dir < 0 ? Math.min(this.tearR.value, g.x) : this.tearR.value;
+    return Math.min(1, (L - X0 + X1 - R) / (X1 - X0));
+  }
+
   /** Moves one end's tear front to `to` (dir 1: the left end moving right; -1: the right end moving left). */
   private setTear(dir: number, to: number, speed: number) {
     if (this.phase !== 'sealed' && this.phase !== 'tearing') return;
@@ -709,6 +723,7 @@ export class Stage {
   async autoTear() {
     if (this.phase !== 'sealed' && this.phase !== 'tearing') return;
     if (this.phase === 'sealed') this.startTear('button');
+    this.tearGoal = null;
     const dir = this.tearDir;
     const from = dir > 0 ? this.tearL.value : this.tearR.value,
       to = dir > 0 ? this.tearR.value : this.tearL.value;
@@ -1111,8 +1126,9 @@ export class Stage {
           d.tearing = true;
           // Either end: a swipe to the right tears from the left end, to the left from the right end, and the two tears
           // can meet. An upward swipe carries on the end torn further (the left one at first).
+          d.sideways = Math.abs(ax) > Math.abs(ay);
           d.dir =
-            Math.abs(ax) > Math.abs(ay)
+            d.sideways
               ? Math.sign(ax)
               : this.tearL.value - X0 >= X1 - this.tearR.value
                 ? 1
@@ -1120,13 +1136,15 @@ export class Stage {
           el.setPointerCapture(e.pointerId);
         }
       }
-      const push = Math.max((e.clientX - d.lastX) * d.dir, d.onPack ? (d.lastY - e.clientY) * 1.3 : 0);
-      if (d.tearing && push > 0) {
-        const now = performance.now();
-        const speed = push / Math.max(8, now - d.lastT) / 1.2;
+      if (d.tearing && (this.phase === 'sealed' || this.phase === 'tearing')) {
+        const push = Math.max(0, (e.clientX - d.lastX) * d.dir, d.onPack ? (d.lastY - e.clientY) * 1.3 : 0);
         const front = d.dir > 0 ? this.tearL.value : this.tearR.value;
-        this.setTear(d.dir, front + d.dir * push * this.worldPerPx() * 1.1, speed);
-        d.lastT = now;
+        let x = (this.tearGoal?.dir === d.dir ? this.tearGoal.x : front) + d.dir * push * this.worldPerPx() * 1.1;
+        // Along the line the tear goes to the finger itself (measured on the pack, so its lean and distance do not
+        // matter), never back.
+        const fx = d.sideways ? this.packX(local(e)) : null;
+        if (fx !== null) x = d.dir > 0 ? Math.max(x, fx) : Math.min(x, fx);
+        this.tearGoal = { dir: d.dir, x };
       }
       d.lastX = e.clientX;
       d.lastY = e.clientY;
@@ -1140,10 +1158,10 @@ export class Stage {
         y: e.clientY,
         lastX: e.clientX,
         lastY: e.clientY,
-        lastT: performance.now(),
         moved: 0,
         tearing: false,
         dir: 1,
+        sideways: false,
         onPack: sealed && this.hitsPack(local(e)),
         scroll: null,
       };
@@ -1175,7 +1193,7 @@ export class Stage {
       lastMoved = e.type === 'pointerup' ? d.moved : Infinity;
       if (e.pointerType !== 'mouse') this.pointerOn = false;
       // Letting go after tearing about a third of the way finishes the tear, so a short flick on a phone is enough.
-      if (d.tearing && this.phase === 'tearing' && this.torn() > 0.3) void this.autoTear();
+      if (d.tearing && (this.phase === 'sealed' || this.phase === 'tearing') && this.tornSoon() > 0.3) void this.autoTear();
     };
     el.addEventListener('pointerup', end);
     el.addEventListener('pointercancel', end);
@@ -1196,6 +1214,17 @@ export class Stage {
     const ray = new THREE.Raycaster();
     ray.setFromCamera(new THREE.Vector2((p.x / p.w) * 2 - 1, -((p.y / p.h) * 2 - 1)), this.camera);
     return ray.intersectObject(this.packRoot, true).length > 0;
+  }
+
+  /** Where a point on the screen falls across the pack's width (pack-local x), on the pack's own plane. */
+  private packX(p: { x: number; y: number; w: number; h: number }): number | null {
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2((p.x / p.w) * 2 - 1, -((p.y / p.h) * 2 - 1)), this.camera);
+    this.packRoot.updateMatrixWorld();
+    const normal = new THREE.Vector3(0, 0, 1).transformDirection(this.packRoot.matrixWorld);
+    const origin = new THREE.Vector3().setFromMatrixPosition(this.packRoot.matrixWorld);
+    const hit = ray.ray.intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(normal, origin), new THREE.Vector3());
+    return hit ? this.packRoot.worldToLocal(hit).x : null;
   }
 
   private tapAt(p: { x: number; y: number; w: number; h: number }) {
@@ -1343,6 +1372,16 @@ export class Stage {
       if (k >= 1) {
         this.tweens.splice(this.tweens.indexOf(tw), 1);
         tw.done();
+      }
+    }
+    // The tear front races to where the swipe wants it, then stays under the finger.
+    const g = this.tearGoal;
+    if (g && (this.phase === 'sealed' || this.phase === 'tearing')) {
+      const front = g.dir > 0 ? this.tearL.value : this.tearR.value;
+      const gap = g.x - front;
+      if (gap * g.dir > 0.0005) {
+        const step = gap * (1 - Math.exp(-dt * 22));
+        this.setTear(g.dir, front + step, Math.min(2, Math.abs(step) / Math.max(dt, 0.008) / 6));
       }
     }
     if (!this.visible) return;
