@@ -24,18 +24,27 @@ const os = getUi(locale).openSource;
 const tools = toolsFor(locale);
 const home = localeHome(locale);
 const populated = populatedCategories(locale);
-// Quick links under the search box. zh-TW mixes the tools people open most with
-// evergreen search tools; other locales fall back to the highest-priority tools.
+// Quick links under the search box: the card-pack tools first, then the tools people open
+// most in that locale (GA page views); locales without picks fall back to the highest-priority tools.
 const HOME_PICKS: Partial<Record<Locale, string[]>> = {
   'zh-TW': [
+    'custom-card-pack',
+    'youtuber-gacha',
     'gift-exchange',
-    'word-counter',
-    'salary-calculator',
-    'invoice-lottery',
+    'scratch-card',
     'birthday-candles',
     'ichiban-kuji',
-    'holidays-2027',
     'salary-per-second',
+    'salary-calculator',
+  ],
+  ja: [
+    'custom-card-pack',
+    'youtuber-gacha',
+    'japan-time',
+    'ichiban-kuji',
+    'gift-exchange',
+    'decibel-meter',
+    'bead-pattern',
   ],
 };
 const picks = (HOME_PICKS[locale] ?? []).flatMap((slug) => findTool(slug, locale) ?? []);
