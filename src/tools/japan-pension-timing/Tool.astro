@@ -1,0 +1,278 @@
+---
+import { t } from '../../i18n/format';
+import { i18nAttrs, pickStrings, type ToolProps } from '../../i18n/tool';
+import i18n from './i18n';
+import { TIMING_RULES } from './logic';
+
+type Props = ToolProps;
+const { locale = 'zh-TW' } = Astro.props;
+const s = pickStrings(i18n, locale);
+const years = Array.from({ length: TIMING_RULES.maxAge - TIMING_RULES.minAge + 1 }, (_, i) => TIMING_RULES.minAge + i);
+const months = Array.from({ length: 12 }, (_, i) => i);
+---
+
+<div class="tool" data-tool="japan-pension-timing" {...i18nAttrs(locale, s.client)}>
+  <div class="field">
+    <label for="jp-base">{s.baseLabel}</label>
+    <input id="jp-base" type="text" inputmode="numeric" autocomplete="off" value="150,000" />
+    <span class="hint">{s.baseHint}</span>
+  </div>
+
+  <div class="grid-3">
+    <div class="field">
+      <label for="jp-start-y">{s.startYearLabel}</label>
+      <select id="jp-start-y">
+        {years.map((n) => <option value={n} selected={n === 70}>{t(s.yearOption, { n })}</option>)}
+      </select>
+    </div>
+    <div class="field">
+      <label for="jp-start-m">{s.startMonthLabel}</label>
+      <select id="jp-start-m">
+        {months.map((n) => <option value={n}>{t(s.monthOption, { n })}</option>)}
+      </select>
+    </div>
+    <div class="field">
+      <label for="jp-until">{s.untilLabel}</label>
+      <input id="jp-until" type="text" inputmode="numeric" autocomplete="off" value="90" />
+      <span class="hint">{s.untilHint}</span>
+    </div>
+  </div>
+  <p class="hint">{s.startHint}</p>
+
+  <div class="notice error" id="jp-error" hidden></div>
+
+  <div id="jp-output">
+    <div class="result" aria-live="polite">
+      <div class="result-value" id="jp-monthly">—</div>
+      <div class="result-label" id="jp-monthly-label"></div>
+    </div>
+
+    <p class="jp-answer" id="jp-answer"></p>
+
+    <div class="stats">
+      <div class="stat"><span class="stat-value" id="jp-annual">—</span><span class="stat-label">{s.statAnnual}</span></div>
+      <div class="stat"><span class="stat-value" id="jp-diff">—</span><span class="stat-label">{s.statDiff}</span></div>
+      <div class="stat"><span class="stat-value" id="jp-even">—</span><span class="stat-label" id="jp-even-label"></span></div>
+      <div class="stat"><span class="stat-value" id="jp-total">—</span><span class="stat-label" id="jp-total-label"></span></div>
+    </div>
+
+    <p class="notice" id="jp-best"></p>
+
+    <div class="field">
+      <span class="label" id="jp-table-title">{s.tableTitle}</span>
+      <div class="table-wrap">
+        <table class="table" aria-labelledby="jp-table-title">
+          <thead>
+            <tr>
+              <th>{s.thStart}</th>
+              <th class="num">{s.thRate}</th>
+              <th class="num">{s.thMonthly}</th>
+              <th class="num">{s.thAnnual}</th>
+              <th>{s.thBreakEven}</th>
+              <th class="num" id="jp-th-total"></th>
+            </tr>
+          </thead>
+          <tbody id="jp-table"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="field">
+      <span class="label" id="jp-matrix-title">{s.matrixTitle}</span>
+      <div class="table-wrap">
+        <table class="table" aria-labelledby="jp-matrix-title">
+          <thead><tr id="jp-matrix-head"><th>{s.thAge}</th></tr></thead>
+          <tbody id="jp-matrix"></tbody>
+        </table>
+      </div>
+      <span class="hint">{s.matrixHint}</span>
+    </div>
+  </div>
+
+  <p class="hint">{s.hint}</p>
+  <p class="hint">
+    {s.sourceBefore}<a href="https://www.nenkin.go.jp/service/jukyu/seido/roureinenkin/kuriage-kurisage/20140421-01.html" target="_blank" rel="noopener">日本年金機構「年金の繰上げ受給」</a>{s.sourceSep}<a href="https://www.nenkin.go.jp/service/jukyu/seido/roureinenkin/kuriage-kurisage/20140421-02.html" target="_blank" rel="noopener">日本年金機構「年金の繰下げ受給」</a>{s.sourceSep}<a href="https://www.mhlw.go.jp/stf/nenkin_shikumi_011.html" target="_blank" rel="noopener">厚生労働省「年金制度の仕組みと考え方 第11 老齢年金の繰下げ受給と繰上げ受給」</a>{s.sourceAfter}
+  </p>
+</div>
+
+<script>
+  import { $, loadPref, savePref } from '../../lib/client';
+  import { formatFixed, formatInteger, parseNumber } from '../../lib/format';
+  import { readI18n } from '../../i18n/client';
+  import { t } from '../../i18n/format';
+  import { cumulativeMatrix, simulateTiming, STANDARD_MONTHS, validateTiming, type BreakEven, type TimingInput } from './logic';
+  import type { Strings } from './i18n';
+
+  interface Prefs {
+    base: string;
+    startY: string;
+    startM: string;
+    until: string;
+  }
+
+  const KEY = 'japan-pension-timing';
+  const MATRIX_STARTS = [60, 65, 70, 75].map((age) => age * 12);
+  const MATRIX_AGES = [65, 70, 75, 80, 85, 90, 95, 100];
+
+  const root = $('[data-tool="japan-pension-timing"]');
+  const { locale, s } = readI18n<Strings['client']>(root);
+  const base = $<HTMLInputElement>('#jp-base', root);
+  const startY = $<HTMLSelectElement>('#jp-start-y', root);
+  const startM = $<HTMLSelectElement>('#jp-start-m', root);
+  const until = $<HTMLInputElement>('#jp-until', root);
+  const error = $('#jp-error', root);
+  const output = $('#jp-output', root);
+  const table = $('#jp-table', root);
+  const matrixHead = $('#jp-matrix-head', root);
+  const matrix = $('#jp-matrix', root);
+
+  const money = (n: number) => t(s.money, { n: formatInteger(n, locale) });
+  const signedMoney = (n: number) => (n > 0 ? `+${money(n)}` : n < 0 ? `−${money(-n)}` : money(0));
+  const age = (totalMonths: number) =>
+    totalMonths % 12 === 0 ? t(s.ageYears, { y: totalMonths / 12 }) : t(s.age, { y: Math.floor(totalMonths / 12), m: totalMonths % 12 });
+  const pct = (permille: number) =>
+    permille === 0 ? s.noChange : `${permille > 0 ? '+' : '−'}${formatFixed(Math.abs(permille) / 10, 1, locale)}%`;
+  const evenCell = (be: BreakEven | null) =>
+    be ? t(be.kind === 'late' ? s.cellEvenLate : s.cellEvenEarly, { age: age(be.ageMonths) }) : s.cellEvenStandard;
+  const set = (id: string, text: string) => {
+    $(id, root).textContent = text;
+  };
+  const cell = (tag: 'td' | 'th', text: string, className = '') => {
+    const el = document.createElement(tag);
+    el.textContent = text;
+    if (className) el.className = className;
+    return el;
+  };
+
+  const prefs = loadPref<Partial<Prefs>>(KEY, {});
+  if (prefs.base !== undefined) base.value = prefs.base;
+  if (prefs.startY && startY.querySelector(`option[value="${prefs.startY}"]`)) startY.value = prefs.startY;
+  if (prefs.startM && startM.querySelector(`option[value="${prefs.startM}"]`)) startM.value = prefs.startM;
+  if (prefs.until !== undefined) until.value = prefs.until;
+
+  function render() {
+    savePref(KEY, { base: base.value, startY: startY.value, startM: startM.value, until: until.value } satisfies Prefs);
+    const input: TimingInput = {
+      base: parseNumber(base.value),
+      startMonths: Number(startY.value) * 12 + Number(startM.value),
+      untilAge: parseNumber(until.value),
+    };
+    const problem = validateTiming(input);
+    const r = problem ? null : simulateTiming(input);
+    if (!r) {
+      error.textContent = s.errors[problem ?? 'base'];
+      error.hidden = false;
+      output.hidden = true;
+      return;
+    }
+    error.hidden = true;
+    output.hidden = false;
+
+    const { chosen } = r;
+    const start = age(chosen.startMonths);
+    const be = chosen.breakEven;
+    const vars = {
+      base: money(r.base),
+      start,
+      monthly: money(chosen.monthly),
+      pct: pct(chosen.permille),
+      even: be ? age(be.ageMonths) : '',
+    };
+    set('#jp-monthly', money(chosen.monthly));
+    set('#jp-monthly-label', be ? t(s.main, vars) : s.mainStandard);
+    set('#jp-answer', t(be ? (be.kind === 'late' ? s.answerLate : s.answerEarly) : s.answerStandard, vars));
+    set('#jp-annual', money(chosen.annual));
+    set('#jp-diff', signedMoney(r.monthlyDiff));
+    set('#jp-even', be ? age(be.ageMonths) : '—');
+    set('#jp-even-label', be ? (be.kind === 'late' ? s.statEvenLate : s.statEvenEarly) : s.statEvenStandard);
+    set('#jp-total', money(chosen.totalAtUntil));
+    set('#jp-total-label', t(s.statTotal, { until: r.untilAge }));
+    set('#jp-best', t(s.best, { until: r.untilAge, best: age(r.best.startMonths), total: money(r.best.totalAtUntil) }));
+    set('#jp-th-total', t(s.thTotal, { until: r.untilAge }));
+
+    table.replaceChildren(
+      ...r.rows.map((row) => {
+        const tr = document.createElement('tr');
+        if (row.startMonths === chosen.startMonths) tr.className = 'hl';
+        const total = cell('td', money(row.totalAtUntil), 'num');
+        if (row === r.best) {
+          const tag = document.createElement('span');
+          tag.className = 'jp-tag';
+          tag.textContent = s.bestTag;
+          total.classList.add('jp-best');
+          total.prepend(tag);
+        }
+        tr.append(
+          cell('td', age(row.startMonths) + (row.startMonths === STANDARD_MONTHS ? s.standardTag : '')),
+          cell('td', pct(row.permille), 'num'),
+          cell('td', money(row.monthly), 'num'),
+          cell('td', money(row.annual), 'num'),
+          cell('td', evenCell(row.breakEven)),
+          total,
+        );
+        return tr;
+      }),
+    );
+
+    const starts = MATRIX_STARTS.includes(chosen.startMonths) ? MATRIX_STARTS : [...MATRIX_STARTS, chosen.startMonths].sort((a, b) => a - b);
+    matrixHead.replaceChildren(
+      matrixHead.firstElementChild!,
+      ...starts.map((m) => {
+        const picked = m === chosen.startMonths;
+        return cell('th', t(picked && !MATRIX_STARTS.includes(m) ? s.colChosen : s.colStart, { start: age(m) }), picked ? 'num hl' : 'num');
+      }),
+    );
+    matrix.replaceChildren(
+      ...cumulativeMatrix(r.base, starts, MATRIX_AGES).map((row) => {
+        const tr = document.createElement('tr');
+        const max = Math.max(...row.totals);
+        tr.append(
+          cell('td', t(s.rowAge, { age: age(row.age * 12) })),
+          ...row.totals.map((total) => cell('td', total > 0 ? money(total) : '—', total > 0 && total === max ? 'num jp-best' : 'num')),
+        );
+        return tr;
+      }),
+    );
+  }
+
+  root.addEventListener('input', render);
+  startY.addEventListener('change', render);
+  startM.addEventListener('change', render);
+  render();
+</script>
+
+<style>
+  #jp-output {
+    display: grid;
+    gap: 16px;
+  }
+  #jp-output[hidden] {
+    display: none;
+  }
+  .jp-answer {
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.7;
+    text-wrap: pretty;
+  }
+  [data-tool='japan-pension-timing'] :global(tr.hl td),
+  [data-tool='japan-pension-timing'] :global(th.hl) {
+    background: var(--accent-soft);
+  }
+  [data-tool='japan-pension-timing'] :global(tr.hl td) {
+    font-weight: 700;
+  }
+  [data-tool='japan-pension-timing'] :global(td.jp-best) {
+    font-weight: 700;
+  }
+  [data-tool='japan-pension-timing'] :global(.jp-tag) {
+    display: inline-block;
+    margin-right: 8px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--accent);
+    background: var(--accent-soft);
+  }
+</style>
