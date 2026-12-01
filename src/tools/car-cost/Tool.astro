@@ -1,0 +1,471 @@
+---
+import { t } from '../../i18n/format';
+import { i18nAttrs, pickStrings, type ToolProps } from '../../i18n/tool';
+import { formatFixed, formatInteger } from '../../lib/format';
+import i18n from './i18n';
+import { DEFAULT_SALARY_SHARE_PCT, LICENSE_TAX_EV_HP, PRESETS, SOURCES, type FuelType, type PresetId } from './logic';
+
+type Props = ToolProps;
+const { locale = 'zh-TW' } = Astro.props;
+const s = pickStrings(i18n, locale);
+
+// 頁面一開始顯示「國產小車」情境。
+const d = PRESETS.compact;
+const presetIds = Object.keys(PRESETS) as PresetId[];
+const fuelTypes: FuelType[] = ['gas', 'hybrid', 'ev'];
+
+// 稅額表的級距直接變成選單，選項值是該級距內的一個英制馬力數字。
+const motorOptions = LICENSE_TAX_EV_HP.map((band, i) => {
+  const prev = LICENSE_TAX_EV_HP[i - 1];
+  const last = !Number.isFinite(band.max);
+  const vars = {
+    from: prev ? formatFixed(prev.max + 0.1, 1, locale) : '',
+    to: last ? '' : String(band.max),
+    fromPs: prev ? formatFixed(prev.maxPs + 0.1, 1, locale) : '',
+    toPs: last ? '' : formatFixed(band.maxPs, 1, locale),
+    tax: formatInteger(band.amount, locale),
+  };
+  return {
+    value: last ? prev!.max + 1 : band.max,
+    label: t(!prev ? s.motorFirst : last ? s.motorLast : s.motorBand, vars),
+  };
+});
+---
+
+<div class="tool" data-tool="car-cost" {...i18nAttrs(locale, s.client)}>
+  <div class="field">
+    <span class="label">{s.presets}</span>
+    <div class="row">
+      {presetIds.map((id) => <button type="button" class="btn small" data-preset={id}>{s.presetNames[id]}</button>)}
+    </div>
+    <span class="hint">{s.presetHint}</span>
+  </div>
+
+  <h2 class="car-h">{s.groupCar}</h2>
+  <div class="grid-2">
+    <div class="field">
+      <label for="car-price">{s.price}</label>
+      <input id="car-price" type="text" inputmode="decimal" autocomplete="off" value={d.price / 10_000} />
+    </div>
+    <div class="field">
+      <label for="car-down">{s.down}</label>
+      <input id="car-down" type="text" inputmode="decimal" autocomplete="off" value={d.downPayment / 10_000} />
+    </div>
+  </div>
+  <div class="grid-2">
+    <div class="field">
+      <label for="car-rate">{s.rate}</label>
+      <input id="car-rate" type="text" inputmode="decimal" autocomplete="off" value={d.loanRatePct} />
+    </div>
+    <div class="field">
+      <label for="car-loanYears">{s.loanYears}</label>
+      <input id="car-loanYears" type="text" inputmode="decimal" autocomplete="off" value={d.loanYears} />
+      <span class="hint">{s.loanYearsHint}</span>
+    </div>
+  </div>
+
+  <h2 class="car-h">{s.groupTax}</h2>
+  <div class="field">
+    <span class="label">{s.fuelType}</span>
+    <div class="seg" role="radiogroup" aria-label={s.fuelType}>
+      {
+        fuelTypes.map((type) => (
+          <label>
+            <input type="radio" name="car-fuel" value={type} checked={type === d.fuelType} />
+            <span>{s.fuelNames[type]}</span>
+          </label>
+        ))
+      }
+    </div>
+  </div>
+  <div class="field" id="car-cc-field">
+    <label for="car-cc">{s.cc}</label>
+    <input id="car-cc" type="text" inputmode="numeric" autocomplete="off" value={d.displacementCc} />
+    <span class="hint" id="car-cc-hint"></span>
+  </div>
+  <div class="field" id="car-motor-field" hidden>
+    <label for="car-motor">{s.motor}</label>
+    <select id="car-motor">
+      {motorOptions.map((o) => <option value={o.value} selected={o.value === PRESETS.ev.motorHp}>{o.label}</option>)}
+    </select>
+    <span class="hint">{s.motorHint}</span>
+    <label class="check"><input type="checkbox" id="car-exemption" checked /> {s.exemption}</label>
+  </div>
+
+  <h2 class="car-h">{s.groupUse}</h2>
+  <div class="grid-3">
+    <div class="field">
+      <label for="car-km">{s.km}</label>
+      <input id="car-km" type="text" inputmode="numeric" autocomplete="off" value={d.yearlyKm} />
+    </div>
+    <div class="field">
+      <label for="car-economy" id="car-economy-label">{s.client.economy[d.fuelType]}</label>
+      <input id="car-economy" type="text" inputmode="decimal" autocomplete="off" value={d.economy} />
+    </div>
+    <div class="field">
+      <label for="car-energyPrice" id="car-energyPrice-label">{s.client.energyPrice[d.fuelType]}</label>
+      <input id="car-energyPrice" type="text" inputmode="decimal" autocomplete="off" value={d.energyPrice} />
+    </div>
+  </div>
+  <div class="grid-3">
+    <div class="field">
+      <label for="car-insurance">{s.insurance}</label>
+      <input id="car-insurance" type="text" inputmode="numeric" autocomplete="off" value={d.insuranceYearly} />
+      <span class="hint">{s.insuranceHint}</span>
+    </div>
+    <div class="field">
+      <label for="car-parking">{s.parking}</label>
+      <input id="car-parking" type="text" inputmode="numeric" autocomplete="off" value={d.parkingMonthly} />
+    </div>
+    <div class="field">
+      <label for="car-maintenance">{s.maintenance}</label>
+      <input id="car-maintenance" type="text" inputmode="numeric" autocomplete="off" value={d.maintenanceYearly} />
+    </div>
+  </div>
+  <div class="grid-3">
+    <div class="field">
+      <label for="car-years">{s.years}</label>
+      <input id="car-years" type="text" inputmode="decimal" autocomplete="off" value={d.yearsOwned} />
+    </div>
+    <div class="field">
+      <label for="car-depreciation">{s.depreciation}</label>
+      <input id="car-depreciation" type="text" inputmode="decimal" autocomplete="off" value={d.depreciationPct} />
+      <span class="hint">{s.depreciationHint}</span>
+    </div>
+    <div class="field">
+      <label for="car-share">{s.share}</label>
+      <input id="car-share" type="text" inputmode="decimal" autocomplete="off" value={DEFAULT_SALARY_SHARE_PCT} />
+      <span class="hint">{s.shareHint}</span>
+    </div>
+  </div>
+
+  <div class="notice error" id="car-error" hidden></div>
+
+  <div id="car-output">
+    <div class="result" aria-live="polite">
+      <div class="result-label">{s.salary}</div>
+      <div class="result-value" id="car-salary">—</div>
+      <div class="result-label" id="car-salary-label"></div>
+    </div>
+
+    <div class="stats">
+      <div class="stat"><span class="stat-value" id="car-cash-loan">—</span><span class="stat-label">{s.cashWithLoan}</span></div>
+      <div class="stat"><span class="stat-value" id="car-cash-after">—</span><span class="stat-label">{s.cashAfterLoan}</span></div>
+      <div class="stat"><span class="stat-value" id="car-own-monthly">—</span><span class="stat-label">{s.ownershipMonthly}</span></div>
+      <div class="stat"><span class="stat-value" id="car-per-km">—</span><span class="stat-label">{s.perKm}</span></div>
+    </div>
+
+    <div class="field">
+      <span class="label">{s.breakdown}</span>
+      <div class="table-wrap">
+        <table class="table car-table">
+          <thead>
+            <tr><th>{s.thItem}</th><th class="num">{s.thMonthly}</th><th class="num">{s.thYearly}</th></tr>
+          </thead>
+          <tbody id="car-table"></tbody>
+        </table>
+      </div>
+      <span class="hint">{s.tableNote}</span>
+    </div>
+
+    <div class="stats">
+      <div class="stat"><span class="stat-value" id="car-total">—</span><span class="stat-label" id="car-total-label">{s.total}</span></div>
+      <div class="stat"><span class="stat-value" id="car-resale">—</span><span class="stat-label">{s.resale}</span></div>
+      <div class="stat"><span class="stat-value" id="car-interest">—</span><span class="stat-label">{s.interest}</span></div>
+    </div>
+
+    <p class="hint" id="car-ev-note" hidden></p>
+    <p class="hint" id="car-balance-note" hidden></p>
+  </div>
+
+  <p class="hint">
+    {s.sourcesBefore}<a href={SOURCES.licenseTax.url} target="_blank" rel="noopener">{s.sourceLicense}</a>{s.sourcesLaw}<a
+      href={SOURCES.licenseTaxLaw.url}
+      target="_blank"
+      rel="noopener">{s.sourceLaw}</a
+    >{s.sourcesFuel}<a href={SOURCES.fuelFee.url} target="_blank" rel="noopener">{s.sourceFuel}</a>{s.sourcesAfter}
+  </p>
+</div>
+
+<script>
+  import { $, $$, loadPref, savePref } from '../../lib/client';
+  import { formatInteger, formatNumber, parseNumber } from '../../lib/format';
+  import { readI18n } from '../../i18n/client';
+  import { t } from '../../i18n/format';
+  import {
+    addMonths,
+    calculateCarCost,
+    carCostProblem,
+    fuelFeeByCc,
+    licenseTaxByCc,
+    PRESETS,
+    type CarCostInput,
+    type FuelType,
+    type PresetId,
+  } from './logic';
+  import type { Strings } from './i18n';
+
+  const KEY = 'car-cost';
+  const root = $('[data-tool="car-cost"]');
+  const { locale, s } = readI18n<Strings['client']>(root);
+
+  const ids = [
+    'price',
+    'down',
+    'rate',
+    'loanYears',
+    'cc',
+    'km',
+    'economy',
+    'energyPrice',
+    'insurance',
+    'parking',
+    'maintenance',
+    'years',
+    'depreciation',
+    'share',
+  ] as const;
+  type Id = (typeof ids)[number];
+  const inputs = Object.fromEntries(ids.map((id) => [id, $<HTMLInputElement>(`#car-${id}`, root)])) as Record<Id, HTMLInputElement>;
+  const fuels = $$<HTMLInputElement>('input[name="car-fuel"]', root);
+  const motor = $<HTMLSelectElement>('#car-motor', root);
+  const exemption = $<HTMLInputElement>('#car-exemption', root);
+  const error = $('#car-error', root);
+  const output = $('#car-output', root);
+  const table = $('#car-table', root);
+
+  type Energy = { economy: string; energyPrice: string };
+  interface Prefs {
+    values: Partial<Record<Id, string>>;
+    fuel: FuelType;
+    motor: string;
+    exemption: boolean;
+    perFuel: Partial<Record<FuelType, Energy>>;
+  }
+
+  const isFuel = (v: unknown): v is FuelType => v === 'gas' || v === 'hybrid' || v === 'ev';
+  const money = (n: number) => t(s.money, { n: formatInteger(n, locale) });
+  const num = (id: Id) => parseNumber(inputs[id].value);
+  const set = (id: string, text: string) => {
+    $(id, root).textContent = text;
+  };
+  const note = (id: string, text: string) => {
+    const el = $(id, root);
+    el.textContent = text;
+    el.hidden = text === '';
+  };
+
+  // 油耗與電耗的單位不同，所以每種動力各記一組「油耗／電耗」與「單價」。
+  const perFuel: Record<FuelType, Energy> = {
+    gas: { economy: s.economyDefault.gas, energyPrice: s.priceDefault.gas },
+    hybrid: { economy: s.economyDefault.hybrid, energyPrice: s.priceDefault.hybrid },
+    ev: { economy: s.economyDefault.ev, energyPrice: s.priceDefault.ev },
+  };
+  let fuel: FuelType = 'gas';
+
+  const selectedFuel = (): FuelType => {
+    const value = fuels.find((f) => f.checked)?.value;
+    return isFuel(value) ? value : 'gas';
+  };
+  function showFuel(next: FuelType) {
+    fuel = next;
+    for (const f of fuels) f.checked = f.value === next;
+    inputs.economy.value = perFuel[next].economy;
+    inputs.energyPrice.value = perFuel[next].energyPrice;
+  }
+
+  function applyPreset(id: PresetId) {
+    const p = PRESETS[id];
+    inputs.price.value = String(p.price / 10_000);
+    inputs.down.value = String(p.downPayment / 10_000);
+    inputs.rate.value = String(p.loanRatePct);
+    inputs.loanYears.value = String(p.loanYears);
+    inputs.km.value = String(p.yearlyKm);
+    inputs.insurance.value = String(p.insuranceYearly);
+    inputs.parking.value = String(p.parkingMonthly);
+    inputs.maintenance.value = String(p.maintenanceYearly);
+    inputs.years.value = String(p.yearsOwned);
+    inputs.depreciation.value = String(p.depreciationPct);
+    if (p.fuelType === 'ev') motor.value = String(p.motorHp);
+    else inputs.cc.value = String(p.displacementCc);
+    perFuel[p.fuelType] = { economy: String(p.economy), energyPrice: String(p.energyPrice) };
+    showFuel(p.fuelType);
+  }
+
+  const prefs = loadPref<Partial<Prefs>>(KEY, {});
+  for (const id of ids) {
+    const value = prefs.values?.[id];
+    if (typeof value === 'string') inputs[id].value = value;
+  }
+  for (const type of ['gas', 'hybrid', 'ev'] as const) {
+    const saved = prefs.perFuel?.[type];
+    if (saved && typeof saved.economy === 'string' && typeof saved.energyPrice === 'string') perFuel[type] = saved;
+  }
+  if (typeof prefs.motor === 'string' && [...motor.options].some((o) => o.value === prefs.motor)) motor.value = prefs.motor;
+  if (typeof prefs.exemption === 'boolean') exemption.checked = prefs.exemption;
+  if (isFuel(prefs.fuel)) {
+    perFuel[prefs.fuel] = { economy: inputs.economy.value, energyPrice: inputs.energyPrice.value };
+    showFuel(prefs.fuel);
+  }
+
+  function row(label: string, monthly: string, yearly: string, sum = false): HTMLTableRowElement {
+    const tr = document.createElement('tr');
+    if (sum) tr.className = 'car-sum';
+    [label, monthly, yearly].forEach((text, i) => {
+      const td = document.createElement('td');
+      td.textContent = text;
+      if (i > 0) td.className = 'num';
+      tr.append(td);
+    });
+    return tr;
+  }
+  const yearlyRow = (label: string, yearly: number, sum = false) => row(label, money(yearly / 12), money(yearly), sum);
+
+  function fail(message: string) {
+    error.textContent = message;
+    error.hidden = false;
+    output.hidden = true;
+  }
+
+  function render() {
+    const next = selectedFuel();
+    if (next !== fuel) {
+      perFuel[fuel] = { economy: inputs.economy.value, energyPrice: inputs.energyPrice.value };
+      showFuel(next);
+    }
+    perFuel[fuel] = { economy: inputs.economy.value, energyPrice: inputs.energyPrice.value };
+    const ev = fuel === 'ev';
+    $('#car-cc-field', root).hidden = ev;
+    $('#car-motor-field', root).hidden = !ev;
+    set('#car-economy-label', s.economy[fuel]);
+    set('#car-energyPrice-label', s.energyPrice[fuel]);
+
+    savePref(KEY, {
+      values: Object.fromEntries(ids.map((id) => [id, inputs[id].value])),
+      fuel,
+      motor: motor.value,
+      exemption: exemption.checked,
+      perFuel,
+    } satisfies Prefs);
+
+    const cc = num('cc');
+    set(
+      '#car-cc-hint',
+      Number.isFinite(cc) && cc > 0
+        ? t(s.ccHint, { tax: formatInteger(licenseTaxByCc(cc), locale), fee: formatInteger(fuelFeeByCc(cc), locale) })
+        : '',
+    );
+
+    const now = new Date();
+    const start = { y: now.getFullYear(), m: now.getMonth() + 1, d: now.getDate() };
+    const input: CarCostInput = {
+      price: num('price') * 10_000,
+      downPayment: num('down') * 10_000,
+      loanRatePct: num('rate'),
+      loanYears: num('loanYears'),
+      fuelType: fuel,
+      displacementCc: cc,
+      motorHp: Number(motor.value),
+      yearlyKm: num('km'),
+      economy: num('economy'),
+      energyPrice: num('energyPrice'),
+      insuranceYearly: num('insurance'),
+      parkingMonthly: num('parking'),
+      maintenanceYearly: num('maintenance'),
+      yearsOwned: num('years'),
+      depreciationPct: num('depreciation'),
+      salarySharePct: num('share'),
+      evExemption: exemption.checked,
+      start,
+    };
+    const problem = carCostProblem(input);
+    const r = problem ? null : calculateCarCost(input);
+    if (!r) return fail(problem ? s.errors[problem] : s.fallback);
+    error.hidden = true;
+    output.hidden = false;
+
+    const years = Math.round(input.yearsOwned * 12) / 12;
+    const hasLoan = r.loan.monthlyPayment > 0;
+    set('#car-salary', t(s.salary, { n: formatInteger(Math.ceil(r.requiredSalary / 1_000) * 1_000, locale) }));
+    set('#car-salary-label', t(s.salaryLabel[r.salaryBasis], { pct: formatNumber(input.salarySharePct, 1, locale) }));
+    set('#car-cash-loan', hasLoan ? money(r.cashMonthlyWithLoan) : s.noLoan);
+    set('#car-cash-after', money(r.cashMonthlyAfterLoan));
+    set('#car-own-monthly', money(r.ownershipMonthly));
+    set('#car-per-km', r.costPerKm > 0 ? t(s.perKm, { n: formatNumber(r.costPerKm, 1, locale) }) : '—');
+    set('#car-total', money(r.ownershipTotal));
+    set('#car-total-label', t(s.totalLabel, { years: formatNumber(years, 1, locale) }));
+    set('#car-resale', money(r.resaleValue));
+    set('#car-interest', money(r.loan.interestWhileOwned));
+
+    const licenseRow =
+      ev && r.licenseTaxYearly === 0 ? row(s.rows.licenseTax, s.exempt, s.exempt) : yearlyRow(s.rows.licenseTax, r.licenseTaxYearly);
+    table.replaceChildren(
+      hasLoan ? row(s.rows.loan, money(r.loan.monthlyPayment), money(r.loan.monthlyPayment * 12)) : row(s.rows.loan, s.noLoan, s.noLoan),
+      yearlyRow(s.rows.energy[fuel], r.energyYearly),
+      licenseRow,
+      ev ? row(s.rows.fuelFee, s.exempt, s.exempt) : yearlyRow(s.rows.fuelFee, r.fuelFeeYearly),
+      yearlyRow(s.rows.insurance, input.insuranceYearly),
+      yearlyRow(s.rows.parking, r.parkingYearly),
+      yearlyRow(s.rows.maintenance, input.maintenanceYearly),
+      yearlyRow(s.rows.cashTotal, r.cashMonthlyWithLoan * 12, true),
+      yearlyRow(s.rows.depreciation, r.depreciationYearly),
+      yearlyRow(s.rows.interest, r.interestYearly),
+      yearlyRow(s.rows.ownershipTotal, r.ownershipYearly, true),
+    );
+
+    const tax = formatInteger(r.licenseTaxFull, locale);
+    if (!ev) note('#car-ev-note', '');
+    else if (!input.evExemption) note('#car-ev-note', t(s.evOff, { tax }));
+    else if (r.taxableShare === 0) note('#car-ev-note', t(s.evFull, { tax }));
+    else {
+      const end = addMonths(start, Math.round(input.yearsOwned * 12));
+      note(
+        '#car-ev-note',
+        t(s.evPartial, { end: `${end.y} 年 ${end.m} 月`, years: formatNumber(r.taxableShare * years, 1, locale), tax }),
+      );
+    }
+    note('#car-balance-note', r.loan.balanceAtSale > 0 ? t(s.balanceNote, { balance: formatInteger(r.loan.balanceAtSale, locale) }) : '');
+  }
+
+  for (const button of $$<HTMLButtonElement>('[data-preset]', root)) {
+    button.addEventListener('click', () => {
+      const id = button.dataset.preset;
+      if (id === 'compact' || id === 'suv' || id === 'ev') {
+        applyPreset(id);
+        render();
+      }
+    });
+  }
+  root.addEventListener('input', render);
+  root.addEventListener('change', render);
+  render();
+</script>
+
+<style>
+  .car-h {
+    margin: 6px 0 0;
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+    font-size: 17px;
+  }
+  #car-output {
+    display: grid;
+    gap: 16px;
+  }
+  #car-output[hidden],
+  #car-cc-field[hidden],
+  #car-motor-field[hidden] {
+    display: none;
+  }
+  #car-output p {
+    margin: 0;
+  }
+  .car-table :global(td:first-child) {
+    white-space: normal;
+    min-width: 9em;
+  }
+  .car-table :global(.car-sum td) {
+    font-weight: 700;
+    background: var(--surface-2);
+  }
+</style>
