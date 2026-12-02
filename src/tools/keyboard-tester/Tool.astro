@@ -116,6 +116,17 @@ const layout = buildLayout(true, s.client.layout);
     if (isMac && el.dataset.mac) $('.kb-label', el).textContent = el.dataset.mac;
   }
 
+  // Long labels (command, delete, Pause) can be wider than a small key, and the cap clips them.
+  // Shrink just those labels to fit, again whenever the board changes size.
+  function fitLabels() {
+    for (const label of $$<HTMLElement>('.kb-label', board)) {
+      label.style.fontSize = '';
+      const room = (label.parentElement?.clientWidth ?? 0) - 6;
+      if (room > 0 && label.scrollWidth > room) label.style.fontSize = `${Math.max(0.6, room / label.scrollWidth).toFixed(3)}em`;
+    }
+  }
+  new ResizeObserver(fitLabels).observe(board);
+
   const tracker = new KeyTracker();
   const extraCodes = new Set<string>();
   let visibleCodes: string[] = [];
