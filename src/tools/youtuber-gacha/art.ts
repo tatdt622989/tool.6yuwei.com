@@ -105,6 +105,39 @@ export function wrap(g: CanvasRenderingContext2D, text: string, max: number): st
   return [line];
 }
 
+/**
+ * Fits `text` into `max` px: one line at `size` down to `min1`, otherwise two
+ * balanced lines (split at the space or punctuation nearest the middle) at the
+ * size that fits the longer line. Leaves `g.font` set to the chosen size.
+ */
+export function fitLines(
+  g: CanvasRenderingContext2D,
+  text: string,
+  max: number,
+  size: number,
+  min1: number,
+  weight = 800,
+): { lines: string[]; size: number } {
+  const one = fitText(g, text, max, size, weight, min1);
+  if (g.measureText(text).width <= max) return { lines: [text], size: one };
+  const chars = [...text];
+  const mid = chars.length / 2;
+  let cut = Math.round(mid);
+  let best = Infinity;
+  chars.forEach((ch, i) => {
+    if (i === 0) return;
+    const breakable = /[\s，、。！？：；,.!?:;・\/／|｜]/.test(ch) ? i + 1 : /\s/.test(chars[i]) ? i : -1;
+    if (breakable > 0 && breakable < chars.length && Math.abs(breakable - mid) < best && Math.abs(breakable - mid) <= chars.length / 4) {
+      best = Math.abs(breakable - mid);
+      cut = breakable;
+    }
+  });
+  const lines = [chars.slice(0, cut).join('').trim(), chars.slice(cut).join('').trim()].filter(Boolean);
+  const longer = lines.reduce((a, b) => (g.measureText(a).width >= g.measureText(b).width ? a : b));
+  const s = fitText(g, longer, max, size, weight);
+  return { lines, size: s };
+}
+
 const PX = 1024;
 const PY = Math.round((PX * PACK.h) / PACK.w);
 const py = (y: number) => ((PACK.h / 2 - y) / PACK.h) * PY; // world y -> canvas y
@@ -414,21 +447,32 @@ export function drawPackFront(th: PackTheme, text: PackText): HTMLCanvasElement 
   // Title.
   g.textAlign = 'center';
   g.lineJoin = 'round';
-  const titleY = py(-0.36);
-  fitText(g, text.title, PX - 120, 120, 900);
+  const TW = PX - 140;
+  const title = fitLines(g, text.title, TW, 120, 84, 900);
+  const tlh = Math.round(title.size * 1.08);
+  // Two-line titles grow upward a little so the subtitle keeps its place.
+  let y = py(-0.36) - (title.lines.length - 1) * Math.round(tlh * 0.55);
   g.lineWidth = style === 'comic' ? 24 : style === 'minimal' ? 0 : 18;
   g.strokeStyle = style === 'comic' ? '#111' : th.a;
-  if (g.lineWidth) g.strokeText(text.title, PX / 2, titleY);
-  g.fillStyle = '#fff';
-  g.fillText(text.title, PX / 2, titleY);
-  g.font = `800 54px ${F}`;
+  for (const [k, line] of title.lines.entries()) {
+    if (k) y += tlh;
+    if (g.lineWidth) g.strokeText(line, PX / 2, y);
+    g.fillStyle = '#fff';
+    g.fillText(line, PX / 2, y);
+  }
+  const sub = fitLines(g, text.sub, TW, 54, 44, 800);
+  const slh = Math.round(sub.size * 1.15);
+  y += Math.round(title.size * 0.2 + sub.size * 0.92);
   g.lineWidth = style === 'minimal' ? 0 : 12;
-  if (g.lineWidth) g.strokeText(text.sub, PX / 2, titleY + 74);
-  g.fillStyle = th.ink;
-  g.fillText(text.sub, PX / 2, titleY + 74);
+  for (const [k, line] of sub.lines.entries()) {
+    if (k) y += slh;
+    if (g.lineWidth) g.strokeText(line, PX / 2, y);
+    g.fillStyle = th.ink;
+    g.fillText(line, PX / 2, y);
+  }
 
-  // Category ribbon.
-  const ry = py(-0.58);
+  // Category ribbon, pushed down when the title block runs long.
+  const ry = Math.max(py(-0.58), y + 96);
   fitText(g, text.category, 520, 44, 800);
   const rw = g.measureText(text.category).width + 80;
   g.fillStyle = 'rgb(0 0 0 / 0.35)';
