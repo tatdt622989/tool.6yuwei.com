@@ -20,6 +20,9 @@ export interface Strings {
   step2: string;
   step2Hint: string;
   step3: string;
+  step3Hint: string;
+  linkLabel: string;
+  shareLink: string;
   apply: string;
   loadSample: string;
   download: string;
@@ -147,11 +150,14 @@ export default defineToolI18n<Strings>({
     showPrompt: '看提示詞內容',
     step2: '貼上 JSON',
     step3: '分享給朋友',
+    step3Hint: '把下面的網址傳給朋友，對方打開就能直接抽這包卡。',
+    linkLabel: '卡包網址',
+    shareLink: '分享…',
     step2Hint: '把 AI 回的 JSON 整段貼進來（前後多出的文字沒關係），按「套用」就能抽。也可以直接修改範本。',
     apply: '套用',
     loadSample: '載入範本',
     download: '下載 JSON',
-    copyPack: '複製卡包連結',
+    copyPack: '複製網址',
     limitLabel: '分享給朋友時，每人最多抽',
     limitNone: '不限',
     limitUnit: '{n} 張',
@@ -174,7 +180,7 @@ export default defineToolI18n<Strings>({
     iconSearchTitle: '找卡面圖示',
     iconSearchHint: '用英文搜尋，例如 cat、pizza、coffee。點一下就會複製圖示名稱，貼到卡片的 "icon" 欄位；"iconColor" 可以設定顏色（例如 "#ffd54a"）。',
     iconSearchPlaceholder: '輸入英文，例如 cat',
-    copyShort: '複製短網址',
+    copyShort: '改用短網址',
     shortNotice: '短網址會把加密後的卡包存到本站伺服器，連續半年沒人打開會自動刪除。',
     termsTitle: '使用規範',
     terms: [
@@ -273,12 +279,15 @@ export default defineToolI18n<Strings>({
     showPrompt: 'プロンプトの中身を見る',
     step2: 'JSON を貼り付ける',
     step3: '友だちにシェア',
+    step3Hint: '下のリンクを友だちに送れば、開くだけでこのパックを引けます。',
+    linkLabel: 'パックのリンク',
+    shareLink: 'シェア…',
     step2Hint:
       'AI が返した JSON をまるごと貼り付けて（前後の文章があっても大丈夫）「適用」を押すと引けます。テンプレートを直接書き換えても OK。',
     apply: '適用',
     loadSample: 'テンプレートを読み込む',
     download: 'JSON を保存',
-    copyPack: 'パックのリンクをコピー',
+    copyPack: 'リンクをコピー',
     limitLabel: 'シェアしたとき、1人が引ける枚数',
     limitNone: '制限なし',
     limitUnit: '{n}枚',
@@ -301,7 +310,7 @@ export default defineToolI18n<Strings>({
     iconSearchTitle: 'カードのアイコンを探す',
     iconSearchHint: '英語で検索します（例：cat、pizza、coffee）。タップするとアイコン名をコピーするので、カードの "icon" に貼ります。"iconColor" で色も指定できます（例："#ffd54a"）。',
     iconSearchPlaceholder: '英語で入力（例：cat）',
-    copyShort: '短縮リンクをコピー',
+    copyShort: '短縮リンクにする',
     shortNotice: '短縮リンクは暗号化したパックを当サイトのサーバーに保存します。半年間だれも開かなければ自動で削除されます。',
     termsTitle: 'ご利用にあたって',
     terms: [

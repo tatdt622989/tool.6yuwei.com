@@ -138,18 +138,24 @@ const COUNTS = [10, 15, 20, 30, 40, 60, 100, LIMITS.cards];
         <button class="btn ghost" type="button" id="cp-download">{s.download}</button>
       </div>
     </div>
-    <div class="cp-step">
+    <div class="cp-step cp-share-step">
       <h3>3. {s.step3}</h3>
+      <p class="hint">{s.step3Hint}</p>
+      <label class="cp-link-label" for="cp-link">{s.linkLabel}</label>
+      <div class="cp-link-box">
+        <input type="text" id="cp-link" class="mono" readonly spellcheck="false" autocomplete="off" />
+        <button class="btn primary" type="button" id="cp-copy-pack">{s.copyPack}</button>
+      </div>
+      <div class="row cp-link-actions">
+        <button class="btn" type="button" id="cp-copy-short">{s.copyShort}</button>
+        <button class="btn" type="button" id="cp-share-link" hidden>{s.shareLink}</button>
+      </div>
       <div class="cp-limit-row">
         <label for="cp-limit">{s.limitLabel}</label>
         <select id="cp-limit">
           <option value="0">{s.limitNone}</option>
           {DRAW_LIMITS.map((n) => <option value={n}>{t(s.limitUnit, { n })}</option>)}
         </select>
-      </div>
-      <div class="row cp-link-actions">
-        <button class="btn" type="button" id="cp-copy-pack">{s.copyPack}</button>
-        <button class="btn" type="button" id="cp-copy-short">{s.copyShort}</button>
       </div>
       <p class="hint cp-link-hint">{s.shortNotice}</p>
     </div>
@@ -374,6 +380,7 @@ const COUNTS = [10, 15, 20, 30, 40, 60, 100, LIMITS.cards];
     newPack();
     drawPreviews();
     setStyleRadio(pack.style ?? 0);
+    renderLink();
     return missingIcons;
   }
 
@@ -781,23 +788,46 @@ const COUNTS = [10, 15, 20, 30, 40, 60, 100, LIMITS.cards];
     const name = pack.title.replace(/[\\/:*?"<>|]+/g, '').trim() || 'card-pack';
     downloadBlob(new Blob([toJson(pack)], { type: 'application/json' }), `${name}.json`);
   });
+  // Step 3 shows the link itself, so sharing is the obvious next move. It shows the pack link, or its short link once made.
+  const linkEl = $<HTMLInputElement>('#cp-link', root);
+  let shownLink = '';
+  function renderLink() {
+    shownLink = linkFits() ? packLink() : '';
+    linkEl.value = shownLink;
+    linkEl.placeholder = shownLink ? '' : s.tooLong;
+  }
+  linkEl.addEventListener('focus', () => linkEl.select());
+  const shareText = () => t(s.sharePackText, { title: pack.title });
   $('#cp-copy-pack', root).addEventListener('click', async (e) => {
     const button = e.currentTarget as HTMLElement;
-    if (!linkFits()) return alertMsg(s.tooLong);
-    track('share', { method: 'copy_link', content_type: 'custom_pack', item_id: 'pack' });
-    if (await copyText(`${t(s.sharePackText, { title: pack.title })} ${packLink()}`)) flashButton(button, s.copied);
+    if (!shownLink) return alertMsg(s.tooLong);
+    track('share', { method: shownLink.includes('#s=') ? 'short_link' : 'copy_link', content_type: 'custom_pack', item_id: 'pack' });
+    if (await copyText(`${shareText()} ${shownLink}`)) flashButton(button, s.copied);
   });
   $('#cp-copy-short', root).addEventListener('click', async (e) => {
     const button = e.currentTarget as HTMLButtonElement;
     button.disabled = true;
     try {
-      const link = await shortLink();
+      shownLink = await shortLink();
+      linkEl.value = shownLink;
+      linkEl.placeholder = '';
       track('share', { method: 'short_link', content_type: 'custom_pack', item_id: 'pack' });
-      if (await copyText(`${t(s.sharePackText, { title: pack.title })} ${link}`)) flashButton(button, s.shortCopied);
+      if (await copyText(`${shareText()} ${shownLink}`)) flashButton(button, s.shortCopied);
     } catch {
       alertMsg(s.shortFail);
     } finally {
       button.disabled = false;
+    }
+  });
+  const shareLinkBtn = $<HTMLButtonElement>('#cp-share-link', root);
+  shareLinkBtn.hidden = typeof navigator.share !== 'function';
+  shareLinkBtn.addEventListener('click', async () => {
+    if (!shownLink) return alertMsg(s.tooLong);
+    track('share', { method: 'native_link', content_type: 'custom_pack', item_id: 'pack' });
+    try {
+      await navigator.share({ title: pack.title, text: shareText(), url: shownLink });
+    } catch {
+      /* cancelled */
     }
   });
 
@@ -822,6 +852,7 @@ const COUNTS = [10, 15, 20, 30, 40, 60, 100, LIMITS.cards];
     if (lim > 0) pack.limit = lim;
     else delete pack.limit;
     code = await encodePack(pack);
+    renderLink();
   });
 
   /* ---------- Controls ---------- */
@@ -1415,9 +1446,53 @@ const COUNTS = [10, 15, 20, 30, 40, 60, 100, LIMITS.cards];
     gap: 8px;
     margin-top: 12px;
   }
-  .cp-link-hint {
-    margin: 10px 0 0;
+  /* Sharing is why people make a pack: its step is a tinted panel with the link in plain view. */
+  .cp-step.cp-share-step {
+    margin-top: 22px;
+    padding: 16px;
+    border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+    border-radius: var(--radius-sm);
+    background: var(--accent-soft);
+  }
+  .cp-share-step h3 {
+    font-size: 1.12rem;
+  }
+  .cp-link-label {
+    display: block;
+    margin: 4px 0 6px;
+    font-weight: 800;
+    font-size: 0.92rem;
+  }
+  .cp-link-box {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .cp-link-box input {
+    flex: 1 1 260px;
+    min-width: 0;
+    font-size: 0.9rem;
+    background: var(--surface);
+  }
+  .cp-link-box .btn {
+    flex: 0 0 auto;
+    min-width: 132px;
+  }
+  .cp-share-step .cp-link-actions .btn {
+    background: var(--surface);
+  }
+  .cp-share-step .cp-limit-row {
+    margin-top: 14px;
+  }
+  .cp-step .cp-link-hint {
+    margin: 12px 0 0;
     line-height: 1.6;
+  }
+  @media (max-width: 520px) {
+    .cp-link-box .btn,
+    .cp-share-step .cp-link-actions .btn {
+      flex: 1 1 0;
+    }
   }
   /* Copied: keep the button's colors and mark it with a check instead of turning the text green. */
   .cp .btn.is-done {
