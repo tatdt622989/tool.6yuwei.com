@@ -29,6 +29,7 @@ export function enableMotion(answered?: (granted: boolean) => void) {
       answered?.(answer === 'granted');
       if (answer !== 'granted') return;
       let base: { b: number; g: number } | null = null;
+      let smooth: Lean | null = null;
       addEventListener('deviceorientation', (e) => {
         if (e.beta == null || e.gamma == null) return;
         // Turn the readings into the screen's own axes when the phone is held sideways.
@@ -42,10 +43,15 @@ export function enableMotion(answered?: (granted: boolean) => void) {
         base ??= { b, g };
         base.b += (b - base.b) * 0.015;
         base.g += (g - base.g) * 0.015;
-        motion = {
-          x: clampOne(-(g - base.g) / 22),
-          y: clampOne((b - base.b) / 22),
-        };
+        const x = clampOne(-(g - base.g) / 22),
+          y = clampOne((b - base.b) / 22);
+        // The sensor is noisy: a zoomed card showed every tremor of the hand, so the readings are smoothed and changes too
+        // small to matter are dropped.
+        smooth ??= { x, y };
+        smooth.x += (x - smooth.x) * 0.2;
+        smooth.y += (y - smooth.y) * 0.2;
+        if (motion && Math.abs(smooth.x - motion.x) < 0.004 && Math.abs(smooth.y - motion.y) < 0.004) return;
+        motion = { x: smooth.x, y: smooth.y };
         for (const fn of listeners) fn(motion);
       });
     })
@@ -59,42 +65,54 @@ const MAX_RX = 18,
 const tilts = new WeakMap<HTMLElement, AbortController>();
 /** Leans a big card in `area`. A mouse leans it toward the pointer, full tilt a little inside the card's edges. A finger drags
  * the lean from where it is, full tilt after a short swipe anywhere in `area`, so the finger never has to cover the card.
- * Otherwise the phone's tilt leans it. Sets --rx/--ry for the transform and --mx/--my for the foil, and adds `is-settle`
- * for a moment after the finger lifts so the card eases back. */
+ * Otherwise the phone's tilt leans it. Sets --rx/--ry for the transform and --mx/--my for the foil, easing toward the
+ * target every frame; the card's CSS transition is turned off, because restarting it on every gyroscope reading made the
+ * card shake. */
 export function tilt(el: HTMLElement, area: HTMLElement = el.parentElement!) {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   tilts.get(area)?.abort();
   const off = new AbortController();
   tilts.set(area, off);
   const opt = { signal: off.signal };
-  const now: Lean = { x: 0, y: 0 };
-  const lean = (x: number, y: number) => {
-    now.x = clampOne(x);
-    now.y = clampOne(y);
-    el.style.setProperty('--rx', `${-now.y * MAX_RX}deg`);
-    el.style.setProperty('--ry', `${now.x * MAX_RY}deg`);
-    el.style.setProperty('--mx', `${(now.x + 1) * 50}%`);
-    el.style.setProperty('--my', `${(now.y + 1) * 50}%`);
+  el.style.transition = 'none';
+  const now: Lean = { x: 0, y: 0 },
+    target: Lean = { x: 0, y: 0 };
+  let frame = 0,
+    ease = 0.25;
+  const apply = () => {
+    el.style.setProperty('--rx', `${(-now.y * MAX_RX).toFixed(2)}deg`);
+    el.style.setProperty('--ry', `${(now.x * MAX_RY).toFixed(2)}deg`);
+    el.style.setProperty('--mx', `${((now.x + 1) * 50).toFixed(1)}%`);
+    el.style.setProperty('--my', `${((now.y + 1) * 50).toFixed(1)}%`);
+  };
+  const step = () => {
+    frame = 0;
+    now.x += (target.x - now.x) * ease;
+    now.y += (target.y - now.y) * ease;
+    if (Math.abs(target.x - now.x) < 0.001 && Math.abs(target.y - now.y) < 0.001) {
+      now.x = target.x;
+      now.y = target.y;
+    } else frame = requestAnimationFrame(step);
+    apply();
+  };
+  /** Sets where the card should lean; `speed` is the share of the remaining distance covered each frame. */
+  const lean = (x: number, y: number, speed = 0.25) => {
+    target.x = clampOne(x);
+    target.y = clampOne(y);
+    ease = speed;
+    if (!frame) frame = requestAnimationFrame(step);
   };
   let held: { id: number; x: number; y: number; from: Lean } | null = null;
   let dragged = false,
-    hover = false,
-    settle = 0;
-  const rest = (ease = false) => {
-    if (ease) {
-      el.classList.add('is-settle');
-      clearTimeout(settle);
-      settle = window.setTimeout(() => el.classList.remove('is-settle'), 500);
-    }
-    lean(motion?.x ?? 0, motion?.y ?? 0);
-  };
+    hover = false;
+  /** Back to the phone's tilt, or flat; slowly after a finger lifts. */
+  const rest = (slow = false) => lean(motion?.x ?? 0, motion?.y ?? 0, slow ? 0.08 : 0.12);
   area.addEventListener(
     'pointerdown',
     (e) => {
       if (e.pointerType === 'mouse' || held) return;
       held = { id: e.pointerId, x: e.clientX, y: e.clientY, from: { ...now } };
       dragged = false;
-      el.classList.remove('is-settle');
     },
     opt,
   );
@@ -114,7 +132,7 @@ export function tilt(el: HTMLElement, area: HTMLElement = el.parentElement!) {
           dy = e.clientY - held.y;
         dragged ||= Math.hypot(dx, dy) > 8;
         const reach = Math.max(50, Math.min(90, el.offsetWidth * 0.3));
-        lean(held.from.x + dx / reach, held.from.y + dy / reach);
+        lean(held.from.x + dx / reach, held.from.y + dy / reach, 0.35);
       }
     },
     opt,
@@ -151,7 +169,7 @@ export function tilt(el: HTMLElement, area: HTMLElement = el.parentElement!) {
   });
   off.signal.addEventListener('abort', () => {
     stop();
-    clearTimeout(settle);
+    cancelAnimationFrame(frame);
   });
   rest();
 }
