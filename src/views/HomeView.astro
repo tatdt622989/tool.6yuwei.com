@@ -21,6 +21,8 @@ const { locale } = Astro.props;
 const brand = getBrand(locale);
 const s = getUi(locale).home;
 const os = getUi(locale).openSource;
+// English puts a space between a sentence and the link after it; Chinese and Japanese do not.
+const gap = locale === 'en' ? ' ' : '';
 const tools = toolsFor(locale);
 const home = localeHome(locale);
 const populated = populatedCategories(locale);
@@ -65,7 +67,7 @@ const tiles = populated.map((c) => ({
 >
   <section class="hero">
     <div class="container hero-inner">
-      <h1><span class="phrase">{s.heroBefore}</span><span class="phrase accent">{s.heroAccent}</span>{s.heroAfter}</h1>
+      <h1><span class="phrase">{s.heroBefore.trimEnd()}</span>{/\s$/.test(s.heroBefore) && ' '}<span class="phrase accent">{s.heroAccent}</span>{s.heroAfter}</h1>
       <p class="lead phrase-wrap">
         {t(s.lead, { count: tools.length })}
       </p>
@@ -82,11 +84,11 @@ const tiles = populated.map((c) => ({
       <div class="notes">
         <p class="app-note">
           <Icon name="Smartphone" size={16} />
-          <span class="phrase-wrap">{s.appNote}<a class="nowrap" href={localePath(locale, '/app/')}>{s.appNoteLink}</a></span>
+          <span class="phrase-wrap">{s.appNote}{gap}<a class="nowrap" href={localePath(locale, '/app/')}>{s.appNoteLink}</a></span>
         </p>
         <p class="app-note">
           <Icon name="ShieldCheck" size={16} />
-          <span class="phrase-wrap">{os.homeNote}<a class="nowrap" href={site.repoUrl} rel="noopener">{os.homeLink}</a></span>
+          <span class="phrase-wrap">{os.homeNote}{gap}<a class="nowrap" href={site.repoUrl} rel="noopener">{os.homeLink}</a></span>
         </p>
       </div>
     </div>
