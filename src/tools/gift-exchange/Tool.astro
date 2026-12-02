@@ -233,8 +233,8 @@ const modeIcons: Record<Mode, string> = { link: 'Link', pass: 'Smartphone', stag
       <span class="ge-link-name"></span>
       <div class="ge-link-actions">
         <button class="btn small" type="button" data-link-copy><Icon name="Copy" size={16} /><span data-link-copy-label>{s.copyOne}</span></button>
-        {s.client.line && <a class="btn small" data-link-line target="_blank" rel="noopener nofollow">LINE</a>}
-        {!s.client.line && <button class="btn small" type="button" data-link-share hidden><Icon name="Share2" size={16} />{s.share}</button>}
+        <a class="btn small" data-link-chat target="_blank" rel="noopener nofollow">{s.client.chat === 'line' ? 'LINE' : 'WhatsApp'}</a>
+        {s.client.chat !== 'line' && <button class="btn small" type="button" data-link-share hidden><Icon name="Share2" size={16} />{s.share}</button>}
       </div>
     </li>
   </template>
@@ -516,11 +516,13 @@ const modeIcons: Record<Mode, string> = { link: 'Link', pass: 'Smartphone', stag
           markLinkSent(person, row);
         }
       });
-      const lineLink = row.querySelector<HTMLAnchorElement>('[data-link-line]');
-      if (lineLink) {
-        lineLink.href = `https://line.me/R/share?text=${encodeURIComponent(invite.message)}`;
-        lineLink.addEventListener('click', () => markLinkSent(person, row));
-      }
+      const chatLink = $<HTMLAnchorElement>('[data-link-chat]', row);
+      const text = encodeURIComponent(invite.message);
+      chatLink.href = s.chat === 'line' ? `https://line.me/R/share?text=${text}` : `https://wa.me/?text=${text}`;
+      chatLink.addEventListener('click', () => {
+        markLinkSent(person, row);
+        trackEvent('share', { method: s.chat, content_type: 'tool_result' });
+      });
       const shareBtn = row.querySelector<HTMLButtonElement>('[data-link-share]');
       if (shareBtn && typeof navigator.share === 'function') {
         shareBtn.hidden = false;

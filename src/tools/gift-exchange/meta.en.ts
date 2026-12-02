@@ -17,6 +17,9 @@ export default defineTool({
     'free secret santa no sign up',
     'secret santa exclusions',
     'office gift exchange',
+    'secret santa rules',
+    'white elephant gift exchange',
+    'gift exchange ideas for groups',
   ],
   intro:
     'Enter a list of names and draw a Secret Santa where nobody gets themselves. Send private links or draw live in the room, with no sign-up.',
@@ -31,7 +34,15 @@ export default defineTool({
       heading: 'Which way of drawing should you use?',
       body: [
         '“Send private links” suits groups that haven’t met yet: coworkers, remote friends or family spread across cities. Each person opens a link only they should see, so everyone has time to shop. The screen never shows who drew whom, which means the organizer can play too.',
-        '“Pass the phone” suits a group already in the room. The screen covers itself before the phone moves on, so each person sees only their own match. “Reveal on the big screen” is for exchange day: everyone brings a wrapped gift, and the whole room watches who gets whose. Full screen works well on a TV or projector.',
+        '“Pass the phone” suits a group already in the room. The screen covers itself before the phone moves on, so each person sees only their own match. If the page gets closed halfway, open it again on the same device and the draw picks up where it stopped. “Reveal on the big screen” is for exchange day: everyone brings a wrapped gift, and the whole room watches who gets whose. Full screen works well on a TV or projector.',
+      ],
+    },
+    {
+      heading: 'Secret Santa, White Elephant and other gift exchange games',
+      body: [
+        'In Secret Santa, everyone draws a name first and secretly buys a gift for that person. The giver stays anonymous until exchange day, or for good. Because people need to know their match ahead of time, use “Send private links” or “Pass the phone”. In a plain gift swap, everyone brings one wrapped gift and the draw decides who takes whose on the day. The only rule is that nobody gets their own, so “Reveal on the big screen” fits.',
+        'White Elephant, also called Yankee Swap or Dirty Santa, needs no matching. All the gifts go in one pile and only the turn order is drawn. On your turn you either unwrap a new gift or steal one that’s already open, and most groups cap how many times a gift can be stolen. It works best with funny or odd gifts. For the turn order, any random name picker will do.',
+        'Whichever game you play, agree on a spending limit first, for example $25, so nobody ends up with a gift worth far more or less than theirs. Put the limit, date and any rules under “Add event details”, and everyone sees them together with their result.',
       ],
     },
     {
@@ -51,6 +62,10 @@ export default defineTool({
     },
   ],
   faq: [
+    {
+      q: 'What is Secret Santa?',
+      a: 'A gift exchange where everyone draws a name and secretly buys a gift for that person. People find out who their Secret Santa was when the gifts are opened, or never.',
+    },
     {
       q: 'Can someone draw their own name?',
       a: 'No. The tool reshuffles until nobody has themselves, and every valid result has the same chance.',
@@ -72,11 +87,15 @@ export default defineTool({
       a: 'Draw again, since anyone’s match could change. Old links still open but no longer count, so send the new ones to everyone.',
     },
     {
+      q: 'How do I send the links on WhatsApp?',
+      a: 'After the draw, press “WhatsApp” next to a name. WhatsApp opens with that person’s invite ready to send, and you pick their chat. “Copy invite” works for any other app, text message or email.',
+    },
+    {
       q: 'Do people need an account or an app?',
       a: 'No. It runs in any phone or computer browser, and people who receive a link just open it and scratch.',
     },
   ],
   related: ['bingo', 'prize-draw', 'scratch-card', 'spin-wheel', 'split-bill', 'ichiban-kuji'],
   priority: 85,
-  updated: '2026-11-09',
+  updated: '2026-12-03',
 });

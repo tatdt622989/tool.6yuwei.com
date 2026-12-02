@@ -59,8 +59,8 @@ export interface Strings {
     inviteMessage: string;
     copyAllLine: string;
     shareTitle: string;
-    /** Offer a LINE button on each link: LINE is the default chat app in this market. */
-    line: boolean;
+    /** The chat app most people in this language use, offered as a one-tap button beside each invite. */
+    chat: 'line' | 'whatsapp';
     defaultTitle: string;
     progress: string;
     handoffGo: string;
@@ -158,7 +158,7 @@ export default defineToolI18n<Strings>({
       inviteMessage: '{name}，交換禮物抽籤來了！這是你的專屬連結，刮開就知道要送給誰，不要給別人看喔：\n{url}',
       copyAllLine: '{name}：{url}',
       shareTitle: '交換禮物抽籤',
-      line: true,
+      chat: 'line',
       defaultTitle: '交換禮物抽籤',
       progress: '第 {current} / {total} 位',
       handoffGo: '我是 {name}，開始抽',
@@ -254,7 +254,7 @@ export default defineToolI18n<Strings>({
       inviteMessage: '{name}, it’s time for our gift exchange! This link is just for you. Scratch it to see who you’re buying for, and keep it secret:\n{url}',
       copyAllLine: '{name}: {url}',
       shareTitle: 'Secret Santa draw',
-      line: false,
+      chat: 'whatsapp',
       defaultTitle: 'Secret Santa draw',
       progress: 'Person {current} of {total}',
       handoffGo: 'I’m {name}, let’s draw',
@@ -350,7 +350,7 @@ export default defineToolI18n<Strings>({
       inviteMessage: '{name}さん、プレゼント交換のくじです。あなた専用のリンクなので、他の人には見せないでくださいね。削ると贈る相手がわかります。\n{url}',
       copyAllLine: '{name}：{url}',
       shareTitle: 'プレゼント交換くじ引き',
-      line: true,
+      chat: 'line',
       defaultTitle: 'プレゼント交換くじ引き',
       progress: '{total} 人中 {current} 人目',
       handoffGo: '{name}です、くじを引く',
