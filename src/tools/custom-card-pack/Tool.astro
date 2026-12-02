@@ -132,6 +132,14 @@ const COUNTS = [10, 15, 20, 30, 40, 60, 100, LIMITS.cards];
         <p class="hint cp-icon-msg" id="cp-icon-msg" role="status"></p>
         <div class="cp-icon-grid" id="cp-icon-grid"></div>
       </details>
+      <div class="row cp-edit-actions">
+        <button class="btn primary" type="button" id="cp-apply">{s.apply}</button>
+        <button class="btn ghost" type="button" id="cp-sample">{s.loadSample}</button>
+        <button class="btn ghost" type="button" id="cp-download">{s.download}</button>
+      </div>
+    </div>
+    <div class="cp-step">
+      <h3>3. {s.step3}</h3>
       <div class="cp-limit-row">
         <label for="cp-limit">{s.limitLabel}</label>
         <select id="cp-limit">
@@ -139,14 +147,11 @@ const COUNTS = [10, 15, 20, 30, 40, 60, 100, LIMITS.cards];
           {DRAW_LIMITS.map((n) => <option value={n}>{t(s.limitUnit, { n })}</option>)}
         </select>
       </div>
-      <div class="row cp-edit-actions">
-        <button class="btn primary" type="button" id="cp-apply">{s.apply}</button>
-        <button class="btn ghost" type="button" id="cp-sample">{s.loadSample}</button>
-        <button class="btn ghost" type="button" id="cp-download">{s.download}</button>
-        <button class="btn ghost" type="button" id="cp-copy-pack">{s.copyPack}</button>
-        <button class="btn ghost" type="button" id="cp-copy-short">{s.copyShort}</button>
+      <div class="row cp-link-actions">
+        <button class="btn" type="button" id="cp-copy-pack">{s.copyPack}</button>
+        <button class="btn" type="button" id="cp-copy-short">{s.copyShort}</button>
       </div>
-      <p class="hint">{s.shortNotice}</p>
+      <p class="hint cp-link-hint">{s.shortNotice}</p>
     </div>
   </details>
 
@@ -1408,9 +1413,32 @@ const COUNTS = [10, 15, 20, 30, 40, 60, 100, LIMITS.cards];
   .cp-issues .warn {
     color: #8a5a00;
   }
-  .cp-edit-actions {
+  .cp-edit-actions,
+  .cp-link-actions {
     flex-wrap: wrap;
-    margin-top: 10px;
+    gap: 8px;
+    margin-top: 12px;
+  }
+  .cp-link-hint {
+    margin: 10px 0 0;
+    line-height: 1.6;
+  }
+  /* Copied: keep the button's colors and mark it with a check instead of turning the text green. */
+  .cp .btn.is-done {
+    color: var(--text);
+    border-color: var(--border-strong);
+  }
+  .cp .btn.ghost.is-done {
+    border-color: transparent;
+  }
+  .cp .btn.primary.is-done {
+    color: var(--on-accent);
+    border-color: transparent;
+  }
+  .cp .btn.is-done::before {
+    content: '✓';
+    margin-right: 6px;
+    font-weight: 800;
   }
 
   /* Collection. */

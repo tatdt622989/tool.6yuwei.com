@@ -19,6 +19,7 @@ export interface Strings {
   showPrompt: string;
   step2: string;
   step2Hint: string;
+  step3: string;
   apply: string;
   loadSample: string;
   download: string;
@@ -145,6 +146,7 @@ export default defineToolI18n<Strings>({
     copyPrompt: '複製提示詞',
     showPrompt: '看提示詞內容',
     step2: '貼上 JSON',
+    step3: '分享給朋友',
     step2Hint: '把 AI 回的 JSON 整段貼進來（前後多出的文字沒關係），按「套用」就能抽。也可以直接修改範本。',
     apply: '套用',
     loadSample: '載入範本',
@@ -270,6 +272,7 @@ export default defineToolI18n<Strings>({
     copyPrompt: 'プロンプトをコピー',
     showPrompt: 'プロンプトの中身を見る',
     step2: 'JSON を貼り付ける',
+    step3: '友だちにシェア',
     step2Hint:
       'AI が返した JSON をまるごと貼り付けて（前後の文章があっても大丈夫）「適用」を押すと引けます。テンプレートを直接書き換えても OK。',
     apply: '適用',
