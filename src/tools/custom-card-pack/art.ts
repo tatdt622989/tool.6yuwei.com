@@ -34,6 +34,8 @@ export interface CustomFace {
   fresh: boolean;
   /** Card design, matching the pack's wrapper; classic by default. */
   style?: PackStyle;
+  /** An open-source icon, already loaded (icons.ts); drawn instead of the emoji. */
+  icon?: CanvasImageSource | null;
 }
 
 /** The pack's colors for the 3D foil pack. */
@@ -192,7 +194,10 @@ export function drawCustomFace(t: CustomFace, { bake = false } = {}): [HTMLCanva
   g.shadowColor = 'rgb(0 0 0 / 0.3)';
   g.shadowBlur = 24;
   g.shadowOffsetY = 10;
-  if (isEmoji) {
+  if (t.icon) {
+    const size = 250;
+    g.drawImage(t.icon, cx - size / 2, cy - size / 2 + 6, size, size);
+  } else if (isEmoji) {
     g.font = `400 ${big}px 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', ${F}`;
     g.fillText(mark, cx, cy + 14);
   } else {

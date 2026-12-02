@@ -228,11 +228,12 @@ describe('share links', () => {
     expect((await decodePack(evil))!.title).toBe('<img src=x onerror=alert(1)>'.slice(0, LIMITS.title));
   });
   it('reads the hash with drawn cards', () => {
-    expect(readHash('#p=zABC&r=3.0.12')).toEqual({ code: 'zABC', drawn: [3, 0, 12] });
-    expect(readHash('#r=1.-2.x.4')).toEqual({ code: null, drawn: [1, 4] });
+    expect(readHash('#p=zABC&r=3.0.12')).toEqual({ code: 'zABC', short: null, drawn: [3, 0, 12] });
+    expect(readHash('#r=1.-2.x.4')).toEqual({ code: null, short: null, drawn: [1, 4] });
     // A pack-only link (複製卡包連結, the /drink and /lunch short links) has no results, not 「card 1」.
-    expect(readHash('#p=zABC')).toEqual({ code: 'zABC', drawn: [] });
-    expect(readHash('#p=zABC&r=')).toEqual({ code: 'zABC', drawn: [] });
+    expect(readHash('#p=zABC')).toEqual({ code: 'zABC', short: null, drawn: [] });
+    expect(readHash('#s=k3f9x2a.abc&r=2')).toEqual({ code: null, short: 'k3f9x2a.abc', drawn: [2] });
+    expect(readHash('#p=zABC&r=')).toEqual({ code: 'zABC', short: null, drawn: [] });
     expect(packId('zABC')).toBe(packId('zABC'));
     expect(packId('zABC')).not.toBe(packId('zABD'));
   });
@@ -246,5 +247,44 @@ describe('share links', () => {
     expect(promptFor('zh', '我家的貓', 30)).toContain('```json');
     expect(promptFor('ja', 'ねこ', 15)).toContain('ちょうど 15 枚');
     expect(promptFor('ja', 'ねこ', 15)).toContain('```json');
+  });
+  it('asks the AI for real icon names only when icons are on', () => {
+    expect(promptFor('zh', '貓', 10)).not.toContain('"icon"');
+    const zh = promptFor('zh', '貓', 10, true);
+    expect(zh).toContain('"icon"');
+    expect(zh).toContain('tabler:');
+    expect(zh).toContain('lucide.dev');
+    expect(promptFor('ja', 'ねこ', 10, true)).toContain('"iconColor"');
+  });
+  it('reads icons and their colors, and keeps them through a share link', async () => {
+    const { pack } = parsePack(
+      JSON.stringify({
+        title: '圖示',
+        cards: [
+          { name: '貓', rarity: 'N', emoji: '🐱', icon: ' Lucide:Cat ', iconColor: '#FC0' },
+          { name: '碗', rarity: 'N', icon: 'tabler:bowl-chopsticks', iconColor: 'red' },
+          { name: '舊', rarity: 'N', icon: '🍜' },
+        ],
+      }),
+    );
+    expect(pack!.cards[0]).toMatchObject({ icon: 'lucide:cat', iconColor: '#ffcc00', emoji: '🐱' });
+    expect(pack!.cards[1].icon).toBe('tabler:bowl-chopsticks');
+    expect(pack!.cards[1].iconColor).toBeUndefined();
+    // An emoji in "icon" (older packs) is still the card's emoji.
+    expect(pack!.cards[2]).toMatchObject({ emoji: '🍜' });
+    expect(pack!.cards[2].icon).toBeUndefined();
+    expect(await decodePack(await encodePack(pack!))).toEqual(pack);
+    expect(parsePack(toJson(pack!)).pack).toEqual(pack);
+  });
+  it('fits a full pack of long cards through a link', async () => {
+    const cards = Array.from({ length: LIMITS.cards }, (_, i) => ({
+      name: `超長卡片名稱第${i}張貓咪狗狗兔子熊熊`.slice(0, LIMITS.name),
+      rarity: 'N',
+      text: '這是一段很長很長的卡片描述'.repeat(10).slice(0, LIMITS.text),
+      icon: 'tabler:bowl-chopsticks',
+    }));
+    const { pack } = parsePack(JSON.stringify({ title: '大包', cards }));
+    expect(pack!.cards).toHaveLength(LIMITS.cards);
+    expect(await decodePack(await encodePack(pack!))).toEqual(pack);
   });
 });

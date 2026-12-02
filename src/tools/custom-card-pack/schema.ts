@@ -3,10 +3,11 @@
 import type { Tier } from '../youtuber-gacha/logic';
 import { CHARSET_Y } from './charset.ts';
 import { PACK_STYLES } from '../youtuber-gacha/art';
+import { parseIconColor, parseIconName } from './icons';
 
 /** Limits keep a pack small enough to fit in a share link that chat apps pass along intact. */
 export const LIMITS = {
-  cards: 60,
+  cards: 150,
   minCards: 3,
   rarities: 5,
   title: 24,
@@ -33,6 +34,10 @@ export interface PackCard {
   text: string;
   /** Optional color of the card's picture, as a hue 0–359. */
   hue?: number;
+  /** Optional open-source icon drawn instead of the emoji: "cat", "lucide:cat" or "tabler:pizza" (see icons.ts). */
+  icon?: string;
+  /** The icon's color as #rrggbb; white by default. */
+  iconColor?: string;
 }
 
 export interface CustomPack {
@@ -251,7 +256,10 @@ export function readPack(raw: unknown): { pack: CustomPack | null; issues: Issue
     if (nameCut) issues.push({ level: 'warn', code: 'cut', n: i + 1, v: 'name' });
     const [cardText, textCut] = clip(get(co, 'text', 'description', 'desc', 'flavor'), LIMITS.text);
     if (textCut) issues.push({ level: 'warn', code: 'cut', n: i + 1, v: 'text' });
-    const emoji = graphemes(String(get(co, 'emoji', 'icon') ?? '').trim())
+    // "icon" is an icon name; older packs (and some AI answers) put an emoji there instead.
+    const rawIcon = get(co, 'icon', 'iconName');
+    const icon = parseIconName(rawIcon);
+    const emoji = graphemes(String(get(co, 'emoji') ?? (icon ? '' : rawIcon) ?? '').trim())
       .slice(0, LIMITS.emoji)
       .join('');
     const r = get(co, 'rarity', 'rank', 'tier');
@@ -273,6 +281,9 @@ export function readPack(raw: unknown): { pack: CustomPack | null; issues: Issue
     const card: PackCard = { name, rarity, emoji, text: cardText };
     const hue = parseHue(get(co, 'color', 'hue'));
     if (hue !== null) card.hue = hue;
+    if (icon) card.icon = icon;
+    const iconColor = parseIconColor(get(co, 'iconColor', 'icon_color'));
+    if (icon && iconColor) card.iconColor = iconColor;
     cards.push(card);
   });
   if (cards.length < LIMITS.minCards)
@@ -396,7 +407,11 @@ function toText(p: CustomPack): string {
   const head = [p.title, p.sub, p.hue, p.limit ?? '', p.style || ''].join(US).replace(/\u001f+$/, '');
   const rarities = sameRarities(p.rarities) ? '' : p.rarities.map((r) => r.name + US + r.weight).join(GS);
   const cards = p.cards
-    .map((c) => [c.name, c.rarity, c.emoji === graphemes(c.name)[0] ? '' : c.emoji, c.text, c.hue ?? ''].join(US).replace(/\u001f+$/, ''))
+    .map((c) =>
+      [c.name, c.rarity, c.emoji === graphemes(c.name)[0] ? '' : c.emoji, c.text, c.hue ?? '', c.icon ?? '', c.iconColor ?? '']
+        .join(US)
+        .replace(/\u001f+$/, ''),
+    )
     .join(GS);
   return [head, rarities, cards].join(RS);
 }
@@ -417,11 +432,14 @@ function fromText(text: string): unknown {
         })
       : undefined,
     cards: cards.split(GS).map((c) => {
-      const [name, rarity, emoji, cardText, h] = c.split(US);
-      return { name, rarity: Number(rarity), emoji, text: cardText, hue: h ? Number(h) : undefined };
+      const [name, rarity, emoji, cardText, h, icon, iconColor] = c.split(US);
+      return { name, rarity: Number(rarity), emoji, text: cardText, hue: h ? Number(h) : undefined, icon: icon || undefined, iconColor: iconColor || undefined };
     }),
   };
 }
+
+/** No pack within LIMITS comes near this once unpacked; anything larger is refused. */
+const MAX_BYTES = 200_000;
 
 /** The pack as a link-safe string (format "y"; "x" where the browser cannot compress). */
 export async function encodePack(pack: CustomPack): Promise<string> {
@@ -446,14 +464,14 @@ export async function decodePack(code: string): Promise<CustomPack | null> {
       } catch {
         // Older browsers (Safari before 16.4, Chrome before 103) get a small decoder instead, loaded only for them.
         const { inflateRaw } = await import('./inflate');
-        return inflateRaw(body, 64_001);
+        return inflateRaw(body, MAX_BYTES + 1);
       }
       return pipe(body, stream);
     };
     if (kind !== 'y' && kind !== 'x') return null;
     const bytes = kind === 'y' ? await inflate() : body;
     // Refuse anything that inflates beyond any pack the limits allow.
-    if (bytes.length > 64_000) return null;
+    if (bytes.length > MAX_BYTES) return null;
     const raw = fromText(unpackBytes(bytes));
     return readPack(raw).pack;
   } catch {
@@ -461,8 +479,8 @@ export async function decodePack(code: string): Promise<CustomPack | null> {
   }
 }
 
-/** Reads the share hash: #p=<pack>&r=<card numbers drawn, dot separated>. */
-export function readHash(hash: string): { code: string | null; drawn: number[] } {
+/** Reads the share hash: #p=<pack> or #s=<short link token>, then &r=<card numbers drawn, dot separated>. */
+export function readHash(hash: string): { code: string | null; short: string | null; drawn: number[] } {
   const params = new URLSearchParams(hash.replace(/^#/, ''));
   // A link without results has no r: ''.split('.') gives [''], and Number('') is 0, which read as 「a friend drew card 1」.
   const drawn = (params.get('r') ?? '')
@@ -471,7 +489,7 @@ export function readHash(hash: string): { code: string | null; drawn: number[] }
     .map((x) => Number(x))
     .filter((n) => Number.isInteger(n) && n >= 0)
     .slice(0, 10);
-  return { code: params.get('p'), drawn };
+  return { code: params.get('p'), short: params.get('s'), drawn };
 }
 
 /** A short stable id for a pack's code, used to keep each pack's collection apart. */
@@ -495,6 +513,8 @@ export function toJson(pack: CustomPack): string {
         emoji: c.emoji,
         text: c.text,
         ...(c.hue === undefined ? {} : { color: c.hue }),
+        ...(c.icon ? { icon: c.icon } : {}),
+        ...(c.iconColor ? { iconColor: c.iconColor } : {}),
       })),
     },
     null,
@@ -504,8 +524,25 @@ export function toJson(pack: CustomPack): string {
 
 /* ---------- AI prompt ---------- */
 
-export function promptFor(lang: 'zh' | 'ja', theme: string, count: number): string {
+/** The AI prompt. With icons, every card also names an open-source icon (icons.ts), keeping the emoji as a fallback. */
+export function promptFor(lang: 'zh' | 'ja', theme: string, count: number, icons = false): string {
   const t = theme.trim() || (lang === 'ja' ? '（ここにテーマ）' : '（在這裡填主題）');
+  const iconFieldJa = icons ? ', "icon": "カードのアイコン名（例：cat、pizza、tabler:bowl-chopsticks）", "iconColor": "#アイコンの色（省略可、省略すると白）"' : '';
+  const iconRulesJa = icons
+    ? `
+- icon には、オープンソースのアイコン集 Lucide（https://lucide.dev/icons）または Tabler Icons（https://tabler.io/icons）に実在するアイコン名を入れる。英小文字で、単語は - でつなぐ（例：cat、ice-cream-cone、gamepad-2）。
+- 名前だけなら Lucide から探す。Tabler のアイコンを使うときは「tabler:」を前につける（例：tabler:bowl-chopsticks、tabler:pig-money）。
+- 存在するか自信がない名前は作らない。合うアイコンがなければ icon は省略する。emoji は全カードに必ず入れる（アイコンが見つからないときの代わりになる）。
+- iconColor は省略してよい（白）。入れるなら #RRGGBB で、背景に埋もれない明るい色にする。`
+    : '';
+  const iconFieldZh = icons ? ', "icon": "卡面圖示名稱（例如 cat、pizza、tabler:bowl-chopsticks）", "iconColor": "#圖示顏色（可省略，預設白色）"' : '';
+  const iconRulesZh = icons
+    ? `
+- icon 填開源圖示庫 Lucide（https://lucide.dev/icons）或 Tabler Icons（https://tabler.io/icons）裡真的存在的圖示名稱：全小寫英文，單字之間用 - 連接（例如 cat、ice-cream-cone、gamepad-2）。
+- 只寫名稱會先找 Lucide；要用 Tabler 的圖示，名稱前面加「tabler:」（例如 tabler:bowl-chopsticks、tabler:pig-money）。
+- 不確定名稱存不存在就不要編造；找不到合適的圖示就省略 icon。每張卡都一定要填 emoji，圖示找不到時會改用 emoji。
+- iconColor 可以省略（白色）；要填就用 #RRGGBB，選在彩色底上看得清楚的亮色。`
+    : '';
   if (lang === 'ja')
     return `ガチャゲームのカードパックを作ってください。テーマは「${t}」です。
 説明文は書かず、\`\`\`json のコードブロックで次の形の JSON だけを出力してください。
@@ -522,7 +559,7 @@ export function promptFor(lang: 'zh' | 'ja', theme: string, count: number): stri
     { "name": "N", "weight": 50 }
   ],
   "cards": [
-    { "name": "カード名（${LIMITS.name}文字以内）", "rarity": "SSR", "emoji": "カードの絵：絵文字1つ、または漢字やひらがな1文字", "text": "カードの説明（${LIMITS.text}文字以内）" }
+    { "name": "カード名（${LIMITS.name}文字以内）", "rarity": "SSR", "emoji": "カードの絵：絵文字1つ、または漢字やひらがな1文字", "text": "カードの説明（${LIMITS.text}文字以内）"${iconFieldJa} }
   ]
 }
 \`\`\`
@@ -530,7 +567,7 @@ export function promptFor(lang: 'zh' | 'ja', theme: string, count: number): stri
 ルール：
 - cards はちょうど ${count} 枚。名前は重複させない。
 - rarities はレアな順に最大${LIMITS.rarities}種類。weight は出る確率の比率。レアなものほど枚数を少なくする。
-- 各カードの rarity は rarities の name のどれか。
+- 各カードの rarity は rarities の name のどれか。${iconRulesJa}
 - テーマに沿って、思わずシェアしたくなる楽しい内容に。実在の人物の個人情報、差別、性的・暴力的な内容は入れない。`;
   return `請幫我設計一套抽卡遊戲的卡包，主題是：「${t}」。
 不要任何說明文字，請用 \`\`\`json 程式碼區塊，只輸出下面這種格式的 JSON：
@@ -547,7 +584,7 @@ export function promptFor(lang: 'zh' | 'ja', theme: string, count: number): stri
     { "name": "N", "weight": 50 }
   ],
   "cards": [
-    { "name": "卡片名稱（${LIMITS.name} 字內）", "rarity": "SSR", "emoji": "卡面圖案：一個 emoji，或是一個字", "text": "卡片描述（${LIMITS.text} 字內）" }
+    { "name": "卡片名稱（${LIMITS.name} 字內）", "rarity": "SSR", "emoji": "卡面圖案：一個 emoji，或是一個字", "text": "卡片描述（${LIMITS.text} 字內）"${iconFieldZh} }
   ]
 }
 \`\`\`
@@ -555,6 +592,6 @@ export function promptFor(lang: 'zh' | 'ja', theme: string, count: number): stri
 規則：
 - cards 剛好 ${count} 張，名稱不要重複。
 - rarities 從最稀有排到最常見，最多 ${LIMITS.rarities} 種；weight 是出現機率的比例。越稀有的卡張數越少。
-- 每張卡的 rarity 必須是 rarities 裡的其中一個 name。
+- 每張卡的 rarity 必須是 rarities 裡的其中一個 name。${iconRulesZh}
 - 內容要符合主題、有趣、讓人想分享；不要包含真實人物的隱私、歧視、色情或暴力內容。`;
 }

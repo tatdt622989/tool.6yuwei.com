@@ -1,7 +1,8 @@
 ---
 // A card pack players define themselves: an AI prompt writes the JSON, the page validates it and plays it on the same 3D
 // pack as YouTuber 抽卡, and the whole pack travels in the share link's hash (#p=…), so friends can open and draw it.
-// Packs never reach the server. Pages showing a shared pack load no ads (noAdsWithHash in meta.ts).
+// Only an optional short link (#s=…, shortLink.ts) stores the pack, encrypted, with the key kept in the hash.
+// Pages showing a shared pack load no ads (noAdsWithHash in meta.ts).
 import { t } from '../../i18n/format';
 import { i18nAttrs, pickStrings, type ToolProps } from '../../i18n/tool';
 import i18n from './i18n';
@@ -11,7 +12,7 @@ import { PACK_STYLES } from '../youtuber-gacha/art';
 type Props = ToolProps;
 const { locale = 'zh-TW' } = Astro.props;
 const s = pickStrings(i18n, locale);
-const COUNTS = [10, 15, 20, 30, 40, LIMITS.cards];
+const COUNTS = [10, 15, 20, 30, 40, 60, 100, LIMITS.cards];
 ---
 
 <div class="tool cp" data-tool="custom-card-pack" {...i18nAttrs(locale, s.client)}>
@@ -113,6 +114,7 @@ const COUNTS = [10, 15, 20, 30, 40, LIMITS.cards];
         </div>
         <button class="btn primary" type="button" id="cp-copy-prompt">{s.copyPrompt}</button>
       </div>
+      <label class="cp-check"><input type="checkbox" id="cp-use-icons" checked /> {s.useIcons}</label>
       <details class="cp-prompt-box">
         <summary>{s.showPrompt}</summary>
         <pre class="cp-prompt" id="cp-prompt"></pre>
@@ -123,6 +125,13 @@ const COUNTS = [10, 15, 20, 30, 40, LIMITS.cards];
       <p class="hint">{s.step2Hint}</p>
       <textarea id="cp-json" class="mono" rows="14" spellcheck="false" autocomplete="off"></textarea>
       <ul class="cp-issues" id="cp-issues"></ul>
+      <details class="cp-icon-box" id="cp-icon-box">
+        <summary>{s.iconSearchTitle}</summary>
+        <p class="hint">{s.iconSearchHint}</p>
+        <input type="search" id="cp-icon-q" placeholder={s.iconSearchPlaceholder} autocomplete="off" spellcheck="false" />
+        <p class="hint cp-icon-msg" id="cp-icon-msg" role="status"></p>
+        <div class="cp-icon-grid" id="cp-icon-grid"></div>
+      </details>
       <div class="cp-limit-row">
         <label for="cp-limit">{s.limitLabel}</label>
         <select id="cp-limit">
@@ -135,7 +144,9 @@ const COUNTS = [10, 15, 20, 30, 40, LIMITS.cards];
         <button class="btn ghost" type="button" id="cp-sample">{s.loadSample}</button>
         <button class="btn ghost" type="button" id="cp-download">{s.download}</button>
         <button class="btn ghost" type="button" id="cp-copy-pack">{s.copyPack}</button>
+        <button class="btn ghost" type="button" id="cp-copy-short">{s.copyShort}</button>
       </div>
+      <p class="hint">{s.shortNotice}</p>
     </div>
   </details>
 
@@ -148,6 +159,11 @@ const COUNTS = [10, 15, 20, 30, 40, LIMITS.cards];
   </section>
 
   <p class="hint cp-notice">{s.notice}</p>
+
+  <section class="cp-terms" aria-labelledby="cp-terms-title">
+    <h2 class="cp-h" id="cp-terms-title">{s.termsTitle}</h2>
+    <ul>{s.terms.map((x) => <li>{x}</li>)}</ul>
+  </section>
 
   <dialog class="cp-dialog cp-viewer" id="cp-dialog" aria-label={s.dialogAria}>
     <button class="cp-viewer-x" type="button" id="cp-dialog-close" aria-label={s.close} title={s.close}>
@@ -164,7 +180,9 @@ const COUNTS = [10, 15, 20, 30, 40, LIMITS.cards];
       <button class="btn small primary" type="button" id="cp-share-native" hidden>{s.client.shareNative}</button>
       <a class="btn small" id="cp-share-download" href="#" download="card-pack.png">{s.client.downloadImg}</a>
       <button class="btn small" type="button" id="cp-share-copy">{s.client.copyLink}</button>
+      <button class="btn small" type="button" id="cp-share-short">{s.client.makeShort}</button>
     </div>
+    <p class="hint cp-share-hint">{s.shortNotice}</p>
     <div class="row cp-share-social" id="cp-share-social">
       <a class="btn small ghost" data-social="x" href="#" target="_blank" rel="noopener">X</a>
       <a class="btn small ghost" data-social="facebook" href="#" target="_blank" rel="noopener">Facebook</a>
@@ -189,6 +207,8 @@ const COUNTS = [10, 15, 20, 30, 40, LIMITS.cards];
   import { drawShare, socialLinks, toBlob } from '../youtuber-gacha/share';
   import { drawCardBack, drawHoloPattern, drawPackFront, PACK_STYLES } from '../youtuber-gacha/art';
   import { drawCustomFace, packTheme } from './art';
+  import { iconImage, iconSvg, searchIcons } from './icons';
+  import { openShort, saveShort } from './shortLink';
   import { cleanJson, decodePack, drawCards, encodePack, LIMITS, packId, parsePack, promptFor, ratesText, readHash, tierFor, toJson, type CustomPack, type Issue } from './schema';
   import { SAMPLES, TEMPLATES } from './samples';
 
@@ -231,6 +251,33 @@ const COUNTS = [10, 15, 20, 30, 40, LIMITS.cards];
   const shareBase = () => `${location.origin}${location.pathname}`;
   const packLink = (cards: number[] = []) => `${shareBase()}#p=${code}${cards.length ? `&r=${cards.join('.')}` : ''}`;
   const linkFits = () => packLink(Array(10).fill(LIMITS.cards)).length <= LIMITS.link;
+  /** Short link tokens already made for a pack code, so sharing twice stores the pack once. */
+  const shortTokens = new Map<string, Promise<string>>();
+  async function shortLink(cards: number[] = []) {
+    let p = shortTokens.get(code);
+    if (!p) {
+      p = saveShort(code);
+      shortTokens.set(code, p);
+      p.catch(() => shortTokens.delete(code));
+    }
+    return `${shareBase()}#s=${await p}${cards.length ? `&r=${cards.join('.')}` : ''}`;
+  }
+  /** Loaded icon pictures by card index; cards without one (or whose icon was not found) use their emoji. */
+  let iconArt = new Map<number, HTMLImageElement>();
+  async function loadIcons(p: CustomPack): Promise<{ n: number; v: string }[]> {
+    const next = new Map<number, HTMLImageElement>();
+    const missing: { n: number; v: string }[] = [];
+    await Promise.all(
+      p.cards.map(async (c, i) => {
+        if (!c.icon) return;
+        const img = await within(iconImage(c.icon, c.iconColor ?? '#ffffff'), 10_000).catch(() => null);
+        if (img) next.set(i, img);
+        else missing.push({ n: i + 1, v: c.icon });
+      }),
+    );
+    iconArt = next;
+    return missing.sort((a, b) => a.n - b.n);
+  }
   const tierOf = (i: number) => tierFor(pack.cards[i].rarity, pack.rarities.length);
 
   function face(i: number, { fresh = false, bake = false } = {}) {
@@ -248,6 +295,7 @@ const COUNTS = [10, 15, 20, 30, 40, LIMITS.cards];
         packTitle: pack.title,
         fresh,
         style: PACK_STYLES[pack.style ?? 0],
+        icon: iconArt.get(i),
       },
       { bake },
     );
@@ -307,7 +355,9 @@ const COUNTS = [10, 15, 20, 30, 40, LIMITS.cards];
     };
   }
 
+  /** Switches to a pack; returns the cards whose icons could not be found. */
   async function usePack(next: CustomPack) {
+    const missingIcons = await loadIcons(next);
     pack = next;
     code = await encodePack(pack);
     colKey = `custom-card-pack-${packId(await encodePack({ ...pack, limit: undefined }))}`;
@@ -319,6 +369,7 @@ const COUNTS = [10, 15, 20, 30, 40, LIMITS.cards];
     newPack();
     drawPreviews();
     setStyleRadio(pack.style ?? 0);
+    return missingIcons;
   }
 
   function renderIssues(issues: Issue[]) {
@@ -348,7 +399,9 @@ const COUNTS = [10, 15, 20, 30, 40, LIMITS.cards];
     const styleIndex = Number($<HTMLInputElement>('input[name="cp-style"]:checked', root).value);
     if (styleIndex > 0) next.style = styleIndex;
     else delete next.style;
-    await usePack(next);
+    const missingIcons = await usePack(next);
+    for (const m of missingIcons)
+      issuesEl.append(Object.assign(document.createElement('li'), { className: 'warn', textContent: t(s.iconMissing, m) }));
     savePref(DRAFT, jsonEl.value);
     if (source !== 'start') track('custom_pack_apply', { cards: next.cards.length, source, fits: linkFits() });
     if (!linkFits()) issuesEl.append(Object.assign(document.createElement('li'), { className: 'warn', textContent: s.tooLong }));
@@ -543,6 +596,23 @@ const COUNTS = [10, 15, 20, 30, 40, LIMITS.cards];
     shared('copy_link');
     if (await copyText(`${share.text} ${share.url}`)) flashButton(button, s.copied);
   });
+  $('#cp-share-short', root).addEventListener('click', async (e) => {
+    const button = e.currentTarget as HTMLButtonElement;
+    if (!share) return;
+    button.disabled = true;
+    try {
+      share.url = await shortLink(drawn);
+      for (const l of socialLinks(share.url, share.text)) $<HTMLAnchorElement>(`[data-social="${l.id}"]`, shareDialog).href = l.href;
+      $('#cp-share-note', root).hidden = true;
+      shared('short_link');
+      if (await copyText(`${share.text} ${share.url}`)) flashButton(button, s.shortCopied);
+    } catch {
+      $('#cp-share-note', root).textContent = s.shortFail;
+      $('#cp-share-note', root).hidden = false;
+    } finally {
+      button.disabled = false;
+    }
+  });
   downloadLink.addEventListener('click', () => shared('download'));
   for (const a of $$<HTMLAnchorElement>('[data-social]', shareDialog)) a.addEventListener('click', () => shared(a.dataset.social!));
   $('#cp-share-close', root).addEventListener('click', () => shareDialog.close());
@@ -555,9 +625,45 @@ const COUNTS = [10, 15, 20, 30, 40, LIMITS.cards];
   const themeEl = $<HTMLInputElement>('#cp-theme', root);
   const countEl = $<HTMLSelectElement>('#cp-count', root);
   const promptEl = $('#cp-prompt', root);
-  const updatePrompt = () => (promptEl.textContent = promptFor(lang, themeEl.value, Number(countEl.value)));
+  const useIconsEl = $<HTMLInputElement>('#cp-use-icons', root);
+  useIconsEl.checked = loadPref<boolean>('custom-card-pack-icons', true) !== false;
+  const updatePrompt = () => (promptEl.textContent = promptFor(lang, themeEl.value, Number(countEl.value), useIconsEl.checked));
   themeEl.addEventListener('input', updatePrompt);
   countEl.addEventListener('change', updatePrompt);
+  useIconsEl.addEventListener('change', () => {
+    savePref('custom-card-pack-icons', useIconsEl.checked);
+    updatePrompt();
+  });
+
+  // Icon search: names from the open-source sets, copied for the card's "icon" field.
+  const iconQ = $<HTMLInputElement>('#cp-icon-q', root);
+  const iconGrid = $('#cp-icon-grid', root);
+  const iconMsg = $('#cp-icon-msg', root);
+  let iconSearch = 0;
+  iconQ.addEventListener('input', () => {
+    const run = ++iconSearch;
+    setTimeout(async () => {
+      if (run !== iconSearch) return;
+      const q = iconQ.value.trim();
+      const found = q ? await searchIcons(q, 120) : [];
+      if (run !== iconSearch) return;
+      iconMsg.textContent = q && !found.length ? s.iconNone : '';
+      iconGrid.replaceChildren(
+        ...found.map((ic) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          const name = ic.id.startsWith('lucide:') ? ic.id.slice(7) : ic.id;
+          b.title = name;
+          b.innerHTML = iconSvg(ic, 'currentColor', 28);
+          b.append(Object.assign(document.createElement('span'), { textContent: name }));
+          b.addEventListener('click', async () => {
+            if (await copyText(name)) iconMsg.textContent = t(s.iconCopied, { v: name });
+          });
+          return b;
+        }),
+      );
+    }, 180);
+  });
   updatePrompt();
   $('#cp-copy-prompt', root).addEventListener('click', async (e) => {
     const button = e.currentTarget as HTMLElement;
@@ -654,6 +760,7 @@ const COUNTS = [10, 15, 20, 30, 40, LIMITS.cards];
           packTitle: pack.title,
           fresh: false,
           style,
+          icon: iconArt.get(i),
         });
         g.save();
         g.translate(170, 92);
@@ -674,6 +781,19 @@ const COUNTS = [10, 15, 20, 30, 40, LIMITS.cards];
     if (!linkFits()) return alertMsg(s.tooLong);
     track('share', { method: 'copy_link', content_type: 'custom_pack', item_id: 'pack' });
     if (await copyText(`${t(s.sharePackText, { title: pack.title })} ${packLink()}`)) flashButton(button, s.copied);
+  });
+  $('#cp-copy-short', root).addEventListener('click', async (e) => {
+    const button = e.currentTarget as HTMLButtonElement;
+    button.disabled = true;
+    try {
+      const link = await shortLink();
+      track('share', { method: 'short_link', content_type: 'custom_pack', item_id: 'pack' });
+      if (await copyText(`${t(s.sharePackText, { title: pack.title })} ${link}`)) flashButton(button, s.shortCopied);
+    } catch {
+      alertMsg(s.shortFail);
+    } finally {
+      button.disabled = false;
+    }
   });
 
   /** The player starts making their own pack from a shared one: the link's banner, results and limit no longer apply. */
@@ -744,6 +864,10 @@ const COUNTS = [10, 15, 20, 30, 40, LIMITS.cards];
 
   goBtn.disabled = true;
   const fromHash = readHash(location.hash);
+  if (fromHash.short && !fromHash.code) {
+    fromHash.code = await openShort(fromHash.short).catch(() => null);
+    if (!fromHash.code) alertMsg(s.shortMissing);
+  }
   if (fromHash.code) {
     const linked = await decodePack(fromHash.code);
     if (linked) {
@@ -1366,6 +1490,84 @@ const COUNTS = [10, 15, 20, 30, 40, LIMITS.cards];
   }
   .cp-notice {
     margin-top: 16px;
+  }
+  .cp-terms {
+    margin-top: 20px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+    color: var(--muted);
+    font-size: 0.85rem;
+  }
+  .cp-terms .cp-h {
+    font-size: 0.95rem;
+  }
+  .cp-terms ul {
+    margin: 6px 0 0;
+    padding-left: 1.2em;
+    line-height: 1.7;
+  }
+  .cp-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 10px;
+    font-size: 0.92rem;
+    cursor: pointer;
+  }
+  .cp-check input {
+    width: auto;
+  }
+  .cp-icon-box {
+    margin-top: 12px;
+  }
+  .cp-icon-box summary {
+    cursor: pointer;
+    font-weight: 700;
+  }
+  .cp-icon-box input {
+    margin-top: 6px;
+  }
+  .cp-icon-msg:empty {
+    display: none;
+  }
+  .cp-icon-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+    gap: 6px;
+    max-height: 320px;
+    overflow-y: auto;
+    margin-top: 8px;
+  }
+  .cp-icon-grid button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    padding: 8px 4px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface);
+    color: var(--text);
+    font-size: 0.68rem;
+    cursor: pointer;
+  }
+  .cp-icon-grid button:hover {
+    border-color: var(--accent);
+  }
+  .cp-icon-grid svg {
+    width: 28px;
+    height: 28px;
+  }
+  .cp-icon-grid span {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .cp-share-hint {
+    margin: 8px 0 0;
+    font-size: 0.8rem;
   }
   .cp-dialog {
     border: 0;

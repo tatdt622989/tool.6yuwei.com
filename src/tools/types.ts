@@ -45,7 +45,7 @@ export interface ToolMeta {
    * For tools that show what other players made, carried in the URL hash: when the hash contains this text the page loads
    * no ads, so ads never sit next to content the site did not write.
    */
-  noAdsWithHash?: string;
+  noAdsWithHash?: string | string[];
 }
 
 export function defineTool(meta: ToolMeta): ToolMeta {

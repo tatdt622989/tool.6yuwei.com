@@ -28,7 +28,7 @@ interface Props {
   noindex?: boolean;
   activeCategory?: string;
   /** No ads on this page view when the URL hash contains this text (player-made content carried in the hash). */
-  noAdsWithHash?: string;
+  noAdsWithHash?: string | string[];
 }
 
 const {
@@ -101,7 +101,8 @@ const manifest = localePath(locale, '/manifest.webmanifest');
           {/* Only the production host loads ads, so local dev and preview servers don't inflate AdSense page views. */}
           <script is:inline define:vars={{ client: ads.client, host: new URL(site.url).hostname, skip: noAdsWithHash }}>
             // Pages showing player-made content from the URL hash load no ads, and their ad boxes are hidden.
-            if (skip && location.hash.indexOf(skip) !== -1) document.documentElement.classList.add('ads-off');
+            var keys = [].concat(skip || []);
+            for (var i = 0; i < keys.length; i++) if (keys[i] && location.hash.indexOf(keys[i]) !== -1) document.documentElement.classList.add('ads-off');
             if (location.hostname === host && !document.documentElement.classList.contains('ads-off')) {
               var s = document.createElement('script');
               s.async = true;

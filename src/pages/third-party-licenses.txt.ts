@@ -27,6 +27,14 @@ const PACKAGES: { name: string; extraFiles?: string[]; note?: string }[] = [
   },
   { name: 'pinyin-pro' },
   { name: 'opencc-js', extraFiles: ['LICENSES/Apache-2.0.txt'], note: 'Includes OpenCC dictionaries (Apache-2.0).' },
+  {
+    name: '@iconify-json/lucide',
+    note: 'Lucide icons (https://github.com/lucide-icons/lucide), ISC License, Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2022 as part of Feather (MIT). All other copyright (c) for Lucide are held by Lucide Contributors 2022. Served as /icons/lucide.json for card pictures in the custom card pack. License: https://github.com/lucide-icons/lucide/blob/main/LICENSE',
+  },
+  {
+    name: '@iconify-json/tabler',
+    note: 'Tabler Icons (https://github.com/tabler/tabler-icons), MIT License, Copyright (c) 2020-2024 Paweł Kuna. Served as /icons/tabler.json for card pictures in the custom card pack. License: https://github.com/tabler/tabler-icons/blob/master/LICENSE',
+  },
 ];
 
 const root = join(process.cwd(), 'node_modules');

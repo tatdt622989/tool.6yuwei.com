@@ -42,6 +42,16 @@ export interface Strings {
   viewerHint: string;
   shareTitle: string;
   notice: string;
+  /** Checkbox: ask the AI for open-source icons. */
+  useIcons: string;
+  iconSearchTitle: string;
+  iconSearchHint: string;
+  iconSearchPlaceholder: string;
+  copyShort: string;
+  /** Under the short link buttons: what is stored and for how long. */
+  shortNotice: string;
+  termsTitle: string;
+  terms: string[];
   client: {
     tear: string;
     flip: string;
@@ -100,6 +110,15 @@ export interface Strings {
     lockedTitle: string;
     /** {n} */
     lockedHint: string;
+    makeShort: string;
+    shortCopied: string;
+    shortFail: string;
+    shortMissing: string;
+    /** {v} */
+    iconCopied: string;
+    /** {n} {v} */
+    iconMissing: string;
+    iconNone: string;
   };
 }
 
@@ -147,7 +166,22 @@ export default defineToolI18n<Strings>({
     close: '關閉',
     viewerHint: '在卡片上滑動，看閃光變化',
     shareTitle: '分享',
-    notice: '卡包資料只存在你的瀏覽器和分享連結裡，不會上傳到伺服器。',
+    notice:
+      '一般的卡包連結會把整個卡包放在網址裡，不會上傳到伺服器。只有在你按「短網址」時，卡包才會先在你的瀏覽器裡加密，再存到本站伺服器，只用來讓朋友打開分享連結；解密的鑰匙只在短網址裡，本站看不到也不會使用卡包內容。',
+    useIcons: '卡面用開源圖示（Lucide、Tabler）',
+    iconSearchTitle: '找卡面圖示',
+    iconSearchHint: '用英文搜尋，例如 cat、pizza、coffee。點一下就會複製圖示名稱，貼到卡片的 "icon" 欄位；"iconColor" 可以設定顏色（例如 "#ffd54a"）。',
+    iconSearchPlaceholder: '輸入英文，例如 cat',
+    copyShort: '複製短網址',
+    shortNotice: '短網址會把加密後的卡包存到本站伺服器，連續半年沒人打開會自動刪除。',
+    termsTitle: '使用規範',
+    terms: [
+      '卡包內容由製作者自行建立與負責，本站不事先審查，也不代表本站立場。',
+      '請勿製作或分享違法、色情、暴力、仇恨、歧視、霸凌、詐騙的內容，也不要放入他人的個資或未經同意的真實人物資訊。',
+      '請尊重著作權與商標，不要把別人的作品、角色或品牌當成自己的發表。',
+      '短網址的卡包經過加密，本站無法讀取內容；但收到檢舉或依法要求時，本站可以刪除對應的短網址資料。',
+      '違反規範或被大量濫用的短網址可能被移除，恕不另行通知。本工具依現狀提供，不保證連結永久有效。',
+    ],
     client: {
       tear: '拆卡包',
       flip: '翻開卡片',
@@ -167,7 +201,7 @@ export default defineToolI18n<Strings>({
       progress: '收集 {have}/{total}',
       applied: '已套用',
       copied: '已複製',
-      tooLong: '卡包太大，放不進網址：請減少卡片或縮短描述。還是可以在這台裝置上抽。',
+      tooLong: '卡包太大，放不進一般連結：請改用「短網址」分享，或減少卡片、縮短描述。在這台裝置上一樣可以抽。',
       noBrowser: '這個瀏覽器太舊，打不開分享的卡包，請換最新版的 Chrome、Safari 或 Edge。',
       brokenLink: '這個分享連結不完整或已損壞，先換成範本卡包。',
       issues: {
@@ -205,6 +239,13 @@ export default defineToolI18n<Strings>({
       limitNote: '這個卡包限定每人抽 {n} 張，抽到什麼全看手氣！',
       lockedTitle: '抽完了！',
       lockedHint: '這個卡包每人只能抽 {n} 張。想再玩，就自己做一套，分享給朋友抽吧。',
+      makeShort: '改用短網址',
+      shortCopied: '已複製短網址',
+      shortFail: '短網址暫時做不出來，請稍後再試，或改用一般連結。',
+      shortMissing: '找不到這個短網址的卡包：連結可能不完整，或已經半年沒人打開而被刪除。先換成範本卡包。',
+      iconCopied: '已複製 {v}',
+      iconMissing: '第 {n} 張卡的圖示「{v}」找不到，先用 emoji 代替。',
+      iconNone: '沒有找到符合的圖示，換個英文單字試試。',
     },
   },
   ja: {
@@ -251,7 +292,22 @@ export default defineToolI18n<Strings>({
     close: '閉じる',
     viewerHint: 'カードの上をなぞると、ホロがきらめきます',
     shareTitle: 'シェア',
-    notice: 'パックのデータはブラウザとシェアリンクの中だけにあり、サーバーには送られません。',
+    notice:
+      'ふつうのパックのリンクはパックをまるごと URL に入れるので、サーバーには送られません。「短縮リンク」を押したときだけ、パックをブラウザの中で暗号化してから当サイトのサーバーに保存し、シェアリンクを開くためだけに使います。復号の鍵は短縮リンクの中にしかなく、当サイトは中身を見ることも使うこともありません。',
+    useIcons: 'カードにオープンソースのアイコンを使う（Lucide・Tabler）',
+    iconSearchTitle: 'カードのアイコンを探す',
+    iconSearchHint: '英語で検索します（例：cat、pizza、coffee）。タップするとアイコン名をコピーするので、カードの "icon" に貼ります。"iconColor" で色も指定できます（例："#ffd54a"）。',
+    iconSearchPlaceholder: '英語で入力（例：cat）',
+    copyShort: '短縮リンクをコピー',
+    shortNotice: '短縮リンクは暗号化したパックを当サイトのサーバーに保存します。半年間だれも開かなければ自動で削除されます。',
+    termsTitle: 'ご利用にあたって',
+    terms: [
+      'パックの内容は作成者が作り、責任を持つものです。当サイトは事前に確認しておらず、当サイトの考えを表すものでもありません。',
+      '違法・性的・暴力的・差別的な内容、いじめや詐欺につながる内容は作らず、シェアもしないでください。他人の個人情報や、本人の同意のない実在の人物の情報も入れないでください。',
+      '著作権と商標を尊重し、他人の作品・キャラクター・ブランドを自分のものとして公開しないでください。',
+      '短縮リンクのパックは暗号化されており当サイトは中身を読めませんが、通報や法的な要請があった場合は該当する短縮リンクのデータを削除することがあります。',
+      'ルールに反するものや大量に悪用された短縮リンクは、予告なく削除することがあります。本ツールは現状のまま提供され、リンクがずっと使えることは保証しません。',
+    ],
     client: {
       tear: 'パックを開ける',
       flip: 'めくる',
@@ -271,7 +327,7 @@ export default defineToolI18n<Strings>({
       progress: 'コレクション {have}/{total}',
       applied: '適用しました',
       copied: 'コピーしました',
-      tooLong: 'パックが大きすぎてリンクに入りません。カードを減らすか説明を短くしてください。この端末では引けます。',
+      tooLong: 'パックが大きすぎてふつうのリンクに入りません。「短縮リンク」でシェアするか、カードを減らす・説明を短くしてください。この端末では引けます。',
       noBrowser: 'このブラウザは古いため、シェアされたパックを開けません。最新の Chrome・Safari・Edge でお試しください。',
       brokenLink: 'シェアリンクが壊れているため、テンプレートのパックを表示しています。',
       issues: {
@@ -309,6 +365,13 @@ export default defineToolI18n<Strings>({
       limitNote: 'このパックは1人 {n} 枚まで。何が出るかは運しだい！',
       lockedTitle: '引き終わりました！',
       lockedHint: 'このパックは1人 {n} 枚まで。もっと遊びたいなら、自分でパックを作って友だちにシェアしよう。',
+      makeShort: '短縮リンクにする',
+      shortCopied: '短縮リンクをコピーしました',
+      shortFail: '短縮リンクを作れませんでした。少し待ってからもう一度試すか、ふつうのリンクを使ってください。',
+      shortMissing: 'この短縮リンクのパックが見つかりません。リンクが途中で切れているか、半年間開かれずに削除された可能性があります。テンプレートのパックを表示しています。',
+      iconCopied: '{v} をコピーしました',
+      iconMissing: '{n} 枚目のアイコン「{v}」が見つからないので、絵文字を使います。',
+      iconNone: '合うアイコンがありません。別の英単語で試してください。',
     },
   },
 });
