@@ -527,17 +527,19 @@ export function toJson(pack: CustomPack): string {
 /** The AI prompt. With icons, every card also names an open-source icon (icons.ts), keeping the emoji as a fallback. */
 export function promptFor(lang: 'zh' | 'ja', theme: string, count: number, icons = false): string {
   const t = theme.trim() || (lang === 'ja' ? '（ここにテーマ）' : '（在這裡填主題）');
-  const iconFieldJa = icons ? ', "icon": "カードのアイコン名（例：cat、pizza、tabler:bowl-chopsticks）", "iconColor": "#アイコンの色（省略可、省略すると白）"' : '';
+  const iconFieldJa = icons ? ', "icon": "カードのアイコン名（省略可。入れるとアイコン、入れなければ絵文字が絵になる。例：cat、pizza、tabler:bowl-chopsticks）", "iconColor": "#アイコンの色（省略可、省略すると白）"' : '';
   const iconRulesJa = icons
     ? `
+- カードの絵は絵文字でもアイコンでも自由に選んでよく、まぜてもよい。絵文字のほうが合うカードは icon を省略する。
 - icon には、オープンソースのアイコン集 Lucide（https://lucide.dev/icons）または Tabler Icons（https://tabler.io/icons）に実在するアイコン名を入れる。英小文字で、単語は - でつなぐ（例：cat、ice-cream-cone、gamepad-2）。
 - 名前だけなら Lucide から探す。Tabler のアイコンを使うときは「tabler:」を前につける（例：tabler:bowl-chopsticks、tabler:pig-money）。
 - 存在するか自信がない名前は作らない。合うアイコンがなければ icon は省略する。emoji は全カードに必ず入れる（アイコンが見つからないときの代わりになる）。
 - iconColor は省略してよい（白）。入れるなら #RRGGBB で、背景に埋もれない明るい色にする。`
     : '';
-  const iconFieldZh = icons ? ', "icon": "卡面圖示名稱（例如 cat、pizza、tabler:bowl-chopsticks）", "iconColor": "#圖示顏色（可省略，預設白色）"' : '';
+  const iconFieldZh = icons ? ', "icon": "卡面圖示名稱（可省略；有填就顯示圖示，沒填就顯示 emoji。例如 cat、pizza、tabler:bowl-chopsticks）", "iconColor": "#圖示顏色（可省略，預設白色）"' : '';
   const iconRulesZh = icons
     ? `
+- 卡面要用 emoji 還是圖示可以自由選，混著用也可以；用 emoji 比較生動的卡就不要填 icon。
 - icon 填開源圖示庫 Lucide（https://lucide.dev/icons）或 Tabler Icons（https://tabler.io/icons）裡真的存在的圖示名稱：全小寫英文，單字之間用 - 連接（例如 cat、ice-cream-cone、gamepad-2）。
 - 只寫名稱會先找 Lucide；要用 Tabler 的圖示，名稱前面加「tabler:」（例如 tabler:bowl-chopsticks、tabler:pig-money）。
 - 不確定名稱存不存在就不要編造；找不到合適的圖示就省略 icon。每張卡都一定要填 emoji，圖示找不到時會改用 emoji。

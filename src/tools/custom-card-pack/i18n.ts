@@ -170,7 +170,7 @@ export default defineToolI18n<Strings>({
     shareTitle: '分享',
     notice:
       '一般的卡包連結會把整個卡包放在網址裡，不會上傳到伺服器。只有在你按「短網址」時，卡包才會先在你的瀏覽器裡加密，再存到本站伺服器，只用來讓朋友打開分享連結；解密的鑰匙只在短網址裡，本站看不到也不會使用卡包內容。',
-    useIcons: '卡面用開源圖示（Lucide、Tabler）',
+    useIcons: '卡面也可以用開源圖示（Lucide、Tabler），和 emoji 自由搭配',
     iconSearchTitle: '找卡面圖示',
     iconSearchHint: '用英文搜尋，例如 cat、pizza、coffee。點一下就會複製圖示名稱，貼到卡片的 "icon" 欄位；"iconColor" 可以設定顏色（例如 "#ffd54a"）。',
     iconSearchPlaceholder: '輸入英文，例如 cat',
@@ -297,7 +297,7 @@ export default defineToolI18n<Strings>({
     shareTitle: 'シェア',
     notice:
       'ふつうのパックのリンクはパックをまるごと URL に入れるので、サーバーには送られません。「短縮リンク」を押したときだけ、パックをブラウザの中で暗号化してから当サイトのサーバーに保存し、シェアリンクを開くためだけに使います。復号の鍵は短縮リンクの中にしかなく、当サイトは中身を見ることも使うこともありません。',
-    useIcons: 'カードにオープンソースのアイコンを使う（Lucide・Tabler）',
+    useIcons: 'カードの絵にオープンソースのアイコンも使う（Lucide・Tabler、絵文字とまぜて OK）',
     iconSearchTitle: 'カードのアイコンを探す',
     iconSearchHint: '英語で検索します（例：cat、pizza、coffee）。タップするとアイコン名をコピーするので、カードの "icon" に貼ります。"iconColor" で色も指定できます（例："#ffd54a"）。',
     iconSearchPlaceholder: '英語で入力（例：cat）',
