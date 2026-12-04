@@ -4,6 +4,7 @@ import SiteHeader from '../components/SiteHeader.astro';
 import SiteFooter from '../components/SiteFooter.astro';
 import SearchDialog from '../components/SearchDialog.astro';
 import { absoluteUrl, ads, analytics, getBrand, site } from '../config/site';
+import { isGoogleIndexable } from '../config/google-index';
 import { hreflangLinks, type Alternates } from '../i18n/alternates';
 import { DEFAULT_LOCALE, LOCALE_INFO, LOCALES, localePath, type Locale } from '../i18n/locales';
 import { getUi } from '../i18n/ui';
@@ -52,7 +53,13 @@ const fullTitle = title ? `${title}${brand.titleSeparator}${brand.name}` : `${br
 const canonical = absoluteUrl(path);
 const image = absoluteUrl(ogImage ?? `/og/${locale}/default.png`);
 const structured = jsonLd.filter(Boolean);
-const hreflangs = noindex ? [] : hreflangLinks(alternates, absoluteUrl);
+// Pages in GOOGLE_NOINDEX stay indexable for other engines; only Googlebot is told to skip them.
+const googleIndexable = !noindex && isGoogleIndexable(path);
+// A page Google may index never points hreflang at a version Google is told to skip.
+const hreflangAlternates: Alternates = googleIndexable
+  ? (Object.fromEntries(Object.entries(alternates).filter(([, p]) => p && isGoogleIndexable(p))) as Alternates)
+  : alternates;
+const hreflangs = noindex ? [] : hreflangLinks(hreflangAlternates, absoluteUrl);
 const ogAlternateLocales = LOCALES.filter((l) => l !== locale && alternates[l]).map((l) => LOCALE_INFO[l].ogLocale);
 const manifest = localePath(locale, '/manifest.webmanifest');
 ---
@@ -67,6 +74,7 @@ const manifest = localePath(locale, '/manifest.webmanifest');
     <link rel="canonical" href={canonical} />
     {hreflangs.map((l) => <link rel="alternate" hreflang={l.hreflang} href={l.href} />)}
     {noindex && <meta name="robots" content="noindex, follow" />}
+    {!noindex && !googleIndexable && <meta name="googlebot" content="noindex, follow" />}
     <meta name="color-scheme" content="light" />
     <meta name="theme-color" content="#ffffff" />
     <link rel="icon" href="/favicon-48.png" sizes="48x48" type="image/png" />

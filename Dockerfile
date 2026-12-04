@@ -27,7 +27,7 @@ ENV PUBLIC_ADSENSE_CLIENT=$PUBLIC_ADSENSE_CLIENT \
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
-RUN npm test && npm run build
+RUN npm test && npm run build && npm run check:index
 
 FROM nginx:1.29-alpine
 COPY nginx.conf /etc/nginx/conf.d/default.conf
