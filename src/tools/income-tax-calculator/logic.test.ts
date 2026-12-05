@@ -95,9 +95,9 @@ describe('calculateTax — married', () => {
     expect(r.basicLivingDiff).toBe(213_000 * 6 - (97_000 * 4 + 145_500 * 2 + 262_000));
     expect(r.tax).toBe(0);
   });
-  it('115 年度 uses the 220,000 基本生活費 estimate (not yet official)', () => {
+  it('115 年度 uses the official 220,000 基本生活費', () => {
     expect(y115.basicLiving).toBe(220_000);
-    expect(y115.basicLivingOfficial).toBe(false);
+    expect(y115.basicLivingOfficial).toBe(true);
     const r = calc({ year: '115', married: true, salarySelf: 600_000, salarySpouse: 500_000, dependents: 2, seniorDependents: 2 });
     expect(r.basicLivingDiff).toBe(220_000 * 6 - (101_000 * 4 + 151_500 * 2 + 272_000));
   });
@@ -129,4 +129,23 @@ describe('validateTax', () => {
       expect(calculateTax({ ...base, ...patch })).toBeNull();
     },
   );
+});
+
+describe('115 年度 minor-child exemption', () => {
+  it('adds 50% exemption per minor child from 115 年度', () => {
+    // 財政部 rules: dual income 90 萬 each, two children under 6 → 9,700 (main-session check 2026-12-05)
+    const r = calc({ year: '115', married: true, salarySelf: 900_000, salarySpouse: 900_000, dependents: 2, minorChildren: 2, preschool: 2 });
+    expect(r.tax).toBe(9_700);
+    const withMinor = calc({ year: '115', married: false, salarySelf: 800_000, dependents: 1, minorChildren: 1, itemized: 300_000 });
+    const without = calc({ year: '115', married: false, salarySelf: 800_000, dependents: 1, minorChildren: 0, itemized: 300_000 });
+    expect(withMinor.parts[0].net).toBe(without.parts[0].net - 50_500);
+  });
+  it('does not apply to 114 年度', () => {
+    const a = calc({ year: '114', dependents: 1, minorChildren: 1, salarySelf: 800_000 });
+    const b = calc({ year: '114', dependents: 1, minorChildren: 0, salarySelf: 800_000 });
+    expect(a.tax).toBe(b.tax);
+  });
+  it('rejects more minor children than dependents', () => {
+    expect(validateTax({ ...base, dependents: 1, minorChildren: 2 })).not.toBeNull();
+  });
 });

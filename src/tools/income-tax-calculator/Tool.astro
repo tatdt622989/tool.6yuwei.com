@@ -47,6 +47,12 @@
     <div class="field">
       <label for="tx-dep">受扶養親屬（未滿 70 歲）人數</label>
       <input id="tx-dep" type="text" inputmode="numeric" autocomplete="off" value="0" />
+      <span class="hint">子女、兄弟姊妹等，未成年子女也算在這裡。</span>
+    </div>
+    <div class="field">
+      <label for="tx-minor">其中未成年子女人數</label>
+      <input id="tx-minor" type="text" inputmode="numeric" autocomplete="off" value="0" />
+      <span class="hint">115 年度起，受扶養未成年子女免稅額增加 50%（每人 151,500 元）。</span>
     </div>
     <div class="field">
       <label for="tx-dep70">受扶養 70 歲以上直系尊親屬人數</label>
@@ -124,7 +130,7 @@
   const root = $('[data-tool="income-tax-calculator"]');
   const years = $$<HTMLInputElement>('input[name="tx-year"]', root);
   const statuses = $$<HTMLInputElement>('input[name="tx-status"]', root);
-  const textIds = ['salary', 'salary2', 'interest', 'other', 'dep', 'dep70', 'itemized', 'rent', 'disabled', 'preschool', 'tuition', 'ltc', 'basic'] as const;
+  const textIds = ['salary', 'salary2', 'interest', 'other', 'dep', 'minor', 'dep70', 'itemized', 'rent', 'disabled', 'preschool', 'tuition', 'ltc', 'basic'] as const;
   type TextId = (typeof textIds)[number];
   const fields = Object.fromEntries(textIds.map((id) => [id, $<HTMLInputElement>(`#tx-${id}`, root)])) as Record<TextId, HTMLInputElement>;
   const senior = $<HTMLInputElement>('#tx-senior', root);
@@ -165,6 +171,7 @@
       seniorSelf: senior.checked,
       seniorSpouse: senior2.checked,
       dependents: num('dep'),
+      minorChildren: num('minor'),
       seniorDependents: num('dep70'),
       interest: num('interest'),
       otherIncome: num('other'),

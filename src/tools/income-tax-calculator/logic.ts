@@ -5,10 +5,10 @@
  *   長期照顧特別扣除額依 114.12 三讀修正所得稅法第 17 條提高為 180,000 元並自 114 年度適用。
  *   來源：財政部北區國稅局「114 年度綜合所得稅結算申報實務」（115.4.21），https://www.dot.gov.tw/multiplehtml/06afbfc0e60e4ccb88f3f7f956aaacc7
  * 115 年度（2026 年所得、2027 年 5 月申報）：財政部 114.11.27 公告（CPI 累計漲幅 4.13% 達 3%，免稅額、標準扣除額、
- *   薪資與身障特別扣除額及課稅級距調高）。115 年度基本生活費財政部尚未正式公告（每年 11 月底公告）：
- *   依納稅者權利保護法第 4 條以主計總處公布之 2025 年每人可支配所得中位數 366,841 元 × 60% ≈ 220,105 元，
- *   財政部 2026-08-14 表示估為 220,000 元、以年底公告為準（中央社 https://www.cna.com.tw/news/ahel/202608140267.aspx），
- *   暫以 220,000 元預設並可自行修改。
+ *   薪資與身障特別扣除額及課稅級距調高）。基本生活費 220,000 元（財政部 115.12.1 公告，
+ *   https://www.mof.gov.tw/singlehtml/384fb3077bb349ea973e7fc6f13b6974?cntId=eaa048b49f3e42b6a31f9851fc907866）。
+ *   所得稅法第 17 條第 1 項第 1 款第 2 目：受納稅義務人扶養之未成年子女，免稅額增加 50%，自 115 年 1 月 1 日起適用
+ *   （同一新聞稿；第 126 條「一百十五年八月二十一日修正之條文，自一百十五年一月一日施行」），即 101,000 × 1.5 = 151,500 元。
  * 116 年度（2027 年所得）免稅額、扣除額與級距依例於 2026 年 11 月底公告，截至 2026-10-29 尚未公告，故未列入。
  */
 export interface Bracket {
@@ -25,6 +25,8 @@ export interface TaxYear {
   filed: string;
   exemption: number;
   exemptionSenior: number;
+  /** 受扶養未成年子女免稅額加成比例（115 年度起 0.5）。 */
+  minorChildBonus: number;
   standardSingle: number;
   standardMarried: number;
   salaryDeduction: number;
@@ -59,6 +61,7 @@ export const TAX_YEARS: Record<TaxYear['id'], TaxYear> = {
     filed: '2026 年 5 月申報',
     exemption: 97_000,
     exemptionSenior: 145_500,
+    minorChildBonus: 0,
     standardSingle: 131_000,
     standardMarried: 262_000,
     salaryDeduction: 218_000,
@@ -79,6 +82,7 @@ export const TAX_YEARS: Record<TaxYear['id'], TaxYear> = {
     filed: '2027 年 5 月申報',
     exemption: 101_000,
     exemptionSenior: 151_500,
+    minorChildBonus: 0.5,
     standardSingle: 136_000,
     standardMarried: 272_000,
     salaryDeduction: 227_000,
@@ -90,7 +94,7 @@ export const TAX_YEARS: Record<TaxYear['id'], TaxYear> = {
     longTermCare: 180_000,
     rentDeduction: 180_000,
     basicLiving: 220_000,
-    basicLivingOfficial: false,
+    basicLivingOfficial: true,
     brackets: brackets([610_000, 1_380_000, 2_770_000, 5_190_000]),
   },
 };
@@ -116,6 +120,8 @@ export interface TaxInput {
   seniorSpouse: boolean;
   /** 一般受扶養親屬人數（子女、兄弟姊妹等）。 */
   dependents: number;
+  /** dependents 之中，未成年子女人數（115 年度起免稅額增加 50%）。 */
+  minorChildren?: number;
   /** 年滿 70 歲受扶養直系尊親屬人數。 */
   seniorDependents: number;
   /** 利息所得（存款、債券等）。 */
@@ -177,12 +183,13 @@ export const METHOD_LABEL: Record<TaxMethod, string> = {
 
 export function validateTax(input: TaxInput): string | null {
   const money = [input.salarySelf, input.salarySpouse, input.interest, input.otherIncome, input.itemized, input.rent];
-  const counts = [input.dependents, input.seniorDependents, input.disabled, input.preschool, input.tuition, input.longTermCare];
+  const counts = [input.dependents, input.minorChildren ?? 0, input.seniorDependents, input.disabled, input.preschool, input.tuition, input.longTermCare];
   if (![...money, ...counts].every(Number.isFinite)) return '請輸入完整的數字。';
   if (money.some((v) => v < 0)) return '金額不可為負數。';
   if (counts.some((v) => !Number.isInteger(v) || v < 0 || v > 20)) return '人數請輸入 0 到 20 的整數。';
   if (input.basicLiving !== undefined && (!Number.isFinite(input.basicLiving) || input.basicLiving < 0))
     return '基本生活費請輸入 0 或正數。';
+  if ((input.minorChildren ?? 0) > input.dependents) return '未成年子女人數不可超過受扶養親屬（未滿 70 歲）人數。';
   const people = 1 + (input.married ? 1 : 0) + input.dependents + input.seniorDependents;
   if (input.disabled > people || input.longTermCare > people) return '身心障礙或長照人數不可超過申報戶人數。';
   if (input.preschool + input.tuition > people) return '幼兒與大專子女人數不可超過申報戶人數。';
@@ -208,6 +215,7 @@ function pool(input: TaxInput, y: TaxYear, includeWealthTested: boolean): Pool {
     (input.seniorSelf ? y.exemptionSenior : y.exemption) +
     (input.married ? (input.seniorSpouse ? y.exemptionSenior : y.exemption) : 0) +
     input.dependents * y.exemption +
+    Math.round((input.minorChildren ?? 0) * y.exemption * y.minorChildBonus) +
     input.seniorDependents * y.exemptionSenior;
   const standard = input.married ? y.standardMarried : y.standardSingle;
   const itemizedWins = input.itemized > standard;
