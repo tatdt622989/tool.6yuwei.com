@@ -136,6 +136,16 @@ const manifest = localePath(locale, '/manifest.webmanifest');
               window.gtag = function () {
                 dataLayer.push(arguments);
               };
+              // EEA, UK and Switzerland: no analytics or ad cookies until the visitor answers the
+              // AdSense GDPR message (Google-certified CMP), which updates these consent states.
+              gtag('consent', 'default', {
+                analytics_storage: 'denied',
+                ad_storage: 'denied',
+                ad_user_data: 'denied',
+                ad_personalization: 'denied',
+                region: ['AT', 'BE', 'BG', 'HR', 'CY', 'CZ', 'DK', 'EE', 'FI', 'FR', 'DE', 'GR', 'HU', 'IE', 'IT', 'LV', 'LT', 'LU', 'MT', 'NL', 'PL', 'PT', 'RO', 'SK', 'SI', 'ES', 'SE', 'IS', 'LI', 'NO', 'GB', 'CH'],
+                wait_for_update: 500,
+              });
               gtag('js', new Date());
               // Report only the path plus utm_* campaign tags: some tools keep personal data in
               // the query or #fragment (birth dates, scratch-card messages), which must not reach
