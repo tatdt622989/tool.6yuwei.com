@@ -20,6 +20,9 @@
 // revealed; method = invite for a guest's own link, else the host's mode) and
 // gift_make_own (a guest started their own draw).
 //
+// vacuum-chamber sends vacuum_run (the pump started; method = single | duel, item_id = what is in it) and share
+// (content_type = teaser, method = native | copy) for the picture that asks friends to guess.
+//
 // youtuber-gacha sends gacha_draw (a pack was opened; count = 1 | 10, tier = biggest channel size XL | L | M | S,
 // pack = category, method = swipe | button | tap, via = direct | shared_link), gacha_reveal (every card is face up),
 // gacha_zoom (a 10-pull card was zoomed), gacha_channel_open (a card's YouTube channel was opened; source = reveal |

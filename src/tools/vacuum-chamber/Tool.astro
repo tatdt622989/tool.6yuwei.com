@@ -1,0 +1,1213 @@
+---
+// A vacuum chamber in 3D, all in the browser. The page with its thumbnails comes first; three.js and the chamber load
+// once the page has settled (or at the first touch, with data saver on).
+import type { ImageMetadata } from 'astro';
+import { i18nAttrs, pickStrings, type ToolProps } from '../../i18n/tool';
+import { formatInteger } from '../../i18n/format';
+import i18n from './i18n';
+import { CHAMBER_ITEMS, PEAKS, STOPS, landmarkAt, roundAltitude } from './logic';
+
+type Props = ToolProps;
+const { locale = 'zh-TW' } = Astro.props;
+const s = pickStrings(i18n, locale);
+/** Pictures of the real 3D models, made with the dev server's ?thumbs mode (see dev.ts). */
+const thumbs = import.meta.glob<ImageMetadata>('./thumbs/*.webp', { eager: true, import: 'default' });
+const thumb = (id: string) => thumbs[`./thumbs/${id}.webp`]?.src;
+/** The empty chamber, shown until the 3D stage has loaded (one for phones, one for wide screens). */
+const poster = thumb('poster');
+const posterWide = thumb('poster-wide');
+const peak = PEAKS[locale];
+const stops = [peak, ...STOPS].map((m) => ({
+  m,
+  label: `${s.client.places[landmarkAt(m, peak)]} ${formatInteger(s.client.us ? roundAltitude(m * 3.28084) : m, locale)} ${s.client.metres}`,
+}));
+const MODES = ['single', 'duel'] as const;
+const SPEEDS = [
+  ['0.5', s.speeds.slow],
+  ['1', s.speeds.normal],
+  ['2', s.speeds.fast],
+] as const;
+---
+
+<div class="tool vc" data-tool="vacuum-chamber" data-peak={peak} {...i18nAttrs(locale, s.client)}>
+  <div class="vc-display" aria-live="off">
+    <div class="vc-cell" id="vc-left"><span class="vc-label"></span><strong></strong></div>
+    <div class="vc-cell" id="vc-mid"><span class="vc-label"></span><strong></strong></div>
+    <div class="vc-cell" id="vc-right"><span class="vc-label"></span><strong></strong></div>
+    <span class="vc-bar" aria-hidden="true"><i id="vc-bar"></i></span>
+  </div>
+
+  <div class="vc-stage is-loading" id="vc-stage">
+    <picture class="vc-poster" aria-hidden="true">
+      {posterWide && <source media="(min-width: 700px)" srcset={posterWide} />}
+      {poster && <img src={poster} alt="" decoding="async" />}
+    </picture>
+    <div class="vc-loading" aria-live="polite"><span class="vc-spinner" aria-hidden="true"></span>{s.loading}</div>
+    <canvas class="vc-canvas" id="vc-canvas" role="img" aria-label={s.stageAria}></canvas>
+    <div class="vc-tags" id="vc-tags" aria-hidden="true" hidden><b class="vc-letter is-a">A</b><b class="vc-letter is-b">B</b></div>
+    <button class="vc-view" type="button" id="vc-view" title={s.view}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5h3.2L9 6h6l1.8 2.5H20v10H4zM12 10.2a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"></path></svg>
+      <span class="visually-hidden">{s.view}</span>
+      <span id="vc-view-name">{s.client.views.front}</span>
+    </button>
+    <button class="vc-sound" type="button" id="vc-sound" aria-pressed="true" aria-label={s.sound} title={s.sound}>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"></path>
+        <path class="on" d="M16.5 9a4.5 4.5 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"></path>
+        <path class="off" d="M17 9.5l5 5m0-5l-5 5"></path>
+      </svg>
+    </button>
+    <div class="vc-result" id="vc-result" aria-live="polite" hidden></div>
+    <p class="vc-unsupported" id="vc-unsupported" hidden>{s.unsupported}</p>
+  </div>
+
+  <div class="vc-deck">
+    <button class="vc-side-key" type="button" id="vc-reset" disabled>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7M20 3v4.5h-4.5"></path></svg>
+      {s.reset}
+    </button>
+    <button class="vc-go" type="button" id="vc-go" data-state="ready">{s.client.go.ready}</button>
+    <button class="vc-side-key" type="button" id="vc-ask" disabled>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4m-4 3.5L12 3.5l4 4M5 12v6.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V12"></path></svg>
+      {s.ask}
+    </button>
+  </div>
+  <p class="vc-why" id="vc-why" aria-live="polite" hidden></p>
+
+  <div class="vc-tray">
+    <div class="vc-tray-head">
+      <div class="vc-seg" role="radiogroup" aria-label={s.modeAria}>
+        {
+          MODES.map((m, i) => (
+            <label>
+              <input type="radio" name="vc-mode" value={m} checked={i === 0} />
+              <span>{s.modes[m]}</span>
+            </label>
+          ))
+        }
+      </div>
+      <div class="vc-swap" id="vc-swap" hidden>
+        <span class="vc-label" id="vc-swap-label">{s.swap}</span>
+        <div class="vc-seg vc-sides" role="radiogroup" aria-labelledby="vc-swap-label">
+          <label class="is-a"><input type="radio" name="vc-side" value="0" /><span>A</span></label>
+          <label class="is-b"><input type="radio" name="vc-side" value="1" checked /><span>B</span></label>
+        </div>
+      </div>
+    </div>
+    <div class="vc-tiles" role="group" aria-label={s.itemsAria}>
+      {
+        CHAMBER_ITEMS.map((id, i) => (
+          <button type="button" class="vc-tile" data-item={id} aria-pressed={i === 0 ? 'true' : 'false'}>
+            <img src={thumb(id)} alt="" width="192" height="192" decoding="async" draggable="false" />
+            <span>{s.client.items[id]}</span>
+            <b class="vc-badge" hidden />
+          </button>
+        ))
+      }
+    </div>
+    <p class="vc-hint" id="vc-hint" aria-live="polite" hidden></p>
+  </div>
+
+  <div class="vc-settings">
+    <div class="vc-set">
+      <span class="vc-label" id="vc-speed-label">{s.speed}</span>
+      <div class="vc-seg" role="radiogroup" aria-labelledby="vc-speed-label">
+        {
+          SPEEDS.map(([v, label]) => (
+            <label>
+              <input type="radio" name="vc-speed" value={v} checked={v === '1'} />
+              <span>{label}</span>
+            </label>
+          ))
+        }
+      </div>
+    </div>
+    <label class="vc-set">
+      <span class="vc-label">{s.stop}</span>
+      <select id="vc-stop">
+        <option value="0">{s.noStop}</option>
+        {stops.map(({ m, label }) => <option value={m}>{label}</option>)}
+      </select>
+    </label>
+    <label class="vc-set"><span class="vc-label">{s.slowMotion}</span><input class="vc-switch" type="checkbox" role="switch" id="vc-slow" /></label>
+  </div>
+  <p class="vc-note">{s.note}</p>
+
+  <dialog class="vc-dialog" id="vc-dialog" aria-labelledby="vc-dialog-h">
+    <div class="vc-dialog-head">
+      <h2 id="vc-dialog-h">{s.askTitle}</h2>
+      <button class="vc-close" type="button" id="vc-close" aria-label={s.close}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+      </button>
+    </div>
+    <img class="vc-teaser" id="vc-teaser" alt="" width="1080" height="1350" />
+    <p>{s.askNote}</p>
+    <div class="vc-dialog-actions">
+      <button class="vc-key is-main" type="button" id="vc-share" hidden>{s.share}</button>
+      <button class="vc-key" type="button" id="vc-copy">{s.copyLink}</button>
+      <button class="vc-key" type="button" id="vc-save">{s.saveImage}</button>
+    </div>
+  </dialog>
+</div>
+
+<script>
+  import { $, $$, copyText, downloadBlob, flashButton } from '../../lib/client';
+  import { track as trackEvent } from '../../lib/analytics';
+  import { formatInteger, t } from '../../i18n/format';
+  import { readI18n } from '../../i18n/client';
+  import { P0, altitudeOf, duelRival, duelWinner, formatPressure, landmarkAt, lineupQuery, parseLineup, pumpProgress, roundAltitude, type ItemId, type Mode } from './logic';
+  import type { Reading } from './props/parts';
+  import type { Stage, Status, View } from './stage';
+  import type { ClipDesk } from './dev';
+  import type { Strings } from './i18n';
+
+  /** Duel sides: amber A on the left, cyan B on the right, the same everywhere. */
+  const SIDE_COLORS = ['#ffb020', '#36c5f0'] as const;
+  const SIDE_TAGS = ['A', 'B'] as const;
+  const VIEWS: View[] = ['front', 'side', 'top'];
+
+  const root = $('[data-tool="vacuum-chamber"]');
+  const { locale, s } = readI18n<Strings['client']>(root);
+  const peak = Number(root.dataset.peak);
+  const stageEl = $('#vc-stage', root);
+  const canvas = $<HTMLCanvasElement>('#vc-canvas', root);
+  const go = $<HTMLButtonElement>('#vc-go', root);
+  const reset = $<HTMLButtonElement>('#vc-reset', root);
+  const ask = $<HTMLButtonElement>('#vc-ask', root);
+  const why = $('#vc-why', root);
+  const bar = $('#vc-bar', root);
+  const cells = ['left', 'mid', 'right'].map((id) => {
+    const el = $(`#vc-${id}`, root);
+    return { el, label: $('.vc-label', el), value: $('strong', el) };
+  });
+  const tagsEl = $('#vc-tags', root);
+  const tags = $$('.vc-letter', tagsEl);
+  const resultEl = $('#vc-result', root);
+  const modes = $$<HTMLInputElement>('input[name="vc-mode"]', root);
+  const sideRadios = $$<HTMLInputElement>('input[name="vc-side"]', root);
+  const speeds = $$<HTMLInputElement>('input[name="vc-speed"]', root);
+  const slow = $<HTMLInputElement>('#vc-slow', root);
+  const stop = $<HTMLSelectElement>('#vc-stop', root);
+  const soundBtn = $<HTMLButtonElement>('#vc-sound', root);
+  const viewBtn = $<HTMLButtonElement>('#vc-view', root);
+  const hint = $('#vc-hint', root);
+  const dialog = $<HTMLDialogElement>('#vc-dialog', root);
+  const teaserImg = $<HTMLImageElement>('#vc-teaser', root);
+  const shareBtn = $<HTMLButtonElement>('#vc-share', root);
+  const copyBtn = $<HTMLButtonElement>('#vc-copy', root);
+  const tiles = $$<HTMLButtonElement>('.vc-tile', root).map((el) => ({ el, id: el.dataset.item as ItemId, badge: $('.vc-badge', el), img: $<HTMLImageElement>('img', el) }));
+
+  let stage: Stage | null = null;
+  let booting: Promise<void> | null = null;
+  /** The main button was pressed before the stage was there: starts by itself once it is. */
+  let queued = false;
+  let mode: Mode = 'single';
+  let item: ItemId = 'marshmallow';
+  let duel: [ItemId, ItemId] = ['marshmallow', 'foam'];
+  /** Which side of a duel the next pick replaces. */
+  let slot = 1;
+  let status: Status = 'ready';
+  let kPa = P0;
+  let readings: Reading[] = [];
+  let peaks: number[] = [1, 1];
+  let view: View = 'front';
+  let sfx: typeof import('./sfx') | null = null;
+  /** This run before anything happened, for the picture to friends. */
+  let photo: HTMLCanvasElement | null = null;
+  let teaser: { file: File; url: string; text: string } | null = null;
+  /** Dev server with ?rec only: records each run as a clip. */
+  let clips: ClipDesk | null = null;
+
+  const lineup = (): ItemId[] => (mode === 'duel' ? [...duel] : [item]);
+
+  function canUse3D(): boolean {
+    try {
+      const gl = document.createElement('canvas').getContext('webgl2', { failIfMajorPerformanceCaveat: true });
+      if (!gl) return false;
+      gl.getExtension('WEBGL_lose_context')?.loseContext();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function unsupported() {
+    stageEl.classList.remove('is-loading', 'is-fetching');
+    stageEl.classList.add('is-off');
+    $('#vc-unsupported', root).hidden = false;
+    for (const b of [go, reset, ask]) b.disabled = true;
+  }
+
+  // ----- Display -----
+
+  const times = (x: number) => `×${x < 9.95 ? x.toFixed(1) : Math.round(x)}`;
+
+  function altitude(): { place: string; height: string } {
+    // Stopped at a chosen height: that height as it is written, not rounded.
+    const m = altitudeOf(kPa);
+    const set = Number(stop.value);
+    if (set && !s.us && Math.abs(m - set) < 1) return { place: s.places[landmarkAt(set, peak)], height: `${formatInteger(set, locale)} ${s.metres}` };
+    return { place: s.places[landmarkAt(m, peak)], height: `${formatInteger(roundAltitude(s.us ? m * 3.28084 : m), locale)} ${s.metres}` };
+  }
+
+  function readingText(r: Reading): string {
+    if (r.kind === 'size') return r.value > 0 ? times(r.value) : s.burst;
+    if (r.kind === 'temp') return s.us ? `${Math.round(r.value * 1.8 + 32)}°F` : `${Math.round(r.value)}°C`;
+    return `${Math.round(r.value * 100)}%`;
+  }
+
+  function setCell(i: number, label: string, value: string) {
+    const c = cells[i];
+    if (c.label.textContent !== label) c.label.textContent = label;
+    if (c.value.textContent !== value) c.value.textContent = value;
+  }
+
+  /** Pressure, height and what the thing itself is doing; in a duel, each side's biggest size round the pressure. */
+  function drawDisplay() {
+    const { place, height } = altitude();
+    if (mode === 'duel') {
+      duel.forEach((id, i) => setCell(i * 2, s.items[id], times(peaks[i] ?? 1)));
+      setCell(1, place, formatPressure(kPa));
+    } else {
+      const r = readings[0] ?? { kind: 'size', value: 1 };
+      setCell(0, s.pressure, formatPressure(kPa));
+      setCell(1, place, height);
+      setCell(2, s.readings[r.kind], readingText(r));
+    }
+    bar.style.transform = `scaleX(${pumpProgress(kPa).toFixed(3)})`;
+  }
+
+  function setStatus(st: Status) {
+    const was = status;
+    status = st;
+    go.textContent = s.go[st];
+    go.dataset.state = st;
+    go.disabled = st === 'venting';
+    if (st === 'ready') clearResult();
+    if (st === 'pumping' && was === 'ready') {
+      photo = stage?.snap() ?? null;
+      trackEvent('vacuum_run', { method: mode, item_id: lineup().join('-') });
+    }
+    if (st === 'vacuum' && mode === 'duel') showWinner();
+    if (st === 'done' && mode === 'single') {
+      // Nothing ever happens to a diamond, so its answer does not depend on how far the pump went.
+      why.textContent = stage?.happened()[0] || item === 'diamond' ? s.why[item] : s.held;
+      why.hidden = false;
+    }
+    if (import.meta.env.DEV) clips?.status(st, was);
+  }
+
+  function clearResult() {
+    why.hidden = resultEl.hidden = true;
+    for (const c of cells) c.el.classList.remove('is-win', 'is-lost');
+  }
+
+  function showWinner() {
+    const w = duelWinner(peaks[0] ?? 1, peaks[1] ?? 1);
+    [0, 1].forEach((i) => {
+      cells[i * 2].el.classList.toggle('is-win', w === i);
+      cells[i * 2].el.classList.toggle('is-lost', w !== null && w !== i);
+    });
+    const head = Object.assign(document.createElement('strong'), { textContent: w === null ? s.tie : t(s.win, { name: s.items[duel[w]] }) });
+    const img = w === null ? undefined : (tiles.find((x) => x.id === duel[w])?.img.cloneNode() as HTMLImageElement);
+    resultEl.style.setProperty('--side', w === null ? '#ffcf40' : SIDE_COLORS[w]);
+    resultEl.replaceChildren(...(img ? [img, head] : [head]));
+    resultEl.hidden = false;
+  }
+
+  function moveTags() {
+    if (!stage || mode !== 'duel') return;
+    stage.itemTops().forEach((p, i) => (tags[i].style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, calc(-100% - 8px))`));
+  }
+
+  // ----- What is in the chamber -----
+
+  function drawTray() {
+    const isDuel = mode === 'duel';
+    root.classList.toggle('is-duel', isDuel);
+    for (const tile of tiles) {
+      const on = isDuel ? SIDE_TAGS.filter((_, i) => duel[i] === tile.id) : [];
+      tile.el.setAttribute('aria-pressed', String(isDuel ? on.length > 0 : tile.id === item));
+      tile.badge.textContent = on.join('');
+      tile.badge.hidden = !on.length;
+      tile.el.style.setProperty('--on', on.length === 1 ? SIDE_COLORS[SIDE_TAGS.indexOf(on[0])] : '');
+    }
+    $('#vc-swap', root).hidden = tagsEl.hidden = !isDuel;
+    for (const r of sideRadios) r.checked = Number(r.value) === slot;
+    hint.hidden = !isDuel;
+    hint.textContent = isDuel ? t(s.duelHint, { side: SIDE_TAGS[slot] }) : '';
+  }
+
+  function place() {
+    peaks = [1, 1];
+    clearResult();
+    drawTray();
+    remember();
+    stage?.setLineup(lineup());
+    drawDisplay();
+  }
+
+  function pick(id: ItemId) {
+    if (mode === 'single') item = id;
+    else {
+      duel[slot] = id;
+      slot = 1 - slot;
+    }
+    place();
+  }
+
+  function setMode(m: Mode) {
+    mode = m;
+    if (m === 'duel') {
+      duel = [item, duelRival(item)];
+      slot = 1;
+    }
+    place();
+  }
+
+  function lineupUrl(): string {
+    const url = new URL(document.querySelector<HTMLLinkElement>('link[rel="canonical"]')?.href ?? location.pathname, location.href);
+    url.search = lineupQuery(mode, lineup(), Number(stop.value));
+    return url.href;
+  }
+
+  /** Keeps the address bar and the page's share buttons on what is in the chamber. */
+  function remember() {
+    const href = lineupUrl();
+    const q = new URLSearchParams(new URL(href).search);
+    // Whatever else the address carries (campaign tags, dev switches) stays.
+    for (const [k, v] of new URLSearchParams(location.search)) if (!['single', 'duel', 'stop'].includes(k)) q.append(k, v);
+    // Straight from the prototype: analytics wraps history.replaceState and would count every pick as a page view.
+    History.prototype.replaceState.call(history, history.state, '', `${location.pathname}?${q}${location.hash}`);
+    document.dispatchEvent(new CustomEvent('share-url', { detail: href }));
+  }
+
+  // ----- A picture for friends -----
+
+  async function makeTeaser() {
+    if (!stage) return;
+    // Once pumping, the picture from just before: never one that shows how it ended.
+    const shot = status === 'ready' ? stage.snap() : photo;
+    if (!shot) return;
+    const ids = lineup();
+    const url = new URL(lineupUrl());
+    const isDuel = mode === 'duel';
+    const question = isDuel ? s.askDuel : t(s.askSingle, { name: s.items[item] });
+    const { drawTeaser } = await import('../../lib/studio3d/teaser');
+    const picture = drawTeaser(shot, {
+      names: isDuel
+        ? [
+            { text: s.items[duel[0]], color: SIDE_COLORS[0] },
+            { text: '  vs  ', color: '#9ba5b4' },
+            { text: s.items[duel[1]], color: SIDE_COLORS[1] },
+          ]
+        : [{ text: s.toolName, color: '#f1f4f8' }],
+      question,
+      hidden: isDuel ? SIDE_COLORS.map((color) => ({ text: s.hidden, color })) : [{ text: s.hidden, color: '#f1f4f8' }],
+      call: s.call,
+      host: url.host,
+      font: getComputedStyle(root).fontFamily,
+    });
+    const blob = await new Promise<Blob | null>((done) => picture.toBlob(done, 'image/jpeg', 0.9));
+    if (!blob) return;
+    teaser = {
+      file: new File([blob], `vacuum-${ids.join('-')}.jpg`, { type: blob.type }),
+      url: url.href,
+      text: [isDuel ? ids.map((id) => s.items[id]).join(' vs ') : '', question, s.call].filter(Boolean).join(' '),
+    };
+    if (teaserImg.src) URL.revokeObjectURL(teaserImg.src);
+    teaserImg.src = URL.createObjectURL(blob);
+    teaserImg.alt = teaser.text;
+    shareBtn.hidden = typeof navigator.share !== 'function';
+    dialog.showModal();
+  }
+
+  ask.addEventListener('click', () => void makeTeaser());
+  $('#vc-close', root).addEventListener('click', () => dialog.close());
+  dialog.addEventListener('click', (e) => e.target === dialog && dialog.close());
+  shareBtn.addEventListener('click', () => {
+    if (!teaser) return;
+    const { file, url, text } = teaser;
+    // Apps that take a picture often drop the separate link field, so the link goes in the text.
+    const withImage = { files: [file], text: `${text} ${url}` };
+    navigator
+      .share(navigator.canShare?.(withImage) ? withImage : { text, url })
+      .then(() => trackEvent('share', { method: 'native', content_type: 'teaser' }))
+      .catch(() => {});
+  });
+  copyBtn.addEventListener('click', async () => {
+    if (!teaser || !(await copyText(`${teaser.text} ${teaser.url}`, { track: false }))) return;
+    flashButton(copyBtn);
+    trackEvent('share', { method: 'copy', content_type: 'teaser' });
+  });
+  $('#vc-save', root).addEventListener('click', () => teaser && downloadBlob(teaser.file, teaser.file.name));
+
+  // ----- Start -----
+
+  /** A friend's link opens with the same things in the chamber. */
+  function openLink() {
+    const linked = parseLineup(location.search);
+    if (linked) {
+      mode = linked.mode;
+      item = linked.ids[0];
+      if (mode === 'duel') duel = [linked.ids[0], linked.ids[1]];
+      for (const m of modes) m.checked = m.value === mode;
+      if ([...stop.options].some((o) => Number(o.value) === linked.stop)) stop.value = String(linked.stop);
+      document.dispatchEvent(new CustomEvent('share-url', { detail: lineupUrl() }));
+    }
+    drawTray();
+    drawDisplay();
+  }
+
+  /** Loads the 3D stage, once. */
+  const boot = () => (booting ??= start());
+
+  async function start() {
+    try {
+      const [mod, fx] = await Promise.all([import('./stage'), import('./sfx')]);
+      sfx = fx;
+      sfx.setMuted(soundBtn.getAttribute('aria-pressed') !== 'true');
+      stage = new mod.Stage(
+        stageEl,
+        canvas,
+        {
+          status: setStatus,
+          air(p, now, most) {
+            kPa = p;
+            readings = now;
+            peaks = most;
+            drawDisplay();
+          },
+          frame() {
+            moveTags();
+            if (import.meta.env.DEV) clips?.frame();
+          },
+          lost: unsupported,
+        },
+        lineup(),
+      );
+    } catch (err) {
+      console.error(err);
+      return unsupported();
+    }
+    stage.setSpeed(Number(speeds.find((r) => r.checked)?.value ?? 1));
+    stage.setStop(Number(stop.value));
+    stage.setSlowMotion(slow.checked);
+    stageEl.classList.remove('is-loading', 'is-fetching');
+    reset.disabled = ask.disabled = false;
+    if (queued) {
+      queued = false;
+      stage.toggle();
+    }
+    if (import.meta.env.DEV) {
+      const q = new URLSearchParams(location.search);
+      if (q.has('rec') || q.has('thumbs')) {
+        const dev = await import('./dev');
+        if (q.has('thumbs')) dev.installThumbs(stage);
+        if (q.has('rec')) clips = new dev.ClipDesk(root, canvas, SIDE_COLORS, () => ({ mode, names: lineup().map((id) => s.items[id]), status, kPa, peaks, ...altitude(), win: s.win, tie: s.tie }));
+      }
+    }
+  }
+
+  go.addEventListener('click', () => {
+    if (stage) return stage.toggle();
+    // Not there yet: show that it is coming, and start as soon as it is.
+    queued = true;
+    stageEl.classList.add('is-fetching');
+    void boot();
+  });
+  reset.addEventListener('click', () => stage?.reset());
+  for (const tile of tiles) tile.el.addEventListener('click', () => pick(tile.id));
+  for (const m of modes) m.addEventListener('change', () => m.checked && setMode(m.value as Mode));
+  for (const r of sideRadios)
+    r.addEventListener('change', () => {
+      slot = Number(r.value);
+      drawTray();
+    });
+  for (const r of speeds) r.addEventListener('change', () => r.checked && stage?.setSpeed(Number(r.value)));
+  slow.addEventListener('change', () => stage?.setSlowMotion(slow.checked));
+  stop.addEventListener('change', () => {
+    stage?.setStop(Number(stop.value));
+    remember();
+  });
+  viewBtn.addEventListener('click', () => {
+    view = VIEWS[(VIEWS.indexOf(view) + 1) % VIEWS.length];
+    $('#vc-view-name', root).textContent = s.views[view];
+    stage?.setView(view);
+  });
+  soundBtn.addEventListener('click', () => {
+    const on = soundBtn.getAttribute('aria-pressed') !== 'true';
+    soundBtn.setAttribute('aria-pressed', String(on));
+    sfx?.setMuted(!on);
+  });
+
+  openLink();
+  if (!canUse3D()) unsupported();
+  else {
+    for (const ev of ['pointerdown', 'keydown']) root.addEventListener(ev, () => void boot(), { once: true });
+    const saving = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
+    const idle = () => ('requestIdleCallback' in window ? requestIdleCallback(() => void boot(), { timeout: 2000 }) : setTimeout(boot, 200));
+    if (!saving) {
+      if (document.readyState === 'complete') idle();
+      else window.addEventListener('load', idle, { once: true });
+    }
+  }
+</script>
+
+<style is:global>
+  /* The whole tool is one dark machine: the stage runs edge to edge, and the controls sit on the console under it. */
+  section.tool-card:has(> .vc) {
+    padding: 0;
+    border-color: #0a0e14;
+    background: #10151d;
+    border-radius: 20px;
+    overflow: clip;
+    box-shadow: 0 24px 60px -28px rgb(8 14 26 / 0.55);
+  }
+  .vc {
+    --ink: #f1f5f9;
+    --dim: #98a6b8;
+    --line: rgb(255 255 255 / 0.08);
+    --well: #0a0e14;
+    --ice: #6fd3ff;
+    container-type: inline-size;
+    gap: 0;
+    color: var(--ink);
+    background: linear-gradient(#17202c, #10151d 260px);
+    color-scheme: dark;
+  }
+  .vc [hidden] {
+    display: none !important;
+  }
+  .vc :is(button, select, input):focus-visible,
+  .vc-seg input:focus-visible + span {
+    outline: 2px solid #fff;
+    outline-offset: 2px;
+    box-shadow: none;
+  }
+  .vc button {
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .vc svg {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .vc-label {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--dim);
+    white-space: nowrap;
+  }
+  .vc .is-a {
+    --side: #ffb020;
+  }
+  .vc .is-b {
+    --side: #36c5f0;
+  }
+
+  /* Segmented switch: mode, side and speed. */
+  .vc-seg {
+    display: inline-flex;
+    padding: 3px;
+    border-radius: 11px;
+    background: var(--well);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+  .vc-seg label {
+    position: relative;
+    cursor: pointer;
+  }
+  .vc-seg input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .vc-seg span {
+    display: grid;
+    place-items: center;
+    min-width: 36px;
+    min-height: 36px;
+    padding: 0 14px;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--dim);
+    white-space: nowrap;
+  }
+  .vc-seg input:checked + span {
+    background: #2f3b4d;
+    color: #fff;
+  }
+  .vc-sides input:checked + span {
+    background: var(--side);
+    color: #10151d;
+  }
+
+  /* ---------- Display: its own strip, so nothing covers the picture ---------- */
+  .vc-display {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr 1.25fr 1fr;
+    height: 70px;
+    background: var(--well);
+  }
+  .vc-cell {
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    gap: 1px;
+    min-width: 0;
+    padding: 0 4px;
+    transition: opacity 0.3s;
+  }
+  .vc-cell + .vc-cell {
+    border-left: 1px solid var(--line);
+  }
+  .vc-cell .vc-label {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: clamp(11px, 3.3cqi, 13px);
+  }
+  .vc-cell strong {
+    font-size: clamp(17px, 5.4cqi, 22px);
+    font-weight: 800;
+    line-height: 1.25;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .vc:not(.is-duel) #vc-right strong {
+    color: var(--ice);
+  }
+  .vc.is-duel #vc-left {
+    --side: #ffb020;
+  }
+  .vc.is-duel #vc-right {
+    --side: #36c5f0;
+  }
+  .vc.is-duel :is(#vc-left, #vc-right) :is(strong, .vc-label) {
+    color: var(--side);
+  }
+  .vc-cell.is-win {
+    background: color-mix(in oklab, var(--side) 20%, transparent);
+  }
+  .vc-cell.is-lost {
+    opacity: 0.45;
+  }
+  .vc-bar {
+    position: absolute;
+    inset: auto 0 0;
+    height: 4px;
+    background: rgb(255 255 255 / 0.09);
+  }
+  .vc-bar i {
+    display: block;
+    height: 100%;
+    background: linear-gradient(90deg, #2f7fe0, #6fd3ff 70%, #d9f5ff);
+    transform: scaleX(0);
+    transform-origin: left;
+  }
+
+  /* ---------- Stage ---------- */
+  .vc-stage {
+    position: relative;
+    height: clamp(350px, 60cqi, 500px);
+    background: radial-gradient(70% 60% at 50% 40%, #232d3a 0%, #0d1117 75%);
+    overflow: hidden;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .vc-canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    cursor: grab;
+    /* Swiping up or down on the stage scrolls the page on a phone; sideways turns the camera. */
+    touch-action: pan-y !important;
+  }
+  .vc-canvas:active {
+    cursor: grabbing;
+  }
+  .vc-stage:is(.is-loading, .is-off) > :is(.vc-canvas, .vc-sound, .vc-view, .vc-tags) {
+    visibility: hidden;
+  }
+  .vc-poster img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .vc-stage:not(.is-loading) .vc-poster {
+    display: none;
+  }
+  .vc-loading {
+    position: absolute;
+    inset: 0;
+    display: none;
+    place-items: center;
+    align-content: center;
+    gap: 14px;
+    font-size: 15px;
+    background: rgb(10 14 20 / 0.55);
+  }
+  .vc-stage.is-fetching .vc-loading {
+    display: grid;
+  }
+  .vc-spinner {
+    width: 34px;
+    height: 34px;
+    border: 3px solid rgb(255 255 255 / 0.16);
+    border-top-color: var(--ice);
+    border-radius: 50%;
+    animation: vc-spin 0.9s linear infinite;
+  }
+  @keyframes vc-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  .vc-unsupported {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    margin: 0;
+    padding: 24px;
+    text-align: center;
+  }
+  .vc :is(.vc-view, .vc-sound) {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: 0;
+    border-radius: 20px;
+    background: rgb(10 14 20 / 0.6);
+    font-size: 13px;
+    font-weight: 700;
+  }
+  .vc .vc-view {
+    right: auto;
+    left: 10px;
+    width: auto;
+    padding: 0 14px 0 11px;
+  }
+  .vc-sound[aria-pressed='true'] .off,
+  .vc-sound[aria-pressed='false'] .on {
+    display: none;
+  }
+  .vc-tags {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+  .vc-letter {
+    position: absolute;
+    left: 0;
+    top: 0;
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: var(--side);
+    color: #10151d;
+    font-size: 15px;
+    font-weight: 800;
+    box-shadow: 0 2px 10px rgb(0 0 0 / 0.5);
+    will-change: transform;
+  }
+  .vc-result {
+    position: absolute;
+    inset: auto 0 12px;
+    width: max-content;
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    max-width: calc(100% - 20px);
+    min-height: 46px;
+    padding: 4px 18px 4px 14px;
+    border-radius: 14px;
+    background: rgb(10 14 20 / 0.88);
+    box-shadow: inset 0 0 0 2px var(--side);
+    color: #fff;
+    font-size: clamp(15px, 4.6cqi, 18px);
+    white-space: nowrap;
+    pointer-events: none;
+    animation: vc-pop 0.35s cubic-bezier(0.2, 1.5, 0.4, 1);
+  }
+  .vc-result img {
+    width: 38px;
+    height: 38px;
+  }
+  @keyframes vc-pop {
+    from {
+      opacity: 0;
+      scale: 0.7;
+    }
+  }
+
+  /* ---------- Console ---------- */
+  .vc-deck {
+    display: flex;
+    gap: 10px;
+    padding: 14px 14px 16px;
+    border-top: 1px solid rgb(255 255 255 / 0.12);
+  }
+  .vc .vc-side-key {
+    display: inline-flex;
+    flex: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-width: 66px;
+    min-height: 60px;
+    padding: 0 6px;
+    border: 0;
+    border-radius: 15px;
+    background: #202a37;
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.08),
+      0 3px 0 #080b10;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .vc .vc-side-key:hover:not(:disabled) {
+    background: #2a3646;
+  }
+  /* The one thing to press: blue takes the air out, orange lets it back in. */
+  .vc .vc-go {
+    --top: #3d9bff;
+    --bottom: #1a6fe0;
+    --edge: #0c3f87;
+    flex: 1;
+    min-width: 0;
+    min-height: 60px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 15px;
+    background: linear-gradient(var(--top), var(--bottom));
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.35),
+      0 4px 0 var(--edge),
+      0 14px 28px -10px color-mix(in oklab, var(--bottom) 70%, transparent);
+    color: #fff;
+    font-size: clamp(16px, 5.4cqi, 21px);
+    font-weight: 800;
+    white-space: nowrap;
+    transition:
+      translate 0.08s,
+      box-shadow 0.08s;
+  }
+  .vc .vc-go:is([data-state='vacuum'], [data-state='venting']) {
+    --top: #ff7a45;
+    --bottom: #e8501f;
+    --edge: #8f2f12;
+  }
+  .vc .vc-go[data-state='vacuum'] {
+    animation: vc-nudge 1.5s ease-in-out infinite;
+  }
+  @keyframes vc-nudge {
+    50% {
+      filter: brightness(1.16);
+    }
+  }
+  .vc .vc-go[data-state='pumping'],
+  .vc-deck button:active:not(:disabled) {
+    translate: 0 3px;
+    box-shadow:
+      inset 0 2px 6px rgb(0 0 0 / 0.25),
+      0 1px 0 var(--edge, #080b10);
+  }
+  .vc-deck button:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+  .vc-why {
+    margin: 0 14px 16px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: rgb(111 211 255 / 0.1);
+    box-shadow: inset 3px 0 0 var(--ice);
+    font-size: 15px;
+    line-height: 1.65;
+  }
+
+  .vc-tray {
+    display: grid;
+    gap: 12px;
+    padding: 14px;
+    border-top: 1px solid var(--line);
+  }
+  .vc-tray-head,
+  .vc-swap {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .vc-tiles {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 8px 6px;
+  }
+  .vc .vc-tile {
+    --on: var(--ice);
+    position: relative;
+    display: grid;
+    justify-items: center;
+    align-content: start;
+    gap: 2px;
+    min-width: 0;
+    padding: 6px 2px 8px;
+    border: 0;
+    border-radius: 12px;
+    background: radial-gradient(90% 70% at 50% 36%, #344256, #1c2531);
+    box-shadow: inset 0 0 0 1px var(--line);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.25;
+    color: #c8d3e0;
+  }
+  /* Longer names need wider tiles. */
+  .vc:not(:lang(zh)) .vc-tiles {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .vc:not(:lang(zh)) .vc-tile {
+    font-size: 11px;
+    word-break: keep-all;
+  }
+  .vc-tile span {
+    display: grid;
+    place-items: center;
+    min-height: 1.25em;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+  .vc:not(:lang(zh)) .vc-tile span {
+    min-height: 2.5em;
+  }
+  .vc-tile img {
+    width: 100%;
+    max-width: 66px;
+    height: auto;
+    aspect-ratio: 1;
+    transition: scale 0.18s;
+  }
+  .vc-tile:hover img {
+    scale: 1.07;
+  }
+  .vc .vc-tile[aria-pressed='true'] {
+    color: #fff;
+    background: radial-gradient(90% 70% at 50% 36%, #48597280, #253142);
+    box-shadow: inset 0 0 0 2px var(--on);
+  }
+  .vc-badge {
+    position: absolute;
+    right: 5px;
+    top: 5px;
+    min-width: 20px;
+    padding: 0 5px;
+    border-radius: 10px;
+    background: var(--on);
+    color: #10151d;
+    font-size: 12px;
+    font-weight: 800;
+    line-height: 20px;
+  }
+  .vc-hint {
+    margin: 0;
+    font-size: 13px;
+    color: var(--dim);
+  }
+
+  .vc-settings {
+    display: grid;
+    padding: 4px 14px;
+    border-top: 1px solid var(--line);
+  }
+  .vc-set {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-height: 52px;
+  }
+  .vc-set + .vc-set {
+    border-top: 1px solid var(--line);
+  }
+  .vc-set select {
+    width: auto;
+    min-width: 0;
+    min-height: 42px;
+    padding: 0 32px 0 12px;
+    border: 0;
+    border-radius: 11px;
+    appearance: none;
+    background: var(--well)
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%2398a6b8' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5'/%3E%3C/svg%3E")
+      no-repeat right 10px center / 14px;
+    box-shadow: inset 0 0 0 1px var(--line);
+    color: var(--ink);
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .vc input.vc-switch {
+    flex: none;
+    appearance: none;
+    width: 46px;
+    height: 28px;
+    border-radius: 14px;
+    background: radial-gradient(circle 10px at 14px 50%, #cdd6e0 96%, transparent) var(--well);
+    box-shadow: inset 0 0 0 1px var(--line);
+    cursor: pointer;
+  }
+  .vc input.vc-switch:checked {
+    background: radial-gradient(circle 10px at 32px 50%, #fff 96%, transparent) #2a82ee;
+  }
+  .vc-note {
+    margin: 0;
+    padding: 12px 14px 16px;
+    border-top: 1px solid var(--line);
+    font-size: 12px;
+    line-height: 1.6;
+    color: var(--dim);
+  }
+
+  /* ---------- Picture for friends ---------- */
+  .vc-dialog {
+    width: min(420px, calc(100vw - 24px));
+    max-height: calc(100dvh - 24px);
+    margin: auto;
+    padding: 16px;
+    border: 0;
+    border-radius: 20px;
+    background: #17202c;
+    color: var(--ink);
+    box-shadow: 0 30px 80px rgb(0 0 0 / 0.6);
+  }
+  .vc-dialog::backdrop {
+    background: rgb(5 8 12 / 0.7);
+  }
+  .vc-dialog-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+  }
+  .vc-dialog h2 {
+    margin: 0;
+    font-size: 18px;
+  }
+  .vc .vc-close {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin: -6px -8px -6px 0;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  .vc-teaser {
+    display: block;
+    width: auto;
+    max-width: 100%;
+    height: auto;
+    max-height: min(56dvh, 480px);
+    margin: 0 auto;
+    border-radius: 12px;
+  }
+  .vc-dialog p {
+    margin: 12px 0;
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--dim);
+  }
+  .vc-dialog-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .vc .vc-key {
+    min-height: 46px;
+    border: 0;
+    border-radius: 12px;
+    background: #2a3646;
+    font-size: 15px;
+    font-weight: 700;
+  }
+  .vc .vc-key.is-main {
+    grid-column: 1 / -1;
+    background: linear-gradient(#3d9bff, #1a6fe0);
+    color: #fff;
+  }
+
+  @container (min-width: 560px) {
+    .vc .vc-tiles.vc-tiles {
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
+    .vc .vc-tile,
+    .vc:not(:lang(zh)) .vc-tile {
+      font-size: 13px;
+    }
+    .vc-display {
+      height: 78px;
+    }
+    .vc-cell strong {
+      font-size: 27px;
+    }
+    .vc .vc-side-key {
+      flex-direction: row;
+      gap: 8px;
+      min-width: 132px;
+      padding: 0 16px;
+      font-size: 15px;
+    }
+    .vc-settings {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 4px 20px;
+      padding: 8px 14px;
+    }
+    .vc-set + .vc-set {
+      border-top: 0;
+    }
+  }
+  @container (min-width: 760px) {
+    .vc .vc-tiles.vc-tiles {
+      grid-template-columns: repeat(10, minmax(0, 1fr));
+    }
+    .vc .vc-tile,
+    .vc:not(:lang(zh)) .vc-tile {
+      font-size: 12px;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .vc-result,
+    .vc .vc-go[data-state='vacuum'] {
+      animation: none;
+    }
+  }
+</style>
