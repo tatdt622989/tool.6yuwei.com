@@ -1,9 +1,10 @@
 // What each object is made of and how it gives way under the press. The 3D stage asks these functions for the shape
 // and the force at a given squash; nothing here touches the DOM or WebGL, so it is all testable.
 
-export type ItemId = 'can' | 'bottle' | 'glass' | 'mug' | 'ice' | 'diamond' | 'ball' | 'pudding' | 'tomato' | 'melon' | 'egg' | 'burger' | 'bulb' | 'phone' | 'soda' | 'cube' | 'candy' | 'pig';
-/** plastic: bends and stays bent. brittle: holds, cracks, then shatters. soft: squashes and springs back until it splats. */
-export type Kind = 'plastic' | 'brittle' | 'soft';
+export type ItemId = 'can' | 'bottle' | 'glass' | 'mug' | 'ice' | 'diamond' | 'ball' | 'pudding' | 'tomato' | 'melon' | 'egg' | 'burger' | 'bulb' | 'phone' | 'soda' | 'cube' | 'candy' | 'pig' | 'paper' | 'spring' | 'brick' | 'coconut' | 'onion' | 'choco';
+/** plastic: bends and stays bent. brittle: holds, cracks, then shatters. soft: squashes and springs back until it splats.
+ * tough: the press never breaks it. */
+export type Kind = 'plastic' | 'brittle' | 'soft' | 'tough';
 
 export interface Item {
   id: ItemId;
@@ -14,7 +15,7 @@ export interface Item {
   width: number;
   /**
    * Press force (kgf) where it gives way: the buckling peak for plastic, the breaking load for brittle, the splat for
-   * soft. PROTOTYPE VALUES, not yet checked against measured sources; do not quote them until they are.
+   * soft, the most the press pushes with for tough. PROTOTYPE VALUES, not yet checked against measured sources; do not quote them until they are.
    */
   failKg: number;
   /** How hard the pieces fly when it breaks (brittle only), 0–1. */
@@ -166,13 +167,20 @@ export const ITEMS: Record<ItemId, Item> = {
   cube: { id: 'cube', kind: 'brittle', height: 0.54, width: 0.78, failKg: 700, violence: 0.85 },
   candy: { id: 'candy', kind: 'brittle', height: 0.62, width: 0.52, failKg: 600, violence: 0.6 },
   pig: { id: 'pig', kind: 'brittle', height: 0.6, width: 0.78, failKg: 300, violence: 0.55 },
+  paper: { id: 'paper', kind: 'brittle', height: 0.42, width: 0.78, failKg: 12000, violence: 1 },
+  spring: { id: 'spring', kind: 'tough', height: 0.8, width: 0.42, failKg: 5000 },
+  brick: { id: 'brick', kind: 'brittle', height: 0.72, width: 0.4, failKg: 1000, violence: 0.7 },
+  coconut: { id: 'coconut', kind: 'brittle', height: 0.66, width: 0.74, failKg: 400, violence: 0.7 },
+  onion: { id: 'onion', kind: 'brittle', height: 0.58, width: 0.68, failKg: 120, violence: 0.55 },
+  choco: { id: 'choco', kind: 'brittle', height: 0.4, width: 0.82, failKg: 220, violence: 0.6 },
   tomato: { id: 'tomato', kind: 'soft', height: 0.4, width: 0.6, failKg: 4, splatAt: 0.3 },
 };
 
 /** Things that go on the press, in button order: the most fun to watch first. A duel starts with one and the next. */
 export const PRESS_ITEMS: ItemId[] = [
-  ...(['melon', 'phone', 'can', 'soda', 'egg', 'burger', 'bulb', 'cube', 'candy'] as const),
-  ...(['pig', 'diamond', 'ball', 'glass', 'mug', 'ice', 'bottle', 'tomato', 'pudding'] as const),
+  ...(['melon', 'brick', 'paper', 'spring', 'cube', 'pig', 'coconut', 'phone'] as const),
+  ...(['soda', 'diamond', 'egg', 'onion', 'bulb', 'choco', 'burger', 'can'] as const),
+  ...(['candy', 'ball', 'glass', 'mug', 'ice', 'bottle', 'tomato', 'pudding'] as const),
 ];
 
 export const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));

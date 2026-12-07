@@ -1,7 +1,7 @@
 // Effects only some things need: a spreading puddle, sparks, a flash of light, smoke, a spray of foam.
 import * as THREE from 'three';
 import { clamp, smoothstep } from '../logic';
-import { FLOOR_Y, GRAVITY, type Effect } from './parts';
+import { FLOOR_Y, GRAVITY, PLATE_D, groundAt, type Effect } from './parts';
 
 /** Liquid spreading over the bed from under something. */
 export class Puddle implements Effect {
@@ -316,5 +316,93 @@ export class Spray implements Effect {
       o.geometry.dispose();
       o.material.dispose();
     }
+  }
+}
+
+/** Light flat things (sheets of paper, onion skin) blown out by the burst, then rocking down through the air. */
+export class Flutter implements Effect {
+  private mesh: THREE.InstancedMesh;
+  private bits: { p: THREE.Vector3; v: THREE.Vector3; turn: THREE.Euler; spin: THREE.Vector3; size: THREE.Vector3; phase: number; rest: number; down: boolean }[] = [];
+  private t = 0;
+  private m = new THREE.Matrix4();
+  private q = new THREE.Quaternion();
+  /** `geo` lies flat (y up); `size` is the spread of sizes it is drawn at. */
+  constructor(
+    parent: THREE.Object3D,
+    at: THREE.Vector3,
+    geo: THREE.BufferGeometry,
+    mat: THREE.Material,
+    private o: { count: number; colors: THREE.Color[]; r: number; speed: number; size: [number, number]; fall: number; rand: () => number },
+  ) {
+    const { rand } = o;
+    this.mesh = new THREE.InstancedMesh(geo, mat, o.count);
+    this.mesh.frustumCulled = false;
+    this.mesh.castShadow = this.mesh.receiveShadow = true;
+    this.mesh.visible = false;
+    parent.add(this.mesh);
+    for (let i = 0; i < o.count; i++) {
+      const a = rand() * Math.PI * 2;
+      const s = o.speed * (0.35 + rand());
+      const size = o.size[0] + (o.size[1] - o.size[0]) * rand() ** 2;
+      this.bits.push({
+        p: new THREE.Vector3(at.x + Math.cos(a) * o.r * rand(), at.y * (0.5 + rand()), at.z + Math.sin(a) * o.r * rand()),
+        v: new THREE.Vector3(Math.cos(a) * s, (0.25 + rand()) * s * 0.7, Math.sin(a) * s),
+        turn: new THREE.Euler(rand() * 6, rand() * 6, rand() * 6),
+        spin: new THREE.Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5).multiplyScalar(22),
+        size: new THREE.Vector3(size, size, size * (0.6 + rand() * 0.7)),
+        phase: rand() * 6,
+        rest: 0.004 + rand() * 0.012,
+        down: false,
+      });
+      this.mesh.setColorAt(i, o.colors[i % o.colors.length]);
+    }
+  }
+  start() {
+    this.mesh.visible = true;
+  }
+  update(dt: number, plateY = 9) {
+    if (!this.mesh.visible) return;
+    this.t += dt;
+    let moved = false;
+    this.bits.forEach((b, i) => {
+      if (b.down) return;
+      moved = true;
+      // Air stops something this light almost at once; then it sinks slowly, rocking from side to side.
+      const drag = Math.exp(-3.4 * dt);
+      const fall = -this.o.fall * (0.75 + 0.25 * Math.sin(b.phase * 7));
+      b.v.set(b.v.x * drag, fall + (b.v.y - fall) * drag, b.v.z * drag);
+      const rock = Math.sin(this.t * 4.2 + b.phase);
+      b.p.addScaledVector(b.v, dt);
+      b.p.x += rock * 0.28 * dt;
+      b.p.z += Math.cos(this.t * 3.1 + b.phase * 2) * 0.16 * dt;
+      b.spin.multiplyScalar(Math.exp(-1.6 * dt));
+      b.turn.x += b.spin.x * dt;
+      b.turn.y += b.spin.y * dt;
+      b.turn.z += b.spin.z * dt;
+      // As it slows it settles towards lying flat.
+      const calm = 1 - Math.exp(-1.5 * dt);
+      const flatX = Math.round(b.turn.x / Math.PI) * Math.PI + rock * 0.35;
+      const flatZ = Math.round(b.turn.z / Math.PI) * Math.PI + rock * 0.25;
+      b.turn.x += (flatX - b.turn.x) * calm;
+      b.turn.z += (flatZ - b.turn.z) * calm;
+      const ground = groundAt(b.p.x, b.p.z) + b.rest;
+      // The plate carries down whatever is still in the air under it.
+      const under = Math.abs(b.p.x) < 0.95 && Math.abs(b.p.z) < PLATE_D / 2 && b.p.y < plateY + 0.1;
+      if (under) b.p.y = Math.min(b.p.y, Math.max(ground, plateY - 0.02));
+      if (b.p.y <= ground) {
+        b.p.y = ground;
+        b.turn.x = Math.round(b.turn.x / Math.PI) * Math.PI + (b.rest - 0.01) * 3;
+        b.turn.z = Math.round(b.turn.z / Math.PI) * Math.PI;
+        b.down = true;
+      }
+      this.mesh.setMatrixAt(i, this.m.compose(b.p, this.q.setFromEuler(b.turn), b.size));
+    });
+    if (moved) this.mesh.instanceMatrix.needsUpdate = true;
+  }
+  dispose() {
+    this.mesh.removeFromParent();
+    this.mesh.geometry.dispose();
+    (this.mesh.material as THREE.Material).dispose();
+    this.mesh.dispose();
   }
 }

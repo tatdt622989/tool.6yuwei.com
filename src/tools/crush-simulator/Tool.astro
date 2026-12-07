@@ -1220,7 +1220,7 @@ const SPEEDS = [
     color: #14171d;
   }
 
-  /* 18 things: full rows of 6 on a phone and of 9 on a wide screen. Japanese names are longer. */
+  /* 24 things: full rows of 6 on a phone and of 8 or 12 on a wide screen. Japanese names are longer. */
   .cs-tiles {
     --cols: 6;
     display: grid;
@@ -1464,7 +1464,7 @@ const SPEEDS = [
   @container (min-width: 640px) {
     .cs-tiles,
     .cs:lang(ja) .cs-tiles {
-      --cols: 9;
+      --cols: 8;
     }
   }
   @container (min-width: 700px) {

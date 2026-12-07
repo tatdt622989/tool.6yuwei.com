@@ -23,6 +23,12 @@ export const LOADERS: Record<ItemId, () => Promise<{ make: Make }>> = {
   cube: () => import('./cube'),
   candy: () => import('./candy'),
   pig: () => import('./pig'),
+  paper: () => import('./paper'),
+  spring: () => import('./spring'),
+  brick: () => import('./brick'),
+  coconut: () => import('./coconut'),
+  onion: () => import('./onion'),
+  choco: () => import('./choco'),
 };
 
 /** The sound clips each thing uses, besides the motor and the crack ticks. */
@@ -45,4 +51,10 @@ export const SOUNDS: Record<ItemId, Clip[]> = {
   cube: ['cube'],
   candy: ['shatter'],
   pig: ['pig'],
+  paper: ['paper'],
+  spring: ['spring'],
+  brick: ['cube', 'zap'],
+  coconut: ['coconut'],
+  onion: ['onion'],
+  choco: ['choco'],
 };

@@ -1,9 +1,9 @@
 // Sound effects. Recorded-style clips (generated offline with the open MOSS-SoundEffect model, Apache-2.0) are fetched
 // on the first press or tap, since browsers block sound before a gesture. Until a clip has loaded, a synthesized
 // stand-in built from noise and oscillators plays instead, so there is never silence.
-export type Clip = 'crush' | 'bottle' | 'crack' | 'gem' | 'mug' | 'ice' | 'ball' | 'hum' | 'shatter' | 'squish' | 'tomato' | 'melon' | 'egg' | 'bulb' | 'phone' | 'fizz' | 'zap' | 'cube' | 'pig';
+export type Clip = 'crush' | 'bottle' | 'crack' | 'gem' | 'mug' | 'ice' | 'ball' | 'hum' | 'shatter' | 'squish' | 'tomato' | 'melon' | 'egg' | 'bulb' | 'phone' | 'fizz' | 'zap' | 'cube' | 'pig' | 'paper' | 'spring' | 'coconut' | 'onion' | 'choco';
 /** What something breaking can sound like. */
-export type ShatterClip = 'shatter' | 'gem' | 'mug' | 'ice' | 'ball' | 'melon' | 'egg' | 'bulb' | 'phone' | 'fizz' | 'cube' | 'pig';
+export type ShatterClip = 'shatter' | 'gem' | 'mug' | 'ice' | 'ball' | 'melon' | 'egg' | 'bulb' | 'phone' | 'fizz' | 'cube' | 'pig' | 'paper' | 'spring' | 'coconut' | 'onion' | 'choco';
 /** sounds/<clip>.mp3 → its built URL. A clip without a file simply keeps its synthesized stand-in. */
 const FILES = Object.fromEntries(
   Object.entries(import.meta.glob<string>('./sounds/*.mp3', { query: '?url', import: 'default', eager: true })).map(([path, url]) => [
@@ -229,6 +229,12 @@ export function shatter(violence: number, clip: ShatterClip = 'shatter') {
   if (play(clips[clip] ? clip : 'shatter', { gain: 0.75 + violence * 0.25, rate: vary(0.04) })) return;
   burst({ dur: 0.5, freq: 2400, q: 0.7, gain: 0.55, type: 'highpass' });
   burst({ dur: 0.18, freq: 180, q: 0.8, gain: 0.5 * violence, type: 'lowpass' });
+}
+
+/** A piece already broken off giving way under the plate: the start of the thing's own sound, higher and shorter. */
+export function snap(clip: ShatterClip = 'shatter') {
+  if (play(clips[clip] ? clip : 'shatter', { gain: 0.35 + Math.random() * 0.2, rate: 1.25 * vary(0.12), dur: 0.22 })) return;
+  tick();
 }
 
 export function squish(strength = 1, clip: 'squish' | 'tomato' = 'squish') {

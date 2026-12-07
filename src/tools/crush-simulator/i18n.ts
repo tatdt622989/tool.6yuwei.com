@@ -105,7 +105,7 @@ export default defineToolI18n<Strings>({
     unsupported: '這個瀏覽器或裝置無法執行 3D 模擬。請換用電腦或較新的手機，並確認沒有開啟「減少動態效果」或省電模式。',
     note: '畫面是物理模擬，不是實際測試；壓力數字是估計值，只供參考與娛樂。',
     client: {
-      items: { can: '鋁罐', bottle: '寶特瓶', ice: '冰塊', glass: '玻璃杯', mug: '馬克杯', diamond: '鑽石', ball: '保齡球', pudding: '布丁', tomato: '番茄', melon: '西瓜', egg: '雞蛋', burger: '漢堡', bulb: '燈泡', phone: '手機', soda: '汽水', cube: '魔術方塊', candy: '糖果罐', pig: '存錢筒' },
+      items: { can: '鋁罐', bottle: '寶特瓶', ice: '冰塊', glass: '玻璃杯', mug: '馬克杯', diamond: '鑽石', ball: '保齡球', pudding: '布丁', tomato: '番茄', melon: '西瓜', egg: '雞蛋', burger: '漢堡', bulb: '燈泡', phone: '手機', soda: '汽水', cube: '魔術方塊', candy: '糖果罐', pig: '存錢筒', paper: '一疊紙', spring: '彈簧', brick: '老手機', coconut: '椰子', onion: '洋蔥', choco: '巧克力' },
       views: { front: '正面', side: '側面', top: '俯視' },
       go: { ready: '壓下去', pressing: '暫停', paused: '繼續壓', raising: '升起中…', done: '再壓一次' },
       goHold: '按住壓',
@@ -155,7 +155,7 @@ export default defineToolI18n<Strings>({
     unsupported: 'このブラウザまたは端末では 3D シミュレーションを動かせません。パソコンか新しめのスマホで、「視差効果を減らす」や省電力モードがオフになっているか確認してください。',
     note: '画面は物理シミュレーションで、実際の実験ではありません。圧力の数字は目安で、参考・お楽しみ用です。',
     client: {
-      items: { can: 'アルミ缶', bottle: 'ペットボトル', ice: '氷', glass: 'グラス', mug: 'マグカップ', diamond: 'ダイヤ', ball: 'ボウリング球', pudding: 'プリン', tomato: 'トマト', melon: 'スイカ', egg: 'たまご', burger: 'ハンバーガー', bulb: '電球', phone: 'スマホ', soda: '炭酸', cube: 'キューブ', candy: 'キャンディ', pig: '貯金箱' },
+      items: { can: 'アルミ缶', bottle: 'ペットボトル', ice: '氷', glass: 'グラス', mug: 'マグカップ', diamond: 'ダイヤ', ball: 'ボウリング球', pudding: 'プリン', tomato: 'トマト', melon: 'スイカ', egg: 'たまご', burger: 'ハンバーガー', bulb: '電球', phone: 'スマホ', soda: '炭酸', cube: 'キューブ', candy: 'キャンディ', pig: '貯金箱', paper: '紙の束', spring: 'バネ', brick: '昔ケータイ', coconut: 'ココナツ', onion: '玉ねぎ', choco: 'チョコ' },
       views: { front: '正面', side: '横', top: '真上' },
       go: { ready: 'プレスする', pressing: '一時停止', paused: '続ける', raising: '上昇中…', done: 'もう一度' },
       goHold: '長押しでプレス',

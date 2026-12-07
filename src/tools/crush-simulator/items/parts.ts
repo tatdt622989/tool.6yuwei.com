@@ -130,7 +130,7 @@ export function restLathe(profile: THREE.Vector2[], segments: number) {
  * and the moment itself does not stutter. */
 export interface Effect {
   start(): void;
-  update(dt: number): void;
+  update(dt: number, plateY?: number): void;
   dispose(): void;
 }
 
@@ -139,7 +139,7 @@ let dot: THREE.Texture | undefined;
 const dotTexture = () => (dot ??= softDot());
 
 /** Whether a point is over the press's bed, and so lands on it rather than on the floor. */
-const groundAt = (x: number, z: number) => (Math.abs(x) < 1.1 && Math.abs(z) < 0.7 ? 0 : FLOOR_Y);
+export const groundAt = (x: number, z: number) => (Math.abs(x) < 1.1 && Math.abs(z) < 0.7 ? 0 : FLOOR_Y);
 
 /** Bursts of dust or glitter when something breaks. */
 export class Dust implements Effect {

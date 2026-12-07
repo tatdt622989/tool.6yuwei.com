@@ -3,9 +3,9 @@ import { defineTool } from '../types';
 export default defineTool({
   slug: 'crush-simulator',
   name: '油壓機模擬器',
-  seoTitle: '油壓機模擬器：線上解壓破壞遊戲，壓爆西瓜、手機、鑽石等 18 種東西',
+  seoTitle: '油壓機模擬器：線上解壓破壞遊戲，壓爆西瓜、手機、鑽石等 24 種東西',
   description:
-    '免費的油壓機模擬器：把西瓜、手機、雞蛋、漢堡、燈泡、魔術方塊、存錢筒、鑽石、保齡球等 18 種東西放上 3D 油壓機，看它凹陷、碎裂還是爆開。可以讓兩樣東西對決看誰比較硬，也能設定壓力上限、慢動作和切換鏡頭，手機和電腦開網頁就能玩。',
+    '免費的油壓機模擬器：把西瓜、手機、一疊紙、彈簧、椰子、魔術方塊、存錢筒、鑽石、保齡球等 24 種東西放上 3D 油壓機，看它凹陷、碎裂還是爆開。可以讓兩樣東西對決看誰比較硬，也能設定壓力上限、慢動作和切換鏡頭，手機和電腦開網頁就能玩。',
   category: 'party',
   icon: 'Hammer',
   keywords: [
@@ -20,6 +20,8 @@ export default defineTool({
     '壓碎',
     '壓西瓜',
     '壓手機',
+    '壓紙',
+    '壓彈簧',
     '保齡球',
     '寶特瓶',
     '療癒遊戲',
@@ -70,5 +72,5 @@ export default defineTool({
   ],
   related: ['vacuum-chamber', 'cps-test', 'spin-wheel'],
   priority: 40,
-  updated: '2026-12-06',
+  updated: '2026-12-07',
 });

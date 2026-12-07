@@ -28,6 +28,8 @@ export interface Loose {
   speed?: number;
   /** Under the plate they break into crumbs, this many each; otherwise they are pressed flat. */
   crumbs?: number;
+  /** The piece each instance is a bit of (its place in `frags`): it comes out when that piece breaks up. */
+  of?: number[];
 }
 
 /** What a breaking object looks like and how its pieces behave. */
@@ -59,12 +61,17 @@ export interface BrittleLook {
   /** Small bits that spill out and stay (crushed ice): how many, their material and typical size. */
   granules?: { count: number; mat: THREE.Material; size: number };
   loose?: Loose[];
+  /** For hard pieces made of smaller bits (`Loose.of`): whether this one breaks up at once. The others fly off whole, and
+   * break up when the plate leaves them no room. */
+  breaksAtOnce?: (i: number) => boolean;
   /** The pieces squash flat under the plate (fruit, plastic) instead of being forced out from under it. */
   pulp?: boolean;
   /** Throws the pieces this much harder than its violence alone (default 1). */
   fling?: number;
   /** How far it gives before it breaks, as a share of its height: it squats and bulges a little. */
   give?: number;
+  /** Holds this many times longer than usual before it breaks (default 1). */
+  holds?: number;
   /** Whatever else happens when it breaks (juice, sparks, a flash). */
   effects?: Effect[];
   /** Stays on the press when the rest bursts, and is pressed flat (a bulb's socket): its height and radius. */
@@ -82,6 +89,10 @@ interface Flying {
   place(m: THREE.Matrix4): void;
   /** Breaks into crumbs under the plate instead of flattening. */
   crumble?(): void;
+  /** Breaks up into its own bits once there is no room for it under the plate. */
+  split?(at: THREE.Matrix4): void;
+  /** A flat round thing (half its thickness, its radius): the plate tips it over until it lies flat. */
+  disc?: [number, number];
   gone?: boolean;
 }
 
@@ -250,6 +261,19 @@ export function makeBrittle(ctx: Ctx, item: Item, v: Variant, at: Place, seed: n
   }
   const loose = look.loose ?? [];
   const crumbs = loose.map((l) => (l.crumbs && 'ball' in l.shape ? new Crumbs(ctx.free, l.mesh, l.crumbs, l.shape.ball) : null));
+  /** The bits each hard piece is made of, and where they sit in it. */
+  const bits = new Map<number, { l: number; i: number; at: THREE.Matrix4 }[]>();
+  const none = new THREE.Matrix4().makeScale(0, 0, 0);
+  loose.forEach((l, li) =>
+    l.of?.forEach((k, i) => {
+      const at = new THREE.Matrix4();
+      l.mesh.getMatrixAt(i, at);
+      l.mesh.setMatrixAt(i, none);
+      at.premultiply(new THREE.Matrix4().makeTranslation(frags[k].center.clone().negate()));
+      if (!bits.has(k)) bits.set(k, []);
+      bits.get(k)!.push({ l: li, i, at });
+    }),
+  );
   for (const l of loose) {
     l.mesh.visible = !l.hidden;
     l.mesh.castShadow = l.mesh.receiveShadow = true;
@@ -296,17 +320,58 @@ export function makeBrittle(ctx: Ctx, item: Item, v: Variant, at: Place, seed: n
     return body;
   };
 
+  const violence = item.violence ?? 0.5;
+  /** Lets one loose thing go from where it is now. */
+  const release = (li: number, i: number, from: THREE.Matrix4, speed: number) => {
+    const { R } = ctx.physics!;
+    const l = loose[li];
+    const { shape } = l;
+    const wp = new THREE.Vector3();
+    const wq = new THREE.Quaternion();
+    const ws = new THREE.Vector3();
+    from.decompose(wp, wq, ws);
+    const own = new THREE.Matrix4().makeScale(ws.x, ws.y, ws.z);
+    const drawn = new THREE.Matrix4();
+    // A cylinder's axis is y, as is a disc's.
+    const col = 'ball' in shape ? R.ColliderDesc.ball(shape.ball) : R.ColliderDesc.cylinder(...shape.disc);
+    const body = launch(wp, wq, col, { speed, density: l.density, bounce: 0.35, free: true });
+    const f: Flying = {
+      body,
+      flat: 1,
+      disc: 'disc' in shape ? shape.disc : undefined,
+      reach: (r) => ('ball' in shape ? shape.ball : Math.abs(r.elements[5]) * shape.disc[0] + Math.sqrt(Math.max(0, 1 - r.elements[5] ** 2)) * shape.disc[1]),
+      place: (w) => l.mesh.setMatrixAt(i, drawn.multiplyMatrices(w, own)),
+    };
+    const dust = crumbs[li];
+    if (dust) {
+      f.crumble = () => {
+        dust.burst(i, body.translation());
+        l.mesh.setMatrixAt(i, none);
+      };
+    }
+    flying.push(f);
+  };
+
   const shatter = () => {
     const { R } = ctx.physics!;
     broken = true;
     intact.visible = false;
-    const violence = item.violence ?? 0.5;
     const wp = new THREE.Vector3();
     const wq = new THREE.Quaternion();
-    const ws = new THREE.Vector3();
+    const m = new THREE.Matrix4();
     // The pieces leave the object: move them into world space, where the physics drives them.
     frags.forEach((f, i) => {
       const piece = pieces[i];
+      const made = bits.get(i);
+      const split = (at: THREE.Matrix4, speed: number) => {
+        piece.visible = false;
+        for (const b of made!) release(b.l, b.i, m.multiplyMatrices(at, b.at), speed * (loose[b.l].speed ?? 1));
+      };
+      piece.updateWorldMatrix(true, false);
+      if (made && look.breaksAtOnce?.(i)) {
+        split(piece.matrixWorld, violence);
+        return;
+      }
       piece.visible = true;
       piece.getWorldPosition(wp);
       piece.getWorldQuaternion(wq);
@@ -316,39 +381,23 @@ export function makeBrittle(ctx: Ctx, item: Item, v: Variant, at: Place, seed: n
       const hull = new Float32Array(f.points.flatMap((p) => [p.x * 0.96, p.y * 0.96, p.z * 0.96]));
       const shape = R.ColliderDesc.convexHull(hull) ?? R.ColliderDesc.ball(0.01);
       flying.push({
-        body: launch(wp, wq, shape, { speed: violence * (look.fling ?? 1), density: look.density, bounce: look.pulp ? 0.05 : 0.25, free: !!look.pulp }),
+        body: launch(wp, wq, shape, { speed: violence * (look.fling ?? 1), density: look.density, bounce: made ? 0.3 : look.pulp ? 0.05 : 0.25, free: !!look.pulp }),
         flat: look.pulp ? 1 : NaN,
+        split: made && ((at) => split(at, violence * 0.45)),
         reach: (r) => Math.max(...f.points.map((p) => r.elements[1] * p.x + r.elements[5] * p.y + r.elements[9] * p.z)),
-        place: (m) => {
-          piece.matrix.copy(m);
+        place: (w) => {
+          piece.matrix.copy(w);
           piece.matrixWorldNeedsUpdate = true;
         },
       });
     });
-    const m = new THREE.Matrix4();
     loose.forEach((l, li) => {
       l.mesh.visible = true;
-      const { shape } = l;
-      for (let i = 0; i < l.mesh.count; i++) {
-        l.mesh.getMatrixAt(i, m);
-        m.premultiply(root.matrixWorld).decompose(wp, wq, ws);
-        // A cylinder's axis is y, as is a disc's.
-        const col = 'ball' in shape ? R.ColliderDesc.ball(shape.ball) : R.ColliderDesc.cylinder(...shape.disc);
-        const body = launch(wp, wq, col, { speed: violence * (l.speed ?? 1), density: l.density, bounce: 0.35, free: true });
-        const f: Flying = {
-          body,
-          flat: 1,
-          reach: (r) => ('ball' in shape ? shape.ball : Math.abs(r.elements[5]) * shape.disc[0] + Math.sqrt(Math.max(0, 1 - r.elements[5] ** 2)) * shape.disc[1]),
-          place: (w) => l.mesh.setMatrixAt(i, w),
-        };
-        const dust = crumbs[li];
-        if (dust) {
-          f.crumble = () => {
-            dust.burst(i, body.translation());
-            l.mesh.setMatrixAt(i, m.makeScale(0, 0, 0));
-          };
+      if (!l.of) {
+        for (let i = 0; i < l.mesh.count; i++) {
+          l.mesh.getMatrixAt(i, m);
+          release(li, i, m.premultiply(root.matrixWorld), violence * (l.speed ?? 1));
         }
-        flying.push(f);
       }
       ctx.free.add(l.mesh);
     });
@@ -362,6 +411,9 @@ export function makeBrittle(ctx: Ctx, item: Item, v: Variant, at: Place, seed: n
   const one = new THREE.Vector3(1, 1, 1);
   const tp = new THREE.Vector3();
   const tq = new THREE.Quaternion();
+  const axis = new THREE.Vector3();
+  const lean = new THREE.Vector3();
+  const tip = new THREE.Quaternion();
   /** Moves every piece to where the physics has it, pressed flat if the plate is on it. */
   const follow = (dt: number, plateY: number) => {
     popIn -= dt;
@@ -372,8 +424,44 @@ export function makeBrittle(ctx: Ctx, item: Item, v: Variant, at: Place, seed: n
       world.compose(tp.set(t.x, t.y, t.z), tq.set(r.x, r.y, r.z, r.w), one);
       if (!Number.isNaN(f.flat)) {
         const under = Math.abs(t.x) < 0.93 && Math.abs(t.z) < PLATE_D / 2 && t.y > -0.02;
-        const top = t.y + f.reach(world);
-        if (under && top * f.flat > plateY) {
+        let top = t.y + f.reach(world);
+        if (f.split && under && top > plateY) {
+          const reach = f.reach(world);
+          if (reach * 2 > plateY) {
+            f.split(world);
+            f.gone = true;
+            ctx.physics?.world.removeRigidBody(f.body);
+            if (popIn <= 0) {
+              popIn = 0.09;
+              sfx.snap(look.clip);
+            }
+            continue;
+          }
+          // Still room: the plate only pushes it down.
+          const v = f.body.linvel();
+          f.body.setTranslation({ x: t.x, y: plateY - reach, z: t.z }, true);
+          f.body.setLinvel({ x: v.x, y: Math.min(v.y, 0), z: v.z }, true);
+          world.elements[13] = plateY - reach;
+          top = plateY;
+        }
+        if (f.disc && under && top > plateY) {
+          const [h, r] = f.disc;
+          axis.setFromMatrixColumn(world, 1);
+          const most = clamp((plateY / 2 - h) / r);
+          lean.set(axis.x, 0, axis.z);
+          if (lean.length() > most) {
+            lean.setLength(most).setY(Math.sign(axis.y || 1) * Math.sqrt(1 - most * most));
+            tq.premultiply(tip.setFromUnitVectors(axis, lean));
+            f.body.setRotation(tq, true);
+          }
+          tp.y = Math.max(Math.min(h, plateY / 2), Math.min(tp.y, plateY - Math.min(plateY / 2, h + most * r)));
+          f.body.setTranslation(tp, true);
+          f.body.setLinearDamping(6);
+          f.body.setAngularDamping(30);
+          world.compose(tp, tq, one);
+          top = tp.y + f.reach(world);
+        }
+        if (under && top * f.flat > plateY + 1e-6) {
           if (f.crumble) {
             f.crumble();
             f.gone = true;
@@ -412,7 +500,7 @@ export function makeBrittle(ctx: Ctx, item: Item, v: Variant, at: Place, seed: n
       const low = () => height * (1 - (look.give ?? 0) * load);
       if (want >= low()) return { floor: -Infinity, kg: 0 };
       if (pushing) {
-        load += (dt * ctx.speed) / (BRITTLE_LOAD_TIME * strength);
+        load += (dt * ctx.speed) / (BRITTLE_LOAD_TIME * strength * (look.holds ?? 1));
         // The physics engine is still on its way: hold just short of breaking until the pieces can fly.
         if (!ctx.physics) load = Math.min(load, 0.995);
         if (!cracked && load >= BRITTLE_CRACK_AT) crack();
@@ -449,7 +537,7 @@ export function makeBrittle(ctx: Ctx, item: Item, v: Variant, at: Place, seed: n
         }
       }
       look.tick?.(dt, { load, broken, plateY });
-      for (const e of effects) e.update(dt);
+      for (const e of effects) e.update(dt, plateY);
     },
     bounds() {
       if (!broken) return { r: item.width / 2, h: height };
