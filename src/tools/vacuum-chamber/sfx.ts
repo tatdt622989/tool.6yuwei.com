@@ -55,7 +55,7 @@ interface Voice {
   g: GainNode;
   set(x: number): void;
 }
-const voices: Partial<Record<'pump' | 'hiss' | 'bubbles', Voice>> = {};
+const voices: Partial<Record<'pump' | 'hiss' | 'bubbles' | 'buzz', Voice>> = {};
 
 function noiseSource(a: AudioContext): AudioBufferSourceNode {
   const src = a.createBufferSource();
@@ -107,6 +107,19 @@ const build: Record<keyof typeof voices & string, (a: AudioContext, g: GainNode)
     noiseSource(a).connect(filter(a, 'highpass', 500)).connect(f).connect(g);
     return (x) => f.frequency.setTargetAtTime(900 + 3600 * x, a.currentTime, 0.08);
   },
+  // Four small motors, never quite in step.
+  buzz(a, g) {
+    const low = filter(a, 'lowpass', 1900, 0.4);
+    const set = [0, 5, 11, -7].map((off) => {
+      const o = a.createOscillator();
+      o.type = 'sawtooth';
+      o.connect(low);
+      o.start();
+      return { o, off };
+    });
+    low.connect(g);
+    return (x) => set.forEach(({ o, off }) => o.frequency.setTargetAtTime(130 + 190 * x + off, a.currentTime, 0.06));
+  },
   bubbles(a, g) {
     const f = filter(a, 'lowpass', 380, 1.2);
     noiseSource(a).connect(f).connect(g);
@@ -133,6 +146,9 @@ function hold(name: keyof typeof voices, level: number, x = 0) {
 /** `soft` when there is a bell to listen for. */
 export const pump = (on: boolean, pressure = 0, soft = false) => hold('pump', on ? (soft ? 0.2 : 0.5) : 0, pressure);
 export const hiss = (amount: number) => hold('hiss', amount > 0.01 ? 0.55 * amount ** 0.6 : 0, amount);
+
+/** Motors working this hard (0–1, 0 stops them). Thin air takes most of the sound away; the plate carries the rest. */
+export const buzz = (power: number, loud: number) => hold('buzz', power > 0 ? 0.012 + 0.045 * loud : 0, power);
 
 let nextBlip = 0;
 /** Boiling or fizzing, 0–1: a low rumble with separate blips on top. */
@@ -244,6 +260,18 @@ export function thud(strength: number) {
   burst({ dur: 0.05, freq: 2400, gain: 0.35 * s });
 }
 
+/** Paper, plastic or chocolate giving way: `n` small cracks over `dur` seconds. */
+export function crackle(n: number, dur: number, freq: number, gain = 0.3) {
+  for (let i = 0; i < n; i++) burst({ dur: 0.02 + Math.random() * 0.04, freq: freq * (0.7 + Math.random() * 0.9), gain: gain * (0.4 + Math.random() * 0.6), q: 1.8, at: Math.random() * dur });
+}
+
+/** Something soft popping through a tight neck. */
+export function plop() {
+  knock(520, 0.11, 0.55);
+  knock(190, 0.2, 0.5);
+  burst({ dur: 0.09, freq: 600, to: 1500, gain: 0.4, q: 1.2 });
+}
+
 let tap: MediaStreamAudioDestinationNode | null = null;
 /** The sound effects as a stream, for recording a clip with sound. Null when muted or before sound has started. */
 export function recordTrack(): MediaStreamTrack | null {
@@ -261,4 +289,5 @@ export function quiet() {
   pump(false);
   hiss(0);
   bubbles(0);
+  buzz(0, 0);
 }

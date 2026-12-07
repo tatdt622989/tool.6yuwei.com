@@ -2,25 +2,36 @@ import { describe, expect, it } from 'vitest';
 import {
   BAG_FULL,
   BALLOON_BURST,
+  CANDLE_OUT,
   CHAMBER_ITEMS,
+  COFFEE,
+  COFFEE_C,
+  DRONE_MIN,
+  FILLING,
   FOAM,
   MARSHMALLOW,
   P0,
   P_DONE,
   P_END,
+  PILLOW_FULL,
   ROOM_C,
+  SLIME,
   altitudeOf,
   bagSize,
   bagStrain,
   balloonSize,
   boilingPressure,
+  dronePower,
   duelRival,
   duelWinner,
   formatPressure,
+  gloveSize,
+  juiceLeft,
   landmarkAt,
   lineupQuery,
   loudness,
   parseLineup,
+  pillowSize,
   pressureAt,
   pump,
   pumpProgress,
@@ -184,6 +195,60 @@ describe('things with gas in them', () => {
     expect(suckerGrip(pressureAt(19000))).toBe(0);
     expect(loudness(P0)).toBe(1);
     expect(loudness(P_DONE)).toBe(0);
+  });
+});
+
+describe('the second ten', () => {
+  it('hot coffee boils on Denali, not on Mount Fuji, and is ice before the run gets long', () => {
+    const start = { c: COFFEE_C, ice: 0, boil: 0 };
+    expect(stepWater(start, pressureAt(3776), DT, COFFEE).boil).toBe(0);
+    expect(stepWater(start, pressureAt(6190), DT, COFFEE).boil).toBeGreaterThan(0);
+    let [w, p, t] = [start, P0, 0];
+    for (; t < 30 && w.ice < 1; t += DT) {
+      p = pump(p, DT, 0.4 * waterVapour(w));
+      w = stepWater(w, p, DT, COFFEE);
+    }
+    expect(w).toMatchObject({ c: 0, ice: 1 });
+    expect(t).toBeLessThan(14);
+  });
+
+  it('everything starts at its own size and only grows as the air goes', () => {
+    for (const size of [gloveSize, pillowSize]) {
+      expect(size(P0)).toBeCloseTo(1, 5);
+      let was = 1;
+      for (let p = P0 - 1; p > P_END; p -= 1) {
+        expect(size(p)).toBeGreaterThan(was);
+        was = size(p);
+      }
+    }
+    expect(gloveSize(P_END)).toBeLessThanOrEqual(9);
+    expect(pillowSize(P_END)).toBeLessThanOrEqual(PILLOW_FULL);
+  });
+
+  it('the juice comes out little by little, and a last sip stays', () => {
+    expect(juiceLeft(P0)).toBe(1);
+    expect(juiceLeft(P0 / 2)).toBeCloseTo(0.9, 5);
+    expect(juiceLeft(P_END)).toBe(0.04);
+  });
+
+  it('the drone still flies on Denali but not on Everest, with the motors flat out when it drops', () => {
+    expect(pressureAt(6190)).toBeGreaterThan(DRONE_MIN);
+    expect(pressureAt(8849)).toBeLessThan(DRONE_MIN);
+    expect(dronePower(P0)).toBeCloseTo(0.67, 2);
+    expect(dronePower(DRONE_MIN)).toBe(1);
+  });
+
+  it('the candle still burns on Everest and is out at an airliner’s height', () => {
+    expect(pressureAt(8849)).toBeGreaterThan(CANDLE_OUT);
+    expect(pressureAt(10600)).toBeLessThan(CANDLE_OUT);
+  });
+
+  it('slime and pie filling swell, then end smaller than they began', () => {
+    for (const k of [SLIME, FILLING]) {
+      const r = run(k);
+      expect(r.top).toBeGreaterThan(2);
+      expect(r.end).toBeLessThan(0.95);
+    }
   });
 });
 

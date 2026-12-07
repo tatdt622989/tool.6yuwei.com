@@ -354,6 +354,9 @@ const SPEEDS = [
       slot = 1 - slot;
     }
     place();
+    // Picked from the bottom rows on a phone: back up to the jar. In a duel there may be a second one to pick.
+    const box = canvas.getBoundingClientRect();
+    if (mode === 'single' && box.top < -0.3 * box.height) root.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   }
 
   function setMode(m: Mode) {
@@ -986,6 +989,7 @@ const SPEEDS = [
     font-size: 12px;
     font-weight: 600;
     line-height: 1.25;
+    word-break: keep-all;
     color: #c8d3e0;
   }
   /* Longer names need wider tiles. */
@@ -993,8 +997,9 @@ const SPEEDS = [
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
   .vc:not(:lang(zh)) .vc-tile {
-    font-size: 11px;
-    word-break: keep-all;
+    padding-inline: 0;
+    font-size: clamp(10px, 3.1cqi, 11px);
+    letter-spacing: -0.03em;
   }
   .vc-tile span {
     display: grid;
@@ -1195,13 +1200,15 @@ const SPEEDS = [
       border-top: 0;
     }
   }
-  @container (min-width: 760px) {
+  @container (min-width: 800px) {
     .vc .vc-tiles.vc-tiles {
       grid-template-columns: repeat(10, minmax(0, 1fr));
     }
-    .vc .vc-tile,
-    .vc:not(:lang(zh)) .vc-tile {
+    .vc .vc-tile {
       font-size: 12px;
+    }
+    .vc:not(:lang(zh)) .vc-tile {
+      font-size: 11px;
     }
   }
   @media (prefers-reduced-motion: reduce) {

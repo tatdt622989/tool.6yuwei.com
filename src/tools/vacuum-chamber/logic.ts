@@ -1,10 +1,30 @@
 // The air in the chamber and what it does to each thing. Pure numbers: nothing here touches the DOM or WebGL, so it is
 // all testable. Pressures are in kPa, temperatures in °C, times in seconds of a run at normal speed.
 
-export type ItemId = 'marshmallow' | 'water' | 'balloon' | 'chips' | 'foam' | 'cola' | 'wrap' | 'sucker' | 'clock' | 'diamond';
-
 /** Things that go in the chamber, in button order. */
-export const CHAMBER_ITEMS: ItemId[] = ['marshmallow', 'water', 'balloon', 'chips', 'foam', 'cola', 'wrap', 'sucker', 'clock', 'diamond'];
+export const CHAMBER_ITEMS = [
+  'marshmallow',
+  'water',
+  'glove',
+  'balloon',
+  'egg',
+  'coffee',
+  'chips',
+  'slime',
+  'juice',
+  'drone',
+  'foam',
+  'pie',
+  'cola',
+  'pillow',
+  'feather',
+  'candle',
+  'wrap',
+  'sucker',
+  'clock',
+  'diamond',
+] as const;
+export type ItemId = (typeof CHAMBER_ITEMS)[number];
 
 export const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 export const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
@@ -123,14 +143,25 @@ export interface WaterState {
   boil: number;
 }
 
+/** How fast a drink cools while it boils (°C a second) and then freezes (share a second). */
+export interface Chill {
+  cool: number;
+  freeze: number;
+}
+export const WATER: Chill = { cool: 4.6, freeze: 0.26 };
+/** Hot coffee has much further to fall, so its clock runs faster. */
+export const COFFEE: Chill = { cool: 17, freeze: 0.5 };
+/** A freshly poured cup. It boils at about 47 kPa, the air at the top of Denali. */
+export const COFFEE_C = 80;
+
 /**
  * Boiling takes heat out of the water, so it gets colder while it boils, and freezes once it is down to 0 °C. A real
  * glass takes minutes; here it is sped up to seconds.
  */
-export function stepWater(w: WaterState, kPa: number, dt: number): WaterState {
+export function stepWater(w: WaterState, kPa: number, dt: number, k = WATER): WaterState {
   const boil = w.ice >= 1 ? 0 : clamp((boilingPressure(w.c) / kPa - 1) / 0.15);
-  const c = Math.max(0, w.c - boil * 4.6 * dt);
-  const ice = c <= 0 ? clamp(w.ice + boil * 0.26 * dt) : w.ice;
+  const c = Math.max(0, w.c - boil * k.cool * dt);
+  const ice = c <= 0 ? clamp(w.ice + boil * k.freeze * dt) : w.ice;
   return { c, ice, boil: boil * (1 - ice) };
 }
 
@@ -175,6 +206,12 @@ export interface Sponge {
 export const MARSHMALLOW: Sponge = { max: 3.1, tear: 2.1, leak: 0.24, keep: 0.28, solid: 0.3 };
 /** Shaving foam: thin bubble walls, so it swells far more and collapses to very little. */
 export const FOAM: Sponge = { max: 9, tear: 5, leak: 0.2, keep: 0.16, solid: 0.08 };
+/** Slime: about a fifth of it is air kneaded in, which works its way out and leaves it smaller and clear. */
+export const SLIME: Sponge = { max: 5.5, tear: 2.4, leak: 0.17, keep: 0.08, solid: 0.8 };
+/** The marshmallow layer of a choco pie, pressed between two biscuits. */
+export const FILLING: Sponge = { max: 4.6, tear: 2.8, leak: 0.22, keep: 0.24, solid: 0.3 };
+/** Share of the whole pie that layer is. */
+export const FILLING_SHARE = 0.4;
 
 /** The bubbles swell towards the size their gas wants at this pressure, held back by what surrounds them. */
 export function stepSponge(s: SpongeState, kPa: number, dt: number, k: Sponge): SpongeState {
@@ -199,6 +236,37 @@ export const suckerGrip = (kPa: number) => clamp((kPa - SUCKER_DROP) / (P0 - SUC
 
 /** How loud a bell in the chamber still is, 0–1: thinner air carries less sound. */
 export const loudness = (kPa: number) => (kPa <= 0.5 ? 0 : clamp(kPa / P0));
+
+/** A rubber glove pulled over a jar: the jar's air moves into it, and the rubber holds it back more and more. */
+export const gloveSize = (kPa: number) => 1 + 8 * (1 - Math.exp(-(P0 / kPa - 1) / 6));
+
+/** A pillow in a vacuum storage bag is held flat by the air outside. Its stuffing pushes back like a spring. */
+export const PILLOW_FULL = 5;
+export function pillowSize(kPa: number): number {
+  const free = (p: number) => 1 / (1 + p / 14);
+  return lerp(1, PILLOW_FULL, (free(kPa) - free(P0)) / (1 - free(P0)));
+}
+
+/** A carton of juice with a straw in it: the bit of air at the top swells and pushes the juice out. Share left, 0–1. */
+export const JUICE_AIR = 0.1;
+export const juiceLeft = (kPa: number) => clamp(1 - JUICE_AIR * (P0 / kPa - 1), 0.04, 1);
+
+/** An egg in the mouth of a bottle slips in once the air outside pushes this much harder than the air inside (kPa). */
+export const EGG_SLIP = 14;
+
+/**
+ * A small drone falls below this pressure, its motors already flat out: about 6,500 m. In a test a small drone lost all
+ * its lift at 16.5 inHg of vacuum, which leaves 45 kPa.
+ */
+export const DRONE_MIN = 45;
+/** How hard the motors have to work to hover, 0–1. */
+export const dronePower = (kPa: number) => clamp(Math.sqrt(DRONE_MIN / kPa));
+
+/** A candle goes out below this. An estimate: flames die somewhere around a quarter to a third of normal pressure. */
+export const CANDLE_OUT = 27;
+
+/** Share of the air that is left, 0–1. */
+export const airLeft = (kPa: number) => clamp(kPa / P0);
 
 // ---------- Duel ----------
 

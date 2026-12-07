@@ -1,14 +1,24 @@
 import type { ItemId } from '../logic';
 import { make as balloon } from './balloon';
+import { make as candle } from './candle';
 import { make as chips } from './chips';
 import { make as clock } from './clock';
+import { make as coffee } from './coffee';
 import { make as cola } from './cola';
 import { make as diamond } from './diamond';
+import { make as drone } from './drone';
+import { make as egg } from './egg';
+import { make as feather } from './feather';
 import { make as foam } from './foam';
+import { make as glove } from './glove';
+import { make as juice } from './juice';
 import { make as marshmallow } from './marshmallow';
 import type { Make } from './parts';
+import { make as pie } from './pie';
+import { make as pillow } from './pillow';
+import { make as slime } from './slime';
 import { make as sucker } from './sucker';
 import { make as water } from './water';
 import { make as wrap } from './wrap';
 
-export const MAKERS: Record<ItemId, Make> = { marshmallow, water, balloon, chips, foam, cola, wrap, sucker, clock, diamond };
+export const MAKERS: Record<ItemId, Make> = { marshmallow, water, glove, balloon, egg, coffee, chips, slime, juice, drone, foam, pie, cola, pillow, feather, candle, wrap, sucker, clock, diamond };

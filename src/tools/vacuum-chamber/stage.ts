@@ -30,7 +30,24 @@ export interface StageHooks {
 const SOLO = 1.28;
 const PAIR = { scale: 0.96, x: 0.475 };
 /** Small things are drawn a bit larger, so each fills the jar about as well. */
-const SIZE: Partial<Record<ItemId, number>> = { water: 1.35, balloon: 1.25, chips: 1.2, foam: 1.2, cola: 1.25, wrap: 1.1, sucker: 1.05, clock: 1.3, diamond: 1.1 };
+const SIZE: Partial<Record<ItemId, number>> = {
+  water: 1.35,
+  balloon: 1.25,
+  egg: 1.2,
+  coffee: 1.35,
+  chips: 1.2,
+  slime: 1.2,
+  juice: 1.2,
+  drone: 1.45,
+  foam: 1.2,
+  pie: 1.2,
+  cola: 1.25,
+  candle: 1.15,
+  wrap: 1.1,
+  sucker: 1.05,
+  clock: 1.3,
+  diamond: 1.1,
+};
 
 export class Stage {
   private renderer: THREE.WebGLRenderer;
@@ -187,6 +204,7 @@ export class Stage {
     if (s === this.statusNow) return;
     this.statusNow = s;
     if (s !== 'pumping') sfx.pump(false);
+    if (s === 'vacuum') for (const p of this.props) p.finish?.();
     for (const p of this.props) if (p.bell) p.bell.on = s !== 'ready' && s !== 'done';
     this.hooks.status(s);
   }
@@ -251,6 +269,8 @@ export class Stage {
     sfx.hiss(this.statusNow === 'venting' ? clamp(1 - this.kPa / P0) : 0);
     sfx.bubbles(Math.max(0, ...this.props.map((p) => p.boiling ?? 0)));
     if (this.props.some((p) => p.bell?.on)) sfx.ring(loudness(this.kPa));
+    const running = this.statusNow !== 'ready' && this.statusNow !== 'done';
+    sfx.buzz(running ? Math.max(0, ...this.props.map((p) => p.motor ?? 0)) : 0, loudness(this.kPa));
     this.report();
   }
 

@@ -5,10 +5,10 @@ export default defineTool({
   name: 'Vacuum Chamber Simulator',
   seoTitle: 'Vacuum Chamber Simulator: What Happens to a Marshmallow?',
   description:
-    'Put a marshmallow, water, a chip bag, shaving foam or cola in a 3D vacuum chamber, pump out the air and see what happens. Free online simulator, no sign-up.',
+    'Put a marshmallow, hot coffee, a drone, a candle or 16 other things in a 3D vacuum chamber, pump out the air and see what happens. Free, no sign-up.',
   category: 'party',
   icon: 'FlaskConical',
-  keywords: ['vacuum chamber simulator', 'vacuum chamber experiment', 'marshmallow in a vacuum', 'water boiling in a vacuum', 'chip bag in vacuum chamber', 'bell jar experiment', 'what happens in a vacuum', 'physics simulator'],
+  keywords: ['vacuum chamber simulator', 'vacuum chamber experiment', 'marshmallow in a vacuum', 'water boiling in a vacuum', 'chip bag in vacuum chamber', 'drone in a vacuum chamber', 'candle in a vacuum', 'feather and ball vacuum', 'egg in a bottle', 'bell jar experiment', 'what happens in a vacuum', 'physics simulator'],
   intro: 'Put it in, pump out the air, and see what it turns into.',
   howTo: [
     'Pick something to put under the glass from the tiles below the picture.',
@@ -38,7 +38,7 @@ export default defineTool({
       heading: 'How real are the numbers?',
       body: [
         'Altitude comes from the 1976 US Standard Atmosphere: about 31 kPa on top of Everest and 24 kPa at 34,800 ft, where airliners cruise. Real pressure changes with the weather.',
-        'Gas expansion, boiling points and the fading bell follow physics formulas. When a bag bursts or how far a marshmallow stretches depends on the product, so those points are estimates. Everything runs in your browser and nothing is uploaded.',
+        'Gas expansion, boiling points and the fading bell follow physics formulas. When a bag bursts, how far a marshmallow stretches and how thin the air gets before a drone drops or a candle goes out all vary, so those points are estimates. Everything runs in your browser and nothing is uploaded.',
       ],
     },
   ],
@@ -52,6 +52,10 @@ export default defineTool({
       a: 'Usually not. Airliner cabins are pressurized to about 6,000 to 8,000 ft, so the bag puffs up but normally holds. This simulator exposes the bag to the air outside the plane.',
     },
     {
+      q: 'Do a feather and a steel ball really land together in a vacuum?',
+      a: 'Yes. How fast something falls does not depend on its weight. A feather is slow only because air drag matters so much to it. In 1971 an Apollo 15 astronaut dropped a hammer and a feather on the Moon, and they landed together.',
+    },
+    {
       q: 'Can I try this at home?',
       a: 'Do not pump the air out of an ordinary glass jar or bottle, because the air outside can make it implode. Use a purpose-built vacuum chamber with someone who knows how to run it.',
     },
@@ -62,5 +66,5 @@ export default defineTool({
   ],
   related: ['crush-simulator', 'reaction-test', 'spin-wheel'],
   priority: 40,
-  updated: '2026-12-07',
+  updated: '2026-12-08',
 });

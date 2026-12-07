@@ -18,7 +18,7 @@ export interface Ctx {
 
 /** The third number on the display: how big it is, or what else there is to watch. */
 export interface Reading {
-  kind: 'size' | 'temp' | 'sound' | 'grip';
+  kind: 'size' | 'temp' | 'sound' | 'grip' | 'air' | 'motor' | 'left' | 'bottle';
   value: number;
 }
 
@@ -39,6 +39,10 @@ export interface Prop {
   vapour?(): number;
   /** It has a bell, which the stage switches on for the length of a run. */
   bell?: { on: boolean };
+  /** It has motors: how hard they work, 0–1, for the sound. */
+  readonly motor?: number;
+  /** The pump has gone as far as it goes. */
+  finish?(): void;
   /** How hard it bubbles now, 0–1, for the sound. */
   readonly boiling?: number;
   dispose(): void;
@@ -296,4 +300,118 @@ export function tumbler(r0: number, r1: number, h: number): THREE.Mesh {
   p.push(new THREE.Vector2(0, 0.035));
   const m = new THREE.Mesh(new THREE.LatheGeometry(p, 72), clearMaterial({ face: 0.03, edge: 0.55, side: THREE.DoubleSide }));
   return glassy(m, 3);
+}
+
+/** A round body made of rings: `shape` places the point `k` of the way from its top to its bottom (0–1), all round. */
+export class Rings {
+  readonly mesh: THREE.Mesh;
+  private pos: THREE.BufferAttribute;
+  private out = new THREE.Vector3();
+
+  constructor(
+    private seg: number,
+    private rows: number,
+    mat: THREE.Material,
+  ) {
+    const geo = new THREE.BufferGeometry();
+    this.pos = new THREE.Float32BufferAttribute(new Float32Array(seg * (rows + 1) * 3), 3);
+    const idx: number[] = [];
+    for (let row = 0; row < rows; row++)
+      for (let i = 0; i < seg; i++) {
+        const a = row * seg + i;
+        const b = row * seg + ((i + 1) % seg);
+        idx.push(a, a + seg, b, b, a + seg, b + seg);
+      }
+    geo.setAttribute('position', this.pos);
+    geo.setIndex(idx);
+    this.mesh = new THREE.Mesh(geo, mat);
+    this.mesh.castShadow = this.mesh.receiveShadow = true;
+    this.mesh.frustumCulled = false;
+  }
+
+  /** `at` gets the share of the way down, and the direction as its sine and cosine. */
+  shape(at: (k: number, cx: number, cz: number, out: THREE.Vector3) => void) {
+    for (let i = 0; i < this.pos.count; i++) {
+      const th = -((i % this.seg) / this.seg) * Math.PI * 2;
+      at(Math.floor(i / this.seg) / this.rows, Math.cos(th), Math.sin(th), this.out);
+      this.pos.setXYZ(i, this.out.x, this.out.y, this.out.z);
+    }
+    this.pos.needsUpdate = true;
+    this.mesh.geometry.computeVertexNormals();
+  }
+}
+
+/** Soft puffs that always face the camera: steam and smoke. Each is moved by `drift` and gone after its life. */
+export class Haze {
+  readonly mesh: THREE.Mesh;
+  private puffs: { p: THREE.Vector3; v: THREE.Vector3; age: number; life: number; size: number; a: number }[];
+  private at: THREE.InstancedBufferAttribute;
+  private alpha: THREE.InstancedBufferAttribute;
+  private next = 0;
+
+  constructor(
+    private rand: Rand,
+    color: number,
+    count: number,
+  ) {
+    const geo = new THREE.InstancedBufferGeometry();
+    const quad = new THREE.PlaneGeometry(1, 1);
+    geo.index = quad.index;
+    geo.setAttribute('position', quad.attributes.position);
+    geo.setAttribute('uv', quad.attributes.uv);
+    geo.setAttribute('aAt', (this.at = new THREE.InstancedBufferAttribute(new Float32Array(count * 4), 4)));
+    geo.setAttribute('aAlpha', (this.alpha = new THREE.InstancedBufferAttribute(new Float32Array(count), 1)));
+    geo.instanceCount = count;
+    const mat = new THREE.ShaderMaterial({
+      uniforms: { uColor: { value: new THREE.Color(color) } },
+      vertexShader: `attribute vec4 aAt; attribute float aAlpha; varying vec2 vUv; varying float vAlpha;
+void main() {
+  vUv = uv; vAlpha = aAlpha;
+  vec4 mv = modelViewMatrix * vec4(aAt.xyz, 1.0);
+  mv.xy += position.xy * aAt.w * length(modelMatrix[0].xyz);
+  gl_Position = projectionMatrix * mv;
+}`,
+      fragmentShader: `uniform vec3 uColor; varying vec2 vUv; varying float vAlpha;
+void main() {
+  float d = max(0.0, 1.0 - 2.0 * length(vUv - 0.5));
+  gl_FragColor = vec4(uColor, d * d * vAlpha);
+}`,
+      transparent: true,
+      depthWrite: false,
+    });
+    this.mesh = glassy(new THREE.Mesh(geo, mat), 5);
+    this.mesh.frustumCulled = false;
+    this.puffs = Array.from({ length: count }, () => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), age: 1, life: 1, size: 0, a: 0 }));
+  }
+
+  /** Lets off `rate` puffs a second from around `from`, each `size` wide to begin with and `a` opaque. */
+  emit(dt: number, rate: number, from: THREE.Vector3, spread: number, size: number, a: number, life: number) {
+    this.next += rate * dt;
+    while (this.next >= 1) {
+      this.next--;
+      const o = this.puffs.find((x) => x.age >= x.life);
+      if (!o) return;
+      const r = this.rand;
+      o.p.set(from.x + (r() - 0.5) * spread, from.y, from.z + (r() - 0.5) * spread);
+      o.v.set(0, 0, 0);
+      Object.assign(o, { age: 0, life: life * (0.7 + r() * 0.6), size: size * (0.8 + r() * 0.5), a });
+    }
+  }
+
+  update(dt: number, drift: (p: THREE.Vector3, age: number, v: THREE.Vector3, i: number) => void) {
+    let any = false;
+    this.puffs.forEach((o, i) => {
+      o.age += dt;
+      const k = Math.min(1, o.age / o.life);
+      if (k < 1) {
+        any = true;
+        drift(o.p, k, o.v, i);
+        o.p.addScaledVector(o.v, dt);
+      }
+      this.at.setXYZW(i, o.p.x, o.p.y, o.p.z, o.size * (1 + 2.6 * k));
+      this.alpha.setX(i, k < 1 ? o.a * Math.min(1, k * 6) * (1 - k) ** 1.3 : 0);
+    });
+    this.mesh.visible = any;
+    this.at.needsUpdate = this.alpha.needsUpdate = true;
+  }
 }

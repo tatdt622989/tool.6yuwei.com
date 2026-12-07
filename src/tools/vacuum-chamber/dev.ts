@@ -120,6 +120,8 @@ export function installThumbs(stage: Stage) {
   };
   /** Clear things come out almost black on a dark tile, so they get a floor of pale tint. */
   const CLEAR: ItemId[] = ['water'];
+  /** Flat things are seen more from above. */
+  const ABOVE: Partial<Record<ItemId, number>> = { drone: 0.95, pillow: 0.85, feather: 1.1 };
   const thumb = async (id: ItemId, size = 192): Promise<Blob> => {
     stage.setLineup([id]);
     const { renderer, scene } = st;
@@ -130,12 +132,25 @@ export function installThumbs(stage: Stage) {
     root.traverse((o) => {
       // Rings of sound are drawn, not part of the thing.
       if (o instanceof THREE.Mesh && o.material instanceof THREE.MeshBasicMaterial) o.visible = false;
-      if (o instanceof THREE.Mesh && !(o instanceof THREE.InstancedMesh) && o.visible && o.parent?.visible) box.expandByObject(o, true);
+      // The stand is too thin to see this small: just the feather over the ball.
+      if (id === 'feather' && o instanceof THREE.Mesh) {
+        if (o.geometry instanceof THREE.SphereGeometry) {
+          o.position.x -= 0.4;
+          o.position.y -= 0.24;
+          o.scale.setScalar(1.25);
+          o.updateWorldMatrix(false, false);
+        } else if (!(o.geometry instanceof THREE.PlaneGeometry)) o.visible = false;
+      }
+      // Nor do drops, steam and the plane a flame is painted on say how big it is.
+      const loose = o instanceof THREE.InstancedMesh || (o instanceof THREE.Mesh && (o.geometry instanceof THREE.InstancedBufferGeometry || o.material instanceof THREE.ShaderMaterial));
+      if (o instanceof THREE.Mesh && !loose && o.visible && o.parent?.visible) box.expandByObject(o, true);
     });
+    // Room for the flame.
+    if (id === 'candle') box.max.y += (box.max.y - box.min.y) * 0.55;
     const mid = box.getCenter(new THREE.Vector3());
     const ext = box.getSize(new THREE.Vector3());
     const cam = new THREE.PerspectiveCamera(20, 1, 0.05, 60);
-    cam.position.setFromSpherical(new THREE.Spherical((Math.max(ext.y, ext.x) * 0.56) / Math.tan((10 * Math.PI) / 180) + ext.z / 2, 1.32, 0.25)).add(mid);
+    cam.position.setFromSpherical(new THREE.Spherical((Math.max(ext.y, ext.x) * 0.56) / Math.tan((10 * Math.PI) / 180) + ext.z / 2, ABOVE[id] ?? 1.32, 0.25)).add(mid);
     cam.lookAt(mid);
     const was = { bg: scene.background, ratio: renderer.getPixelRatio(), size: renderer.getSize(new THREE.Vector2()) };
     st.rig.group.visible = st.cyc.mesh.visible = false;
