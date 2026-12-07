@@ -24,7 +24,7 @@ export default defineTool({
     'Paste names under “Participants (one per line)” and list the prizes under “Prizes (one per line)”, with the number of winners at the end, like “Wireless earbuds x2”. “Use sample lists” fills both so you can try it first.',
     'Leave “Each person can win only once” checked if nobody should take home two prizes, then press “Start the draw”. On a projector or TV, press “Full screen”.',
     'Pick the prize to draw (the last one on your list is selected first), choose “One at a time” or “All at once”, and press “Draw”. Space and Enter work too.',
-    'If a winner has already left, press “Redraw” under their name and confirm. Open “Add a bonus prize” for last-minute extras, then use “Copy results” or “Download CSV” to keep the winner list.',
+    'If a winner has already left, press “Redraw” under their name and confirm. Open “Add a bonus prize” for last-minute extras, then press “Send winners on WhatsApp” or “Copy link” so everyone can look up their name on their own phone. “Copy results” and “Download CSV” keep a copy for you.',
   ],
   sections: [
     {
@@ -52,6 +52,7 @@ export default defineTool({
       heading: 'Where your lists are kept',
       body: [
         'The participant list, the prizes and the winners are stored only in this browser on this device. Nothing is uploaded, and there are no accounts and no database behind the page. Even the sound effects are generated in the browser, so no audio files are downloaded. The site’s source code is public on GitHub if you want to check.',
+        'Other people see the results only if you send them the link to the winners. The prizes and the winners’ names sit in the part of the link after the #, which browsers don’t send to the server, and people who didn’t win or were absent are left out. Anyone with the link can see the winners, so send it only to your group. If you redraw or add a prize afterward, send a new link.',
         'Because the draw is saved in the browser, closing the tab or reloading by accident isn’t a disaster: open the page again in the same browser on the same computer and it picks up where it stopped. On a shared computer, press “Start over” after the party to clear the winners, then empty the two list boxes.',
       ],
     },
@@ -78,11 +79,15 @@ export default defineTool({
       a: 'Open the page again in the same browser on the same device and the draw resumes with every winner intact. A private or incognito window forgets everything when it closes, so use a normal window for the real thing.',
     },
     {
+      q: 'How do I share the winners with everyone?',
+      a: 'Once a winner is drawn, press “Send winners on WhatsApp”, or “Copy link” to paste it anywhere else. People open the link, type their name to see if they won, or read the full list, with nothing to install. A link holds a couple of hundred winners; for more, use “Copy results”.',
+    },
+    {
       q: 'Can I export the list of winners?',
       a: 'Yes. “Copy results” copies plain text for an email or chat, and “Download CSV” saves a file with the prize, number, name and status of every winner that opens in Excel or Google Sheets.',
     },
   ],
   related: ['bingo', 'random-picker', 'spin-wheel', 'gift-exchange', 'ichiban-kuji', 'scratch-card'],
   priority: 80,
-  updated: '2026-11-10',
+  updated: '2026-12-07',
 });

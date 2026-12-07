@@ -30,7 +30,25 @@ export interface Strings {
   bonusQuantityLabel: string;
   bonusAdd: string;
   bonusTag: string;
+  shareChat: string;
+  copyLink: string;
+  guestHeading: string;
+  guestFindLabel: string;
+  guestFindPlaceholder: string;
+  guestNote: string;
+  makeOwn: string;
+  linkError: string;
   client: {
+    /** The chat app behind the share button. */
+    chat: 'line' | 'whatsapp';
+    /** Message that carries the link: {url} */
+    shareMessage: string;
+    shareHint: string;
+    shareTooLong: string;
+    /** A guest found their name: {name} {prize} */
+    guestFound: string;
+    /** {name} as the guest typed it. */
+    guestNotFound: string;
     /** How the pasted participant list is split into entries. */
     split: SplitMode;
     samplePeople: string[];
@@ -119,7 +137,21 @@ export default defineToolI18n<Strings>({
     bonusQuantityLabel: '名額',
     bonusAdd: '加入獎項',
     bonusTag: '加碼',
+    shareChat: '傳中獎名單到 LINE',
+    copyLink: '複製連結',
+    guestHeading: '抽獎結果',
+    guestFindLabel: '輸入名字，查你有沒有中獎',
+    guestFindPlaceholder: '王小明',
+    guestNote: '這份名單來自傳連結給你的人，領獎請以主辦人的公告為準。',
+    makeOwn: '我也要辦抽獎',
+    linkError: '這個連結不完整，看不到中獎名單。請對方再傳一次。',
     client: {
+      chat: 'line',
+      shareMessage: '抽獎結果出來了！點開查你有沒有中獎：\n{url}',
+      shareHint: '大家點開就能查自己有沒有中獎。連結裡只有獎項和得獎者，拿到連結的人都看得到。',
+      shareTooLong: '得獎的人太多，放不進連結，請改用「複製結果」。',
+      guestFound: '恭喜！{name} 抽中「{prize}」',
+      guestNotFound: '中獎名單裡沒有「{name}」。名字的寫法可能不一樣，也可以直接看下面的名單。',
       split: 'lines',
       samplePeople: [
         '王小明', '李小華', '陳小美', '林志明', '張春嬌', '黃建宏', '吳怡君', '劉家豪', '蔡雅婷', '鄭宇翔',
@@ -199,7 +231,21 @@ export default defineToolI18n<Strings>({
     bonusQuantityLabel: 'Winners',
     bonusAdd: 'Add prize',
     bonusTag: 'Bonus',
+    shareChat: 'Send winners on WhatsApp',
+    copyLink: 'Copy link',
+    guestHeading: 'Prize draw results',
+    guestFindLabel: 'Type your name to see if you won',
+    guestFindPlaceholder: 'Alex Johnson',
+    guestNote: 'This list comes from the person who sent you the link. Check with the organizer before you collect a prize.',
+    makeOwn: 'Run your own prize draw',
+    linkError: 'This link is incomplete, so the winners can’t be shown. Ask for the link again.',
     client: {
+      chat: 'whatsapp',
+      shareMessage: 'The prize draw results are in! See if you won:\n{url}',
+      shareHint: 'Everyone can open the link and look up their name. It holds only the prizes and the winners, and anyone with the link can see them.',
+      shareTooLong: 'There are too many winners to fit in a link. Use “Copy results” instead.',
+      guestFound: 'Congratulations! {name} won “{prize}”',
+      guestNotFound: '“{name}” isn’t on the winners list. It may be spelled differently, so check the full list below.',
       split: 'lines',
       samplePeople: [
         'Alex Johnson', 'Jordan Lee', 'Taylor Smith', 'Sam Rivera', 'Morgan Clark', 'Casey Nguyen', 'Riley Brooks',
@@ -281,7 +327,21 @@ export default defineToolI18n<Strings>({
     bonusQuantityLabel: '当選人数',
     bonusAdd: '景品を追加',
     bonusTag: '追加',
+    shareChat: '当選者リストを LINE で送る',
+    copyLink: 'リンクをコピー',
+    guestHeading: '抽選結果',
+    guestFindLabel: '名前を入力して当選を確認',
+    guestFindPlaceholder: '佐藤 健',
+    guestNote: 'このリストはリンクを送った人が作成したものです。景品の受け取りは主催者の案内に従ってください。',
+    makeOwn: '自分も抽選会を開く',
+    linkError: 'リンクが途中で切れているため、当選者を表示できません。もう一度送ってもらってください。',
     client: {
+      chat: 'line',
+      shareMessage: '抽選結果が出ました！当選しているか確認してみてください：\n{url}',
+      shareHint: 'リンクを開くと、自分の名前で当選を確認できます。リンクに入るのは景品と当選者だけで、リンクを知っている人は誰でも見られます。',
+      shareTooLong: '当選者が多すぎてリンクに入りません。「結果をコピー」を使ってください。',
+      guestFound: 'おめでとうございます！{name} さんは「{prize}」に当選しました',
+      guestNotFound: '当選者リストに「{name}」はありません。表記が違うこともあるので、下のリストも確認してください。',
       split: 'ja',
       samplePeople: [
         '佐藤 健', '鈴木 美咲', '高橋 大輔', '田中 陽子', '伊藤 翔', '渡辺 由美', '山本 拓也', '中村 さくら', '小林 誠', '加藤 愛',

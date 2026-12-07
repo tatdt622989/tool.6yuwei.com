@@ -1,7 +1,11 @@
 // Big-screen prize draw. Pure, DOM-free: the prize list, the state of a live draw, drawing and
 // redrawing winners, the exported results and how names are laid out on screen.
 // Randomness is injected for tests; in the browser it comes from crypto.getRandomValues().
+//
+// Link format: <page URL>#won=<base64url(UTF-8 JSON)>. It holds the prizes and their current winners, never
+// the rest of the participant list or who was absent. Everything after # stays in the browser.
 import { MAX_ENTRIES, randomIndex, type RandomSource } from '../random-picker/logic';
+import { cleanLine, fromBase64Url, toBase64Url } from '../scratch-card/logic';
 
 export type { RandomSource };
 
@@ -277,6 +281,108 @@ export function resultsCsv(session: Session, labels: CsvLabels): string {
     });
   }
   return CSV_BOM + rows.map((row) => row.map(csvCell).join(',')).join('\r\n') + '\r\n';
+}
+
+/* ---------- Share link ---------- */
+
+export const FORMAT_VERSION = 1;
+/** Only fragments that start with this are results; other anchors (#faq …) are ignored. */
+export const FRAGMENT_KEY = 'won=';
+
+export const SHARE_LIMITS = {
+  /** Code points kept of a name and of a prize. */
+  name: 40,
+  prize: 60,
+  /** Longest fragment, in characters after #: about 240 winners with three-character Chinese names. */
+  fragment: 4000,
+} as const;
+
+export interface SharedPrize {
+  name: string;
+  /** Winners still to be drawn when the link was made. */
+  left: number;
+  winners: string[];
+}
+
+/** What a link carries: every prize in list order with the names of its current winners. */
+export function sharedResults(session: Session): SharedPrize[] {
+  return session.prizes.map((prize) => ({
+    name: cleanLine(prize.name, SHARE_LIMITS.prize),
+    left: remainingOf(prize),
+    winners: winnerNames(session, prize).map((name) => cleanLine(name, SHARE_LIMITS.name)),
+  }));
+}
+
+/** The fragment for some results, without the leading '#': 'won=eyJ2Ijox…'. */
+export function encodeResults(prizes: readonly SharedPrize[]): string {
+  const wire = { v: FORMAT_VERSION, p: prizes.map(({ name, left, winners }) => [name, left, ...winners]) };
+  return FRAGMENT_KEY + toBase64Url(new TextEncoder().encode(JSON.stringify(wire)));
+}
+
+/** Page URL without query string or fragment + '#won=…', or null when the winners do not fit in a link. */
+export function shareUrl(pageUrl: string, session: Session): string | null {
+  const fragment = encodeResults(sharedResults(session));
+  if (fragment.length > SHARE_LIMITS.fragment) return null;
+  const cut = pageUrl.search(/[?#]/);
+  return `${cut < 0 ? pageUrl : pageUrl.slice(0, cut)}#${fragment}`;
+}
+
+export type DecodeResult = { status: 'none' } | { status: 'invalid' } | { status: 'ok'; prizes: SharedPrize[] };
+
+function decodePrize(raw: unknown): SharedPrize | null {
+  if (!Array.isArray(raw)) return null;
+  const [name, left, ...winners] = raw as unknown[];
+  if (typeof name !== 'string' || !Number.isInteger(left) || (left as number) < 0 || (left as number) > LIMITS.quantity) return null;
+  const prize: SharedPrize = { name: cleanLine(name, SHARE_LIMITS.prize), left: left as number, winners: [] };
+  if (!prize.name) return null;
+  for (const item of winners) {
+    const winner = typeof item === 'string' ? cleanLine(item, SHARE_LIMITS.name) : '';
+    if (!winner) return null;
+    prize.winners.push(winner);
+  }
+  return prize;
+}
+
+/**
+ * Reads results from a location hash. Never throws: anything that is not a well-formed v1 result with
+ * at least one winner is 'invalid'; a fragment that is not a result is 'none'.
+ */
+export function decodeResults(hash: string): DecodeResult {
+  const raw = hash.startsWith('#') ? hash.slice(1) : hash;
+  if (!raw.startsWith(FRAGMENT_KEY)) return { status: 'none' };
+  const bytes = raw.length <= SHARE_LIMITS.fragment ? fromBase64Url(raw.slice(FRAGMENT_KEY.length)) : null;
+  if (!bytes) return { status: 'invalid' };
+  let data: unknown;
+  try {
+    data = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+  } catch {
+    return { status: 'invalid' };
+  }
+  const wire = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
+  if (wire.v !== FORMAT_VERSION || !Array.isArray(wire.p)) return { status: 'invalid' };
+  const prizes: SharedPrize[] = [];
+  for (const item of wire.p) {
+    const prize = decodePrize(item);
+    if (!prize) return { status: 'invalid' };
+    prizes.push(prize);
+  }
+  return prizes.some((prize) => prize.winners.length > 0) ? { status: 'ok', prizes } : { status: 'invalid' };
+}
+
+const searchKey = (text: string): string => text.normalize('NFKC').toLowerCase().replace(/\s+/g, '');
+
+export interface Win {
+  name: string;
+  prize: string;
+}
+
+/** Every win whose name contains the query, ignoring case, spaces and full-width forms. Empty for a blank query. */
+export function findWins(prizes: readonly SharedPrize[], query: string): Win[] {
+  const key = searchKey(query);
+  if (!key) return [];
+  return prizes.flatMap((prize) =>
+    prize.winners.filter((name) => searchKey(name).includes(key)).map((name) => ({ name, prize: prize.name })),
+  );
 }
 
 /* ---------- Saved state ---------- */

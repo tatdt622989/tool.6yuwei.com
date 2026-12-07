@@ -4,10 +4,13 @@ import {
   checkSetup,
   CSV_BOM,
   csvCell,
+  decodeResults,
   defaultPrize,
   drawWinners,
   eligible,
+  encodeResults,
   estimateEm,
+  findWins,
   fitNames,
   formatResults,
   isFinished,
@@ -20,6 +23,9 @@ import {
   redrawSlot,
   remainingOf,
   resultsCsv,
+  SHARE_LIMITS,
+  sharedResults,
+  shareUrl,
   spareCapacity,
   startSession,
   totalSlots,
@@ -514,5 +520,78 @@ describe('estimateEm', () => {
     expect(estimateEm('ＡＢ')).toBe(2);
     expect(estimateEm('Alex')).toBeCloseTo(2.48);
     expect(estimateEm('さとう')).toBe(3);
+  });
+});
+
+describe('share link', () => {
+  const PAGE = 'https://tool.6yuwei.com/prize-draw/';
+  const hashOf = (url: string | null) => url!.slice(url!.indexOf('#'));
+  const encode = (data: unknown) => `#won=${Buffer.from(JSON.stringify(data)).toString('base64url')}`;
+
+  it('round-trips the prizes, the winners and what is still to draw', () => {
+    let session = drawWinners(fresh(), 2, 3, seeded(1)).session;
+    session = drawWinners(session, 1, 1, seeded(2)).session;
+    const result = decodeResults(hashOf(shareUrl(PAGE, session)));
+    expect(result).toEqual({ status: 'ok', prizes: sharedResults(session) });
+    expect(sharedResults(session).map((prize) => [prize.left, prize.winners.length])).toEqual([[1, 0], [1, 1], [0, 3]]);
+  });
+
+  it('carries winners only: nobody else on the list, and nobody who was absent', () => {
+    const drawn = drawWinners(fresh(), 0, 1, seeded(3)).session;
+    const { session, absent } = redrawSlot(drawn, 0, 0, seeded(4))!;
+    const text = Buffer.from(hashOf(shareUrl(PAGE, session)).slice('#won='.length), 'base64url').toString();
+    const winner = session.prizes[0].slots[0].person;
+    expect(absent).not.toBe(winner);
+    expect(PEOPLE.filter((name) => text.includes(name))).toEqual([PEOPLE[winner]]);
+  });
+
+  it('drops the query string and any old fragment', () => {
+    const session = drawWinners(fresh(), 0, 1, seeded(5)).session;
+    const clean = shareUrl(PAGE, session);
+    expect(shareUrl(`${PAGE}?utm_source=chatgpt.com#faq`, session)).toBe(clean);
+    expect(clean).toMatch(/^https:\/\/tool\.6yuwei\.com\/prize-draw\/#won=[\w-]+$/);
+  });
+
+  it('fits 240 winners with three-character names, and returns null when a link would be too long', () => {
+    const draw = (count: number) => {
+      const people = Array.from({ length: count }, (_, i) => `王${String.fromCodePoint(0x4e00 + i)}明`);
+      return drawWinners(startSession(people, [{ name: '普獎 禮券', quantity: count }], true), 0, count, seeded(6)).session;
+    };
+    expect(hashOf(shareUrl(PAGE, draw(240))).length).toBeLessThanOrEqual(SHARE_LIMITS.fragment + 1);
+    expect(shareUrl(PAGE, draw(600))).toBeNull();
+  });
+
+  it('ignores other fragments and rejects broken ones', () => {
+    expect(decodeResults('')).toEqual({ status: 'none' });
+    expect(decodeResults('#faq')).toEqual({ status: 'none' });
+    const bad = [
+      '#won=',
+      '#won=%%%',
+      '#won=abcd',
+      `#won=${'A'.repeat(SHARE_LIMITS.fragment)}`,
+      encode(null),
+      encode({ v: 2, p: [['頭獎', 0, '小明']] }),
+      encode({ v: 1, p: '頭獎' }),
+      encode({ v: 1, p: [] }),
+      encode({ v: 1, p: [['頭獎', 1]] }),
+      encode({ v: 1, p: [['', 0, '小明']] }),
+      encode({ v: 1, p: [['頭獎', -1, '小明']] }),
+      encode({ v: 1, p: [['頭獎', 0, 7]] }),
+      encode({ v: 1, p: [['頭獎', 0, ' ']] }),
+    ];
+    for (const hash of bad) expect(decodeResults(hash), hash.slice(0, 40)).toEqual({ status: 'invalid' });
+    expect(`#${encodeResults([{ name: '頭獎', left: 0, winners: ['小明'] }])}`).toBe(encode({ v: 1, p: [['頭獎', 0, '小明']] }));
+  });
+
+  it('finds a name by part of it, ignoring spaces, case and full-width letters', () => {
+    const prizes = [
+      { name: '頭獎', left: 0, winners: ['業務部 王小明'] },
+      { name: '普獎', left: 0, winners: ['Amy Chen', '王小美'] },
+    ];
+    expect(findWins(prizes, '王小明')).toEqual([{ name: '業務部 王小明', prize: '頭獎' }]);
+    expect(findWins(prizes, 'ＡＭＹchen')).toEqual([{ name: 'Amy Chen', prize: '普獎' }]);
+    expect(findWins(prizes, '王').map((win) => win.prize)).toEqual(['頭獎', '普獎']);
+    expect(findWins(prizes, '李大同')).toEqual([]);
+    expect(findWins(prizes, '  ')).toEqual([]);
   });
 });

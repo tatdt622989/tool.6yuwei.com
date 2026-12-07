@@ -10,6 +10,45 @@ const s = pickStrings(i18n, locale);
 ---
 
 <div class="tool" data-tool="prize-draw" {...i18nAttrs(locale, s.client)}>
+  <script is:inline>
+    // Runs before first paint and before ads ask for the page URL: shared results move out of the
+    // address bar so the names in them cannot travel any further, and the form does not flash up.
+    (function (root) {
+      var key = 'prize-draw:shared';
+      var hash = location.hash;
+      var nav = performance.getEntriesByType ? performance.getEntriesByType('navigation')[0] : null;
+      var returned = nav && (nav.type === 'reload' || nav.type === 'back_forward');
+      if (hash.indexOf('#won=') === 0) {
+        history.replaceState(null, '', location.pathname + location.search);
+      } else {
+        hash = '';
+      }
+      try {
+        if (hash) sessionStorage.setItem(key, hash);
+        else if (returned) hash = sessionStorage.getItem(key) || '';
+        else sessionStorage.removeItem(key);
+      } catch (e) {}
+      if (hash) {
+        root.dataset.shared = hash;
+        root.dataset.view = 'opening';
+      }
+    })(document.currentScript.parentElement);
+  </script>
+
+  <div class="notice error pd-link-error" id="pd-link-error" role="alert" hidden>{s.linkError}</div>
+
+  <section class="pd-guest" id="pd-guest" hidden>
+    <p class="pd-guest-title" role="heading" aria-level="2">{s.guestHeading}</p>
+    <div class="field">
+      <label for="pd-find">{s.guestFindLabel}</label>
+      <input id="pd-find" type="text" placeholder={s.guestFindPlaceholder} autocomplete="off" spellcheck="false" enterkeyhint="done" />
+    </div>
+    <div class="pd-found" id="pd-found" aria-live="polite"></div>
+    <div class="pd-board" id="pd-guest-board"></div>
+    <p class="hint pd-guest-note">{s.guestNote}</p>
+    <button class="btn primary pd-start" type="button" id="pd-make-own"><Icon name="Trophy" size={20} />{s.makeOwn}</button>
+  </section>
+
   <section class="pd-setup" id="pd-setup">
     <div class="field">
       <div class="pd-label-row">
@@ -77,6 +116,14 @@ const s = pickStrings(i18n, locale);
     </div>
 
     <div class="pd-below">
+      <div class="pd-share" id="pd-share" hidden>
+        <div class="pd-share-actions" id="pd-share-actions">
+          <a class="btn" id="pd-chat" target="_blank" rel="noopener nofollow"><Icon name="Send" size={18} />{s.shareChat}</a>
+          <button class="btn" type="button" id="pd-link"><Icon name="Link" size={18} /><span id="pd-link-label">{s.copyLink}</span></button>
+        </div>
+        <p class="hint" id="pd-share-hint"></p>
+      </div>
+
       <div class="pd-board-head">
         <p class="pd-heading" role="heading" aria-level="2">{s.boardHeading}</p>
         <button class="btn small" type="button" id="pd-copy"><Icon name="Copy" size={16} /><span>{s.copy}</span></button>
@@ -132,6 +179,16 @@ const s = pickStrings(i18n, locale);
       <p class="hint pd-pending"></p>
     </section>
   </template>
+  <template id="pd-guest-group-tpl">
+    <section class="pd-group">
+      <p class="pd-group-head" role="heading" aria-level="3"><span class="pd-group-name"></span></p>
+      <ul class="pd-guest-names"></ul>
+      <p class="hint pd-pending"></p>
+    </section>
+  </template>
+  <template id="pd-guest-name-tpl">
+    <li></li>
+  </template>
   <template id="pd-winner-tpl">
     <li class="pd-winner">
       <span class="pd-winner-name"></span>
@@ -143,6 +200,7 @@ const s = pickStrings(i18n, locale);
 
 <script>
   import { $, $$, copyText, debounce, downloadBlob, flashButton, loadPref, savePref } from '../../lib/client';
+  import { track as trackEvent } from '../../lib/analytics';
   import { formatInteger } from '../../lib/format';
   import { readI18n } from '../../i18n/client';
   import { plural, t } from '../../i18n/format';
@@ -154,10 +212,12 @@ const s = pickStrings(i18n, locale);
     addBonusPrize,
     checkSetup,
     cleanQuantity,
+    decodeResults,
     defaultPrize,
     drawWinners,
     eligible,
     estimateEm,
+    findWins,
     fitNames,
     formatResults,
     isBatch,
@@ -170,12 +230,14 @@ const s = pickStrings(i18n, locale);
     redrawSlot,
     remainingOf,
     resultsCsv,
+    shareUrl,
     spareCapacity,
     startSession,
     totalSlots,
     unbreakableParts,
     type Draft,
     type Session,
+    type SharedPrize,
   } from './logic';
 
   const root = $('[data-tool="prize-draw"]');
@@ -183,6 +245,7 @@ const s = pickStrings(i18n, locale);
   const DRAFT_KEY = `prize-draw:${locale}`;
   const SESSION_KEY = `prize-draw:${locale}:session`;
   const SOUND_KEY = 'prize-draw:sound';
+  const SHARED_KEY = 'prize-draw:shared';
   const CONFETTI = ['#f0522e', '#f5c24b', '#12936a', '#2f7de1', '#e84f86', '#7a5cf0', '#ffffff'];
   /** How long the names roll before the first one stops, for one winner and for several. */
   const ROLL_ONE_MS = 2400;
@@ -394,6 +457,7 @@ const s = pickStrings(i18n, locale);
     finishedEl.hidden = !finished;
     goBtn.textContent = left === 0 && !finished ? t(s.next, { prize: session.prizes[defaultPrize(session)].name }) : s.draw;
     goBtn.setAttribute('aria-disabled', String(busy || !canPress()));
+    renderShare(done > 0, finished);
 
     board.replaceChildren(
       ...session.prizes.map((item, p) => {
@@ -751,6 +815,112 @@ const s = pickStrings(i18n, locale);
     downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), s.csvName);
   });
 
+  /* ---------- Sending the winners ---------- */
+  const shareEl = $('#pd-share', root);
+  const shareActions = $('#pd-share-actions', root);
+  const shareHint = $('#pd-share-hint', root);
+  const chatLink = $<HTMLAnchorElement>('#pd-chat', root);
+  const linkLabel = $('#pd-link-label', root);
+  /** Link to the winners on the board. Updated with the board, so it never gives away a name that is still rolling. */
+  let resultsUrl = '';
+
+  function renderShare(drawn: boolean, finished: boolean) {
+    // The link is built from the page address without its query string, so no tracking tag rides along.
+    resultsUrl = (session && drawn && shareUrl(location.origin + location.pathname, session)) || '';
+    shareEl.hidden = !drawn;
+    shareActions.hidden = resultsUrl === '';
+    shareHint.textContent = resultsUrl ? s.shareHint : s.shareTooLong;
+    // Drawing is the main action until every prize is out; then sending the list is.
+    chatLink.classList.toggle('primary', finished);
+    const text = encodeURIComponent(t(s.shareMessage, { url: resultsUrl }));
+    chatLink.href = s.chat === 'line' ? `https://line.me/R/share?text=${text}` : `https://wa.me/?text=${text}`;
+  }
+
+  chatLink.addEventListener('click', () => trackEvent('share', { method: s.chat, content_type: 'tool_result' }));
+  $('#pd-link', root).addEventListener('click', async () => {
+    if (!resultsUrl || !(await copyText(resultsUrl, { track: false }))) return;
+    flashButton(linkLabel);
+    trackEvent('share', { method: 'copy_link', content_type: 'tool_result' });
+  });
+
+  /* ---------- Opening someone's link ---------- */
+  const guestEl = $('#pd-guest', root);
+  const guestBoard = $('#pd-guest-board', root);
+  const findInput = $<HTMLInputElement>('#pd-find', root);
+  const foundEl = $('#pd-found', root);
+  const linkError = $('#pd-link-error', root);
+  let guestPrizes: SharedPrize[] = [];
+
+  function renderFound() {
+    const query = findInput.value.trim();
+    const wins = findWins(guestPrizes, query);
+    const lines = wins.length ? wins.map((win) => t(s.guestFound, { name: win.name, prize: win.prize })) : query ? [t(s.guestNotFound, { name: query })] : [];
+    foundEl.classList.toggle('is-win', wins.length > 0);
+    foundEl.replaceChildren(
+      ...lines.map((line) => {
+        const p = document.createElement('p');
+        p.textContent = line;
+        return p;
+      }),
+    );
+  }
+  // Half-typed Zhuyin or kana is not a name yet, so wait until the input method is done.
+  findInput.addEventListener('input', (event) => {
+    if (!(event as InputEvent).isComposing) renderFound();
+  });
+  findInput.addEventListener('compositionend', renderFound);
+  findInput.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && !event.isComposing) findInput.blur();
+  });
+
+  function showGuest(prizes: SharedPrize[]) {
+    guestPrizes = prizes;
+    setupEl.hidden = true;
+    stage.hidden = true;
+    guestEl.hidden = false;
+    linkError.hidden = true;
+    findInput.value = '';
+    renderFound();
+    guestBoard.replaceChildren(
+      ...prizes.map((prize) => {
+        const group = clone('#pd-guest-group-tpl');
+        $('.pd-group-name', group).textContent = prize.name;
+        const names = $('.pd-guest-names', group);
+        names.hidden = prize.winners.length === 0;
+        names.append(
+          ...prize.winners.map((name) => {
+            const item = clone('#pd-guest-name-tpl');
+            item.textContent = name;
+            return item;
+          }),
+        );
+        const pending = $('.pd-pending', group);
+        pending.hidden = prize.left === 0;
+        pending.textContent = prize.winners.length === 0 ? s.none : plural(locale, prize.left, s.pending);
+        return group;
+      }),
+    );
+  }
+
+  function leaveShared() {
+    delete root.dataset.shared;
+    guestEl.hidden = true;
+    try {
+      sessionStorage.removeItem(SHARED_KEY);
+    } catch {
+      /* storage unavailable */
+    }
+  }
+
+  $('#pd-make-own', root).addEventListener('click', () => {
+    trackEvent('prize_make_own');
+    leaveShared();
+    // The guest's own draw, if there is one, was never touched: go back to it.
+    if (session) showStage();
+    else showSetup();
+    root.scrollIntoView({ block: 'start', behavior: 'instant' });
+  });
+
   /* ---------- Starting over ---------- */
   const restartBtn = $<HTMLButtonElement>('#pd-restart', root);
   restartBtn.addEventListener('click', () => {
@@ -806,6 +976,7 @@ const s = pickStrings(i18n, locale);
     if (document.fullscreenElement === stage) void document.exitFullscreen();
     stage.hidden = true;
     setupEl.hidden = false;
+    linkError.hidden = true;
     writeForm();
     renderSetup();
   }
@@ -813,19 +984,107 @@ const s = pickStrings(i18n, locale);
   function showStage() {
     setupEl.hidden = true;
     stage.hidden = false;
+    linkError.hidden = true;
     view = null;
     message = '';
     showError('');
     render();
   }
 
+  function route(hash: string) {
+    const result = decodeResults(hash);
+    delete root.dataset.view;
+    if (result.status === 'ok') {
+      showGuest(result.prizes);
+      trackEvent('prize_open');
+      return;
+    }
+    if (result.status === 'invalid') leaveShared();
+    if (session) showStage();
+    else showSetup();
+    linkError.hidden = result.status !== 'invalid';
+  }
+
+  // A link opened while the page is already showing: keep it out of the address bar here too.
+  window.addEventListener('hashchange', () => {
+    const hash = location.hash;
+    if (!hash.startsWith('#won=')) return;
+    history.replaceState(null, '', location.pathname + location.search);
+    try {
+      sessionStorage.setItem(SHARED_KEY, hash);
+    } catch {
+      /* storage unavailable */
+    }
+    route(hash);
+  });
+
   session = normalizeSession(loadPref<unknown>(SESSION_KEY, null));
-  writeForm();
-  renderSetup();
-  if (session) showStage();
+  route(root.dataset.shared ?? '');
 </script>
 
 <style>
+  .tool[data-view='opening'] .pd-setup {
+    display: none;
+  }
+
+  /* ---------- Opened from a link ---------- */
+  .pd-link-error {
+    margin: 0 0 16px;
+  }
+  .pd-guest {
+    display: grid;
+    gap: 16px;
+    min-width: 0;
+  }
+  .pd-guest-title {
+    margin: 0;
+    font-family: var(--display);
+    font-size: 24px;
+    font-weight: 800;
+    line-height: 1.3;
+  }
+  .pd-found:empty {
+    display: none;
+  }
+  .pd-found {
+    display: grid;
+    gap: 6px;
+    padding: 12px 14px;
+    font-size: 15px;
+    line-height: 1.6;
+    color: var(--text-2);
+    background: var(--surface-2);
+    border-radius: var(--radius-sm);
+    overflow-wrap: anywhere;
+  }
+  .pd-found.is-win {
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--accent-hover);
+    background: var(--accent-soft);
+  }
+  .pd-found > :global(p) {
+    margin: 0;
+  }
+  .pd-guest-names {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    font-size: 16px;
+    font-weight: 600;
+    list-style: none;
+  }
+  .pd-guest-names li {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .pd-guest-note {
+    margin: 0;
+  }
+
   .pd-setup {
     display: grid;
     gap: 16px;
@@ -1146,6 +1405,22 @@ const s = pickStrings(i18n, locale);
     min-width: 0;
     padding: 4px 12px 16px;
   }
+  .pd-share {
+    display: grid;
+    gap: 8px;
+    justify-items: center;
+    padding-bottom: 6px;
+    text-align: center;
+  }
+  .pd-share-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+  }
+  .pd-share .hint {
+    margin: 0;
+  }
   .pd-board-head {
     display: flex;
     flex-wrap: wrap;
@@ -1373,6 +1648,10 @@ const s = pickStrings(i18n, locale);
   .pd-stage.is-fullscreen .pd-heading {
     font-size: min(3.6vh, 6vw);
   }
+  .pd-stage.is-fullscreen .pd-share .btn {
+    font-size: max(16px, 2.4vh);
+  }
+  .pd-stage.is-fullscreen .pd-share .hint,
   .pd-stage.is-fullscreen .pd-more summary,
   .pd-stage.is-fullscreen .pd-more .hint {
     font-size: max(15px, 2.2vh);

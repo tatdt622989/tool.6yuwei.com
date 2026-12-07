@@ -20,6 +20,9 @@
 // revealed; method = invite for a guest's own link, else the host's mode) and
 // gift_make_own (a guest started their own draw).
 //
+// prize-draw sends prize_open (someone opened a link to the winners) and prize_make_own (they went on to the tool
+// itself); share with content_type = tool_result is the host sending that link.
+//
 // vacuum-chamber sends vacuum_run (the pump started; method = single | duel, item_id = what is in it) and share
 // (content_type = teaser, method = native | copy) for the picture that asks friends to guess.
 //
