@@ -1,0 +1,1512 @@
+---
+// A hydraulic press in 3D, all in the browser. It loads in steps: the page with its thumbnails first; three.js and the
+// press once the page has settled (or at the first touch, with data saver on); the physics engine when someone first
+// touches the tool; each thing's 3D model and sounds when it is picked.
+import type { ImageMetadata } from 'astro';
+import { i18nAttrs, pickStrings, type ToolProps } from '../../i18n/tool';
+import i18n from './i18n';
+import { PRESS_ITEMS } from './logic';
+
+type Props = ToolProps;
+const { locale = 'zh-TW' } = Astro.props;
+const s = pickStrings(i18n, locale);
+/** Pictures of the real 3D models, made with the dev server's ?thumbs mode (see dev.ts). */
+const thumbs = import.meta.glob<ImageMetadata>('./thumbs/*.webp', { eager: true, import: 'default' });
+const thumb = (id: string) => thumbs[`./thumbs/${id}.webp`]?.src;
+/** Pressure limits on offer, in kgf (0 = none). */
+const LIMITS = [0, 100, 500, 1000, 5000, 10000];
+const limitLabel = (kg: number) => (kg === 0 ? s.noLimit : kg < 1000 ? `${kg} ${s.client.units.kg}` : `${kg / 1000} ${s.client.units.t}`);
+const MODES = ['single', 'mix', 'duel'] as const;
+const SPEEDS = [
+  ['0.5', s.speeds.slow],
+  ['1', s.speeds.normal],
+  ['2', s.speeds.fast],
+] as const;
+---
+
+<div class="tool cs" data-tool="crush-simulator" {...i18nAttrs(locale, s.client)}>
+  <div class="cs-display" id="cs-display" aria-live="off">
+    <div class="cs-total" id="cs-total">
+      <span class="cs-label" id="cs-force-label">{s.client.force}</span>
+      <strong id="cs-force">0</strong>
+      <span class="cs-bar" aria-hidden="true"><i id="cs-bar"></i></span>
+    </div>
+    <div class="cs-versus" id="cs-versus" hidden></div>
+  </div>
+
+  <div class="cs-stage is-loading" id="cs-stage">
+    <img class="cs-poster" src={thumb('poster')} alt="" decoding="async" />
+    <div class="cs-loading" id="cs-loading" aria-live="polite"><span class="cs-spinner" aria-hidden="true"></span>{s.loading}</div>
+    <canvas class="cs-canvas" id="cs-canvas" role="img" aria-label={s.stageAria}></canvas>
+    <div class="cs-tags" id="cs-tags" aria-hidden="true" hidden></div>
+    <button class="cs-view" type="button" id="cs-view" title={s.view}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5h3.2L9 6h6l1.8 2.5H20v10H4zM12 10.2a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"></path></svg>
+      <span class="visually-hidden">{s.view}</span>
+      <span id="cs-view-name">{s.client.views.front}</span>
+    </button>
+    <button class="cs-sound" type="button" id="cs-sound" aria-pressed="true" aria-label={s.sound} title={s.sound}>
+      <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"></path>
+        <path class="on" d="M16.5 9a4.5 4.5 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"></path>
+        <path class="off" d="M17 9.5l5 5m0-5l-5 5"></path>
+      </svg>
+    </button>
+    <div class="cs-result" id="cs-result" aria-live="polite" hidden></div>
+    <p class="cs-unsupported" id="cs-unsupported" hidden>{s.unsupported}</p>
+  </div>
+
+  <div class="cs-deck">
+    <button class="cs-new" type="button" id="cs-reset" disabled>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7M20 3v4.5h-4.5"></path></svg>
+      {s.reset}
+    </button>
+    <button class="cs-go" type="button" id="cs-go" data-state="ready">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path class="i-press" d="M12 3v10m-4.5-4L12 13.5 16.5 9M4 19h16"></path>
+        <path class="i-pause" d="M8.5 5v14m7-14v14"></path>
+        <path class="i-again" d="M20 12a8 8 0 1 1-2.4-5.7M20 3v4.5h-4.5"></path>
+      </svg>
+      <span id="cs-go-text">{s.client.go.ready}</span>
+    </button>
+    <button class="cs-new" type="button" id="cs-ask" disabled>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4m-4 3.5L12 3.5l4 4M5 12v6.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V12"></path></svg>
+      {s.ask}
+    </button>
+  </div>
+
+  <div class="cs-tray">
+    <div class="cs-tray-head">
+      <div class="cs-seg cs-modes" role="radiogroup" aria-label={s.modeAria}>
+        {
+          MODES.map((m, i) => (
+            <label>
+              <input type="radio" name="cs-mode" value={m} checked={i === 0} />
+              <span>{s.modes[m]}</span>
+            </label>
+          ))
+        }
+      </div>
+      <div class="cs-load cs-step" id="cs-load-single" role="group" aria-label={s.count}>
+        <button type="button" id="cs-less" aria-label={s.less}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"></path></svg>
+        </button>
+        <output id="cs-count" aria-live="polite">1</output>
+        <button type="button" id="cs-more" aria-label={s.more}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12M12 6v12"></path></svg>
+        </button>
+      </div>
+      <p class="cs-load cs-mix-total" id="cs-load-mix" aria-live="polite" hidden></p>
+      <div class="cs-load" id="cs-load-duel" hidden>
+        <span class="cs-label" id="cs-swap-label">{s.swap}</span>
+        <div class="cs-seg cs-sides" role="radiogroup" aria-labelledby="cs-swap-label">
+          <label><input type="radio" name="cs-side" value="0" /><span>A</span></label>
+          <label><input type="radio" name="cs-side" value="1" checked /><span>B</span></label>
+        </div>
+      </div>
+    </div>
+    <div class="cs-tiles" id="cs-tiles" role="group" aria-label={s.itemsAria}>
+      {
+        PRESS_ITEMS.map((id, i) => (
+          <div class="cs-tile" data-item={id}>
+            <button type="button" class="cs-pick" aria-pressed={i === 0 ? 'true' : 'false'}>
+              <img src={thumb(id)} alt="" width="192" height="192" decoding="async" draggable="false" />
+              <span>{s.client.items[id]}</span>
+              <b class="cs-badge" hidden />
+            </button>
+            <button type="button" class="cs-minus" aria-label={s.remove.replace('{name}', s.client.items[id])} hidden>
+              <svg viewBox="0 0 12 12" aria-hidden="true">
+                <path d="M2.5 6h7" />
+              </svg>
+            </button>
+          </div>
+        ))
+      }
+    </div>
+    <p class="cs-hint" id="cs-hint" aria-live="polite" hidden></p>
+  </div>
+
+  <div class="cs-settings">
+    <div class="cs-set">
+      <span class="cs-label" id="cs-speed-label">{s.speed}</span>
+      <div class="cs-seg" role="radiogroup" aria-labelledby="cs-speed-label">
+        {
+          SPEEDS.map(([v, label]) => (
+            <label>
+              <input type="radio" name="cs-speed" value={v} checked={v === '1'} />
+              <span>{label}</span>
+            </label>
+          ))
+        }
+      </div>
+    </div>
+    <label class="cs-set">
+      <span class="cs-label">{s.limit}</span>
+      <select id="cs-limit">
+        {LIMITS.map((kg) => <option value={kg}>{limitLabel(kg)}</option>)}
+      </select>
+    </label>
+    <label class="cs-set"><span class="cs-label">{s.slowMotion}</span><input class="cs-switch" type="checkbox" role="switch" id="cs-slow" /></label>
+    <label class="cs-set"><span class="cs-label">{s.hold}</span><input class="cs-switch" type="checkbox" role="switch" id="cs-hold" /></label>
+  </div>
+  <p class="cs-note">{s.note}</p>
+
+  <dialog class="cs-dialog" id="cs-dialog" aria-labelledby="cs-dialog-h">
+    <div class="cs-dialog-head">
+      <h2 id="cs-dialog-h">{s.askTitle}</h2>
+      <button class="cs-close" type="button" id="cs-close" aria-label={s.close}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+      </button>
+    </div>
+    <img class="cs-teaser" id="cs-teaser" alt="" width="1080" height="1350" />
+    <p>{s.askNote}</p>
+    <div class="cs-dialog-actions">
+      <button class="cs-key is-main" type="button" id="cs-share" hidden>{s.share}</button>
+      <button class="cs-key" type="button" id="cs-copy">{s.copyLink}</button>
+      <button class="cs-key" type="button" id="cs-save">{s.saveImage}</button>
+    </div>
+  </dialog>
+</div>
+
+<script>
+  import { $, $$, copyText, downloadBlob, flashButton } from '../../lib/client';
+  import { track as trackEvent } from '../../lib/analytics';
+  import { t } from '../../i18n/format';
+  import { readI18n } from '../../i18n/client';
+  import { PRESS_ITEMS, arrange, duelResult, duelRival, formatForce, gaugeFrac, lineupQuery, maxCopies, parseLineup, type ItemId, type Mode } from './logic';
+  import type { Stage, Status, View } from './stage3d';
+  import type { ClipDesk } from './dev';
+  import type { Strings } from './i18n';
+
+  /** Duel sides: amber A on the left, cyan B on the right, the same in the tray, on the stage and in the result. */
+  const SIDE_COLORS = ['#ffb020', '#36c5f0'] as const;
+  const SIDE_TAGS = ['A', 'B'] as const;
+  const VIEWS: View[] = ['front', 'side', 'top'];
+
+  const root = $('[data-tool="crush-simulator"]');
+  const { s } = readI18n<Strings['client']>(root);
+  const stageEl = $('#cs-stage', root);
+  const canvas = $<HTMLCanvasElement>('#cs-canvas', root);
+  const go = $<HTMLButtonElement>('#cs-go', root);
+  const goText = $('#cs-go-text', root);
+  const reset = $<HTMLButtonElement>('#cs-reset', root);
+  const total = $('#cs-total', root);
+  const versus = $('#cs-versus', root);
+  const forceLabel = $('#cs-force-label', root);
+  const forceEl = $('#cs-force', root);
+  const bar = $('#cs-bar', root);
+  const soundBtn = $<HTMLButtonElement>('#cs-sound', root);
+  const speeds = $$<HTMLInputElement>('input[name="cs-speed"]', root);
+  const slow = $<HTMLInputElement>('#cs-slow', root);
+  const limit = $<HTMLSelectElement>('#cs-limit', root);
+  const hold = $<HTMLInputElement>('#cs-hold', root);
+  const viewBtn = $<HTMLButtonElement>('#cs-view', root);
+  const viewName = $('#cs-view-name', root);
+  const countEl = $('#cs-count', root);
+  const less = $<HTMLButtonElement>('#cs-less', root);
+  const more = $<HTMLButtonElement>('#cs-more', root);
+  const sideRadios = $$<HTMLInputElement>('input[name="cs-side"]', root);
+  const modes = $$<HTMLInputElement>('input[name="cs-mode"]', root);
+  const loadSingle = $('#cs-load-single', root);
+  const loadMix = $('#cs-load-mix', root);
+  const loadDuel = $('#cs-load-duel', root);
+  const hint = $('#cs-hint', root);
+  const tagsEl = $('#cs-tags', root);
+  const resultEl = $('#cs-result', root);
+  const ask = $<HTMLButtonElement>('#cs-ask', root);
+  const dialog = $<HTMLDialogElement>('#cs-dialog', root);
+  const teaserImg = $<HTMLImageElement>('#cs-teaser', root);
+  const shareBtn = $<HTMLButtonElement>('#cs-share', root);
+  const copyBtn = $<HTMLButtonElement>('#cs-copy', root);
+  const tiles = $$('.cs-tile', root).map((el) => ({
+    id: el.dataset.item as ItemId,
+    el,
+    pick: $<HTMLButtonElement>('.cs-pick', el),
+    img: $<HTMLImageElement>('img', el),
+    badge: $('.cs-badge', el),
+    minus: $<HTMLButtonElement>('.cs-minus', el),
+  }));
+
+  let stage: Stage | null = null;
+  let booting: Promise<void> | null = null;
+  /** 「壓下去」 was pressed before the stage was there: starts by itself once it is. */
+  let queued = false;
+  let item: ItemId = PRESS_ITEMS[0];
+  let count = 1;
+  let mode: Mode = 'single';
+  /** What is on the press while mixing, in order. */
+  let lineup: ItemId[] = [item];
+  /** The two sides of a duel, and which one the next pick replaces. */
+  let duel: [ItemId, ItemId] = [item, duelRival(item)];
+  let slot = 1;
+  let kgNow = 0;
+  /** Most force on this lineup; the readout shows it once the press has finished. */
+  let peakKg = 0;
+  /** Most force each thing has taken, in lineup order. */
+  let partPeak: number[] = [];
+  let status: Status = 'ready';
+  let sfx: typeof import('./sfx') | null = null;
+  let tags: HTMLElement[] = [];
+  let sides: { el: HTMLElement; kg: HTMLElement; fill: HTMLElement }[] = [];
+  let view: View = 'front';
+  /** This run before anything broke, for the picture to friends. */
+  let photo: HTMLCanvasElement | null = null;
+  let teaser: { file: File; url: string; text: string } | null = null;
+  /** Dev server with ?rec only: records each press as a clip. */
+  let clips: ClipDesk | null = null;
+
+  function canUse3D(): boolean {
+    try {
+      const gl = document.createElement('canvas').getContext('webgl2', { failIfMajorPerformanceCaveat: true });
+      if (!gl) return false;
+      gl.getExtension('WEBGL_lose_context')?.loseContext();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function unsupported() {
+    stageEl.classList.remove('is-loading');
+    stageEl.classList.add('is-off');
+    $('#cs-unsupported', root).hidden = false;
+    go.disabled = true;
+    reset.disabled = true;
+    ask.disabled = true;
+  }
+
+  // ----- Force readout -----
+
+  /** The force right now while pressing; the most it took once the press has finished. */
+  function drawForce() {
+    const over = (status === 'raising' || status === 'done') && peakKg > 0;
+    const kg = over ? peakKg : kgNow;
+    const text = formatForce(kg, s.units);
+    if (forceEl.textContent !== text) forceEl.textContent = text;
+    const label = over ? s.peak : s.force;
+    if (forceLabel.textContent !== label) forceLabel.textContent = label;
+    bar.style.transform = `scaleX(${gaugeFrac(kg).toFixed(3)})`;
+  }
+
+  function setStatus(st: Status) {
+    const was = status;
+    status = st;
+    goText.textContent = hold.checked && (st === 'ready' || st === 'paused' || st === 'pressing') ? s.goHold : s.go[st];
+    go.disabled = st === 'raising';
+    go.dataset.state = st;
+    drawForce();
+    if (st === 'ready') hideResult();
+    else if (st === 'pressing' && was === 'ready') {
+      photo = stage?.snap() ?? null;
+      trackEvent('press_run', { method: mode, items: currentLineup().length });
+    }
+    if (st === 'raising' && mode === 'duel') showResult();
+    if (import.meta.env.DEV) clips?.status(st, was);
+  }
+
+  // ----- What is on the press -----
+
+  function currentLineup(): ItemId[] {
+    if (mode === 'mix') return lineup;
+    if (mode === 'duel') return [...duel];
+    return Array<ItemId>(count).fill(item);
+  }
+
+  /** Puts the chosen things on the press: `count` of one thing, the mix list or the duel pair. */
+  function place() {
+    kgNow = 0;
+    peakKg = 0;
+    partPeak = [];
+    hideResult();
+    drawForce();
+    drawTags();
+    remember();
+    void show();
+  }
+
+  /** Puts the lineup on the stage. A model that cannot be downloaded leaves the press as it was, with a note. */
+  async function show() {
+    if (!stage) return;
+    const ids = currentLineup();
+    const turn = ids.join();
+    const slowLoad = window.setTimeout(() => stageEl.classList.add('is-fetching'), 250);
+    try {
+      await stage.setLineup(ids);
+    } catch {
+      if (turn === currentLineup().join()) drawTray(s.loadFailed);
+    } finally {
+      clearTimeout(slowLoad);
+      stageEl.classList.remove('is-fetching');
+    }
+  }
+
+  /** The link to what is on the press now, with the pressure limit if there is one. */
+  function lineupUrl(): string {
+    const url = new URL(document.querySelector<HTMLLinkElement>('link[rel="canonical"]')?.href ?? location.pathname, location.href);
+    url.search = lineupQuery(mode, currentLineup(), Number(limit.value));
+    return url.href;
+  }
+
+  /** Keeps the address bar and the page's share buttons on the current lineup, so any way of sharing brings it along. */
+  function remember() {
+    const href = lineupUrl();
+    const q = new URLSearchParams(new URL(href).search);
+    // Whatever else the address carries (campaign tags, dev switches) stays.
+    for (const [k, v] of new URLSearchParams(location.search)) if (!['single', 'mix', 'duel', 'max'].includes(k)) q.append(k, v);
+    // Straight from the prototype: analytics wraps history.replaceState and would count every pick as a page view.
+    History.prototype.replaceState.call(history, history.state, '', `${location.pathname}?${q}${location.hash}`);
+    document.dispatchEvent(new CustomEvent('share-url', { detail: href }));
+  }
+
+  /** Keeps the count to what fits under the plate. */
+  function syncCounts() {
+    const max = maxCopies(item);
+    count = Math.min(max, Math.max(1, count));
+    countEl.textContent = String(count);
+    less.disabled = count === 1;
+    more.disabled = count === max;
+  }
+
+  /** Brings the tray up to date: which tiles are on the press, and the row above them. `note` replaces the hint. */
+  function drawTray(note = '') {
+    for (const tile of tiles) {
+      const n = mode === 'mix' ? lineup.filter((id) => id === tile.id).length : 0;
+      const sides = mode === 'duel' ? SIDE_TAGS.filter((_, i) => duel[i] === tile.id) : [];
+      const on = mode === 'single' ? tile.id === item : n > 0 || sides.length > 0;
+      tile.pick.setAttribute('aria-pressed', String(on));
+      tile.badge.textContent = n ? `×${n}` : sides.join('');
+      tile.badge.hidden = !tile.badge.textContent;
+      tile.el.style.setProperty('--on', sides.length === 1 ? SIDE_COLORS[SIDE_TAGS.indexOf(sides[0])] : '');
+      tile.minus.hidden = !n || lineup.length === 1;
+    }
+    loadSingle.hidden = mode !== 'single';
+    loadMix.hidden = mode !== 'mix';
+    loadDuel.hidden = mode !== 'duel';
+    if (mode === 'mix') loadMix.textContent = t(s.mixTotal, { n: lineup.length });
+    for (const r of sideRadios) r.checked = Number(r.value) === slot;
+    hint.textContent = note || (mode === 'mix' ? s.mixHint : mode === 'duel' ? t(s.duelHint, { side: SIDE_TAGS[slot] }) : '');
+    hint.hidden = !hint.textContent;
+    hint.classList.toggle('is-warn', !!note);
+  }
+
+  function pick(id: ItemId) {
+    if (mode === 'single') {
+      item = id;
+      syncCounts();
+    } else if (mode === 'mix') {
+      const next = [...lineup, id];
+      if (!arrange(next)) return drawTray(s.full);
+      lineup = next;
+    } else {
+      duel[slot] = id;
+      slot = 1 - slot;
+    }
+    drawTray();
+    place();
+  }
+
+  function takeOff(id: ItemId) {
+    if (lineup.length === 1) return;
+    lineup.splice(lineup.lastIndexOf(id), 1);
+    drawTray();
+    place();
+  }
+
+  function setMode(m: Mode) {
+    mode = m;
+    if (m === 'mix') lineup = Array<ItemId>(count).fill(item);
+    else if (m === 'duel') {
+      duel = [item, duelRival(item)];
+      slot = 1;
+    } else syncCounts();
+    drawTray();
+    place();
+  }
+
+  // ----- Duel: score over the stage, letters on the things, result -----
+
+  function drawTags() {
+    const on = mode === 'duel';
+    total.hidden = on;
+    versus.hidden = tagsEl.hidden = !on;
+    const letter = (i: number) => Object.assign(document.createElement('b'), { textContent: SIDE_TAGS[i], className: 'cs-letter' });
+    tags = on ? duel.map((_, i) => letter(i)) : [];
+    tagsEl.replaceChildren(...tags);
+    sides = on
+      ? duel.map((id, i) => {
+          const el = document.createElement('div');
+          el.className = 'cs-side';
+          const name = document.createElement('span');
+          name.append(letter(i), s.items[id]);
+          const kg = Object.assign(document.createElement('strong'), { textContent: formatForce(0, s.units) });
+          const track = Object.assign(document.createElement('span'), { className: 'cs-bar' });
+          const fill = document.createElement('i');
+          track.append(fill);
+          el.append(name, kg, track);
+          return { el, kg, fill };
+        })
+      : [];
+    versus.replaceChildren(...sides.map((x) => x.el));
+    [...sides.map((x) => x.el), ...tags].forEach((el, i) => el.style.setProperty('--side', SIDE_COLORS[i % 2]));
+  }
+
+  function drawScore() {
+    sides.forEach(({ kg, fill }, i) => {
+      const force = partPeak[i] ?? 0;
+      const text = formatForce(force, s.units);
+      if (kg.textContent !== text) kg.textContent = text;
+      fill.style.transform = `scaleX(${gaugeFrac(force).toFixed(3)})`;
+    });
+  }
+
+  function moveTags() {
+    if (!stage || !tags.length) return;
+    const tops = stage.itemTops();
+    tags.forEach((el, i) => {
+      const p = tops[i];
+      if (p) el.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, calc(-100% - 8px))`;
+    });
+  }
+
+  function showResult() {
+    const { winner } = duelResult(partPeak[0] ?? 0, partPeak[1] ?? 0);
+    sides.forEach(({ el }, i) => {
+      el.classList.toggle('is-win', winner === i);
+      el.classList.toggle('is-lost', winner !== null && winner !== i);
+    });
+    const head = document.createElement('strong');
+    head.textContent = winner === null ? s.tie : t(s.win, { name: s.items[duel[winner]] });
+    const img = tiles.find((x) => winner !== null && x.id === duel[winner])?.img.cloneNode() as HTMLImageElement | undefined;
+    resultEl.style.setProperty('--side', winner === null ? '#ffcf40' : SIDE_COLORS[winner]);
+    resultEl.replaceChildren(...(img ? [img, head] : [head]));
+    resultEl.hidden = false;
+  }
+
+  function hideResult() {
+    resultEl.hidden = true;
+    for (const { el } of sides) el.classList.remove('is-win', 'is-lost');
+  }
+
+  // ----- A picture for friends -----
+
+  async function makeTeaser() {
+    if (!stage) return;
+    // Once pressed, the picture from just before: never one that shows how it ended.
+    const shot = status === 'ready' ? stage.snap() : photo;
+    if (!shot) return;
+    const ids = currentLineup();
+    const white = '#f1f4f8';
+    const name = [...new Set(ids)].map((id) => ({ id, n: ids.filter((x) => x === id).length })).map(({ id, n }) => s.items[id] + (n > 1 ? ` ×${n}` : ''));
+    const question = mode === 'single' ? t(s.ask.single, { name: name[0] }) : s.ask[mode];
+    const url = new URL(lineupUrl());
+    const { drawTeaser } = await import('./teaser');
+    const canvas = drawTeaser(shot, {
+      names:
+        mode === 'duel'
+          ? [
+              { text: s.items[duel[0]], color: SIDE_COLORS[0] },
+              { text: '  vs  ', color: '#9ba5b4' },
+              { text: s.items[duel[1]], color: SIDE_COLORS[1] },
+            ]
+          : [{ text: mode === 'mix' ? name.join('、') : s.toolName, color: white }],
+      question,
+      hidden: mode === 'duel' ? SIDE_COLORS.map((color) => ({ text: s.hidden, color })) : [{ text: s.hidden, color: white }],
+      call: s.call,
+      host: url.host,
+      font: getComputedStyle(root).fontFamily,
+    });
+    const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/jpeg', 0.9));
+    if (!blob) return;
+    const title = mode === 'duel' ? `${s.items[duel[0]]} vs ${s.items[duel[1]]}` : mode === 'mix' ? name.join('、') : '';
+    teaser = {
+      file: new File([blob], `crush-${ids.join('-')}.jpg`, { type: blob.type }),
+      url: url.href,
+      text: [title, question, s.call].filter(Boolean).join(' '),
+    };
+    if (teaserImg.src) URL.revokeObjectURL(teaserImg.src);
+    teaserImg.src = URL.createObjectURL(blob);
+    teaserImg.alt = teaser.text;
+    shareBtn.hidden = typeof navigator.share !== 'function';
+    dialog.showModal();
+  }
+
+  ask.addEventListener('click', () => void makeTeaser());
+  $('#cs-close', root).addEventListener('click', () => dialog.close());
+  dialog.addEventListener('click', (e) => e.target === dialog && dialog.close());
+  shareBtn.addEventListener('click', () => {
+    if (!teaser) return;
+    const { file, url, text } = teaser;
+    // Apps that take a picture often drop the separate link field, so the link goes in the text.
+    const withImage = { files: [file], text: `${text} ${url}` };
+    navigator
+      .share(navigator.canShare?.(withImage) ? withImage : { text, url })
+      .then(() => trackEvent('share', { method: 'native', content_type: 'teaser' }))
+      .catch(() => {});
+  });
+  copyBtn.addEventListener('click', async () => {
+    if (!teaser || !(await copyText(`${teaser.text} ${teaser.url}`, { track: false }))) return;
+    flashButton(copyBtn);
+    trackEvent('share', { method: 'copy', content_type: 'teaser' });
+  });
+  $('#cs-save', root).addEventListener('click', () => teaser && downloadBlob(teaser.file, teaser.file.name));
+
+  // ----- Start -----
+
+  /** A friend's link opens with the same things on the press. */
+  function openLink() {
+    const linked = parseLineup(location.search);
+    if (!linked) return;
+    mode = linked.mode;
+    item = linked.ids[0];
+    if (mode === 'single') count = linked.ids.length;
+    else if (mode === 'mix') lineup = linked.ids;
+    else duel = [linked.ids[0], linked.ids[1]];
+    for (const m of modes) m.checked = m.value === mode;
+    if (linked.limit && [...limit.options].some((o) => Number(o.value) === linked.limit)) limit.value = String(linked.limit);
+    syncCounts();
+    drawTray();
+    drawTags();
+    // The share row's own script may run after this one.
+    const tell = () => document.dispatchEvent(new CustomEvent('share-url', { detail: lineupUrl() }));
+    if (document.readyState === 'complete') tell();
+    else window.addEventListener('load', tell, { once: true });
+  }
+
+  /** Loads the 3D stage, once. */
+  const boot = () => (booting ??= start());
+
+  async function start() {
+    const first = currentLineup();
+    try {
+      const [mod, fx] = await Promise.all([import('./stage3d'), import('./sfx')]);
+      sfx = fx;
+      stage = await mod.Stage.create(stageEl, canvas, {
+        status: setStatus,
+        force(now, peak) {
+          kgNow = now;
+          peakKg = peak;
+          drawForce();
+        },
+        parts(_now, peak) {
+          partPeak = peak;
+          drawScore();
+        },
+        frame() {
+          if (mode === 'duel') moveTags();
+          if (import.meta.env.DEV) clips?.frame();
+        },
+        lost: unsupported,
+      }, first);
+    } catch (err) {
+      console.error(err);
+      return unsupported();
+    }
+    stage.setSpeed(Number(speeds.find((r) => r.checked)?.value ?? 1));
+    stage.setLimit(Number(limit.value));
+    stage.setSlowMotion(slow.checked);
+    stageEl.classList.remove('is-loading', 'is-fetching');
+    reset.disabled = false;
+    ask.disabled = false;
+    // Something else was picked while the first model was loading.
+    if (currentLineup().join() !== first.join()) await show();
+    if (queued) {
+      queued = false;
+      stage.toggle();
+    }
+    if (import.meta.env.DEV) {
+      const q = new URLSearchParams(location.search);
+      if (q.has('rec') || q.has('thumbs')) {
+        const dev = await import('./dev');
+        if (q.has('thumbs')) dev.installThumbs(stage);
+        if (q.has('rec'))
+          clips = new dev.ClipDesk(root, canvas, s, SIDE_COLORS, () => ({ mode, lineup: currentLineup(), status, kg: kgNow, peakKg, partPeak }));
+      }
+    }
+  }
+
+  // "Hold to press": the ram moves only while the button is held down (mouse, finger or Space/Enter).
+  const holdStart = () => {
+    if (status === 'ready' || status === 'paused') stage?.toggle();
+  };
+  const holdEnd = () => {
+    if (status === 'pressing') stage?.toggle();
+  };
+  go.addEventListener('click', () => {
+    if (!stage) {
+      // Not there yet: show that it is coming, and press as soon as it is.
+      queued = true;
+      stageEl.classList.add('is-fetching');
+      void boot();
+    } else if (!hold.checked || status === 'done') stage.toggle();
+  });
+  go.addEventListener('pointerdown', (e) => {
+    if (!hold.checked) return;
+    // Keep getting the release even if the finger slides off the button.
+    try {
+      go.setPointerCapture(e.pointerId);
+    } catch {
+      /* not capturable: pointerup on the button still ends the hold */
+    }
+    holdStart();
+  });
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) go.addEventListener(ev, () => hold.checked && holdEnd());
+  go.addEventListener('keydown', (e) => {
+    if (hold.checked && (e.key === ' ' || e.key === 'Enter') && !e.repeat) holdStart();
+  });
+  go.addEventListener('keyup', (e) => {
+    if (hold.checked && (e.key === ' ' || e.key === 'Enter')) holdEnd();
+  });
+  hold.addEventListener('change', () => setStatus(status));
+  limit.addEventListener('change', () => {
+    stage?.setLimit(Number(limit.value));
+    remember();
+  });
+  viewBtn.addEventListener('click', () => {
+    view = VIEWS[(VIEWS.indexOf(view) + 1) % VIEWS.length];
+    viewName.textContent = s.views[view];
+    stage?.setView(view);
+  });
+  reset.addEventListener('click', () => stage?.reset());
+  for (const tile of tiles) {
+    tile.pick.addEventListener('click', () => pick(tile.id));
+    tile.minus.addEventListener('click', () => takeOff(tile.id));
+  }
+  const step = (by: number) => {
+    count += by;
+    syncCounts();
+    place();
+  };
+  less.addEventListener('click', () => step(-1));
+  more.addEventListener('click', () => step(1));
+  for (const r of sideRadios)
+    r.addEventListener('change', () => {
+      slot = Number(r.value);
+      drawTray();
+    });
+  for (const m of modes) m.addEventListener('change', () => m.checked && setMode(m.value as Mode));
+  for (const r of speeds) r.addEventListener('change', () => r.checked && stage?.setSpeed(Number(r.value)));
+  slow.addEventListener('change', () => stage?.setSlowMotion(slow.checked));
+  soundBtn.addEventListener('click', () => {
+    const on = soundBtn.getAttribute('aria-pressed') !== 'true';
+    soundBtn.setAttribute('aria-pressed', String(on));
+    sfx?.setMuted(!on);
+  });
+
+  openLink();
+  if (!canUse3D()) unsupported();
+  else {
+    // The first touch anywhere on the tool brings the stage if it is not there yet, and the physics engine.
+    root.addEventListener('pointerdown', () => void boot().then(() => stage?.loadPhysics()), { once: true });
+    root.addEventListener('keydown', () => void boot().then(() => stage?.loadPhysics()), { once: true });
+    const saving = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
+    const idle = () => ('requestIdleCallback' in window ? requestIdleCallback(() => void boot(), { timeout: 2000 }) : setTimeout(boot, 200));
+    if (!saving) {
+      if (document.readyState === 'complete') idle();
+      else window.addEventListener('load', idle, { once: true });
+    }
+  }
+</script>
+
+<style is:global>
+  /* The whole tool is one dark machine: the stage runs edge to edge, and the controls sit on the console under it. */
+  section.tool-card:has(> .cs) {
+    padding: 0;
+    border-color: #0b0d11;
+    background: #12151b;
+    border-radius: 20px;
+    overflow: clip;
+    box-shadow: 0 24px 60px -28px rgb(10 14 24 / 0.55);
+  }
+  .cs {
+    --rig-ink: #f1f4f8;
+    --rig-dim: #9ba5b4;
+    --rig-line: rgb(255 255 255 / 0.08);
+    --rig-well: #0c0e13;
+    --rig-key: #222833;
+    --rig-amber: #ffcf40;
+    container-type: inline-size;
+    gap: 0;
+    color: var(--rig-ink);
+    background: linear-gradient(#1a1e27, #12151b 260px);
+    color-scheme: dark;
+  }
+  .cs [hidden] {
+    display: none !important;
+  }
+  .cs :is(button, select, input):focus-visible,
+  .cs-seg input:focus-visible + span {
+    outline: 2px solid #fff;
+    outline-offset: 2px;
+    box-shadow: none;
+  }
+  .cs button {
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .cs-label {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--rig-dim);
+    white-space: nowrap;
+  }
+
+  /* Segmented switch, used for the mode, the count, the speed and the camera. */
+  .cs-seg {
+    display: inline-flex;
+    padding: 3px;
+    border-radius: 11px;
+    background: var(--rig-well);
+    box-shadow: inset 0 0 0 1px var(--rig-line);
+  }
+  .cs-seg label {
+    position: relative;
+    cursor: pointer;
+  }
+  .cs-seg input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .cs-seg span {
+    display: grid;
+    place-items: center;
+    min-width: 34px;
+    min-height: 34px;
+    padding: 0 clamp(8px, 2.9cqi, 14px);
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--rig-dim);
+    white-space: nowrap;
+    transition:
+      background 0.15s,
+      color 0.15s;
+  }
+  .cs-seg label:hover input:not(:checked, :disabled) + span {
+    color: var(--rig-ink);
+  }
+  .cs-seg input:checked + span {
+    background: #323a48;
+    color: #fff;
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.1),
+      0 1px 3px rgb(0 0 0 / 0.4);
+  }
+  .cs-seg input:disabled + span {
+    opacity: 0.28;
+    cursor: not-allowed;
+  }
+
+  /* ---------- Display: the force, or a duel's score, on its own strip so nothing covers the picture ---------- */
+  .cs-display {
+    position: relative;
+    height: 70px;
+    background: var(--rig-well);
+  }
+  .cs-total {
+    height: 100%;
+    display: grid;
+    align-content: center;
+    justify-items: center;
+  }
+  .cs-total strong,
+  .cs-side strong {
+    font-size: 26px;
+    font-weight: 800;
+    line-height: 1.2;
+    font-variant-numeric: tabular-nums;
+    color: var(--rig-amber);
+    white-space: nowrap;
+  }
+  .cs-bar {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 4px;
+    background: rgb(255 255 255 / 0.09);
+  }
+  .cs-bar i {
+    display: block;
+    height: 100%;
+    background: linear-gradient(90deg, #ffcf40, #ff8a2b 60%, #f0522e);
+    transform: scaleX(0);
+    transform-origin: left;
+  }
+  .cs-versus {
+    height: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  /* Like a fighting game: A fills from the left edge, B from the right. */
+  .cs-side {
+    position: relative;
+    display: grid;
+    align-content: center;
+    gap: 1px;
+    min-width: 0;
+    padding: 0 14px;
+    transition: opacity 0.3s;
+  }
+  .cs-side > span:first-child {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 13px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .cs-side .cs-letter {
+    width: 18px;
+    height: 18px;
+    font-size: 11px;
+  }
+  .cs-side strong {
+    color: var(--rig-ink);
+  }
+  .cs-side .cs-bar i {
+    background: var(--side);
+  }
+  .cs-side + .cs-side {
+    justify-items: end;
+    border-left: 1px solid var(--rig-line);
+  }
+  .cs-side + .cs-side > span:first-child {
+    flex-direction: row-reverse;
+  }
+  .cs-side + .cs-side .cs-bar i {
+    transform-origin: right;
+  }
+  .cs-side.is-win {
+    background: color-mix(in oklab, var(--side) 18%, transparent);
+  }
+  .cs-side.is-win strong {
+    color: var(--side);
+  }
+  .cs-side.is-lost {
+    opacity: 0.5;
+  }
+
+  /* ---------- Stage ---------- */
+  .cs-stage {
+    position: relative;
+    height: clamp(330px, 56cqi, 470px);
+    background: radial-gradient(70% 60% at 50% 40%, #232a35 0%, #0e1116 75%);
+    overflow: hidden;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .cs-canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    cursor: grab;
+    /* Swiping up or down on the stage scrolls the page on a phone; sideways turns the camera. */
+    touch-action: pan-y !important;
+  }
+  .cs-canvas:active {
+    cursor: grabbing;
+  }
+  .cs-stage:is(.is-loading, .is-off) > :is(.cs-canvas, .cs-sound, .cs-view, .cs-tags) {
+    visibility: hidden;
+  }
+  .cs-loading {
+    position: absolute;
+    inset: 0;
+    display: none;
+    place-items: center;
+    align-content: center;
+    gap: 14px;
+    color: var(--rig-dim);
+    font-size: 15px;
+  }
+  .cs-stage.is-fetching .cs-loading {
+    display: grid;
+  }
+  /* The empty press until the 3D stage has loaded. The camera's height is fixed, so a wide picture cropped at the sides
+     lines up with the real thing at any width. */
+  .cs-poster {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .cs-stage:not(.is-loading) .cs-poster {
+    display: none;
+  }
+  .cs-spinner {
+    width: 34px;
+    height: 34px;
+    border: 3px solid rgb(255 255 255 / 0.16);
+    border-top-color: var(--rig-amber);
+    border-radius: 50%;
+    animation: cs-spin 0.9s linear infinite;
+  }
+  @keyframes cs-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  .cs-unsupported {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    margin: 0;
+    padding: 24px;
+    text-align: center;
+  }
+  .cs .cs-view,
+  .cs .cs-sound {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: 0;
+    border-radius: 20px;
+    background: rgb(12 14 19 / 0.6);
+    font-size: 13px;
+    font-weight: 700;
+  }
+  .cs .cs-view {
+    right: 58px;
+    width: auto;
+    padding: 0 14px 0 11px;
+  }
+  .cs-stage button svg {
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .cs-sound[aria-pressed='true'] .off,
+  .cs-sound[aria-pressed='false'] .on {
+    display: none;
+  }
+  .cs-tags {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+  .cs-letter {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: var(--side);
+    color: #14171d;
+    font-size: 12px;
+    font-weight: 800;
+  }
+  .cs-tags .cs-letter {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 28px;
+    height: 28px;
+    font-size: 15px;
+    box-shadow: 0 2px 10px rgb(0 0 0 / 0.5);
+    will-change: transform;
+  }
+  .cs-result {
+    position: absolute;
+    left: 50%;
+    bottom: 14px;
+    translate: -50% 0;
+    white-space: nowrap;
+    background: rgb(12 14 19 / 0.88);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 46px;
+    padding: 4px 18px 4px 14px;
+    border-radius: 14px;
+    box-shadow: inset 0 0 0 2px var(--side);
+    color: #fff;
+    font-size: 18px;
+    pointer-events: none;
+    animation: cs-pop 0.35s cubic-bezier(0.2, 1.5, 0.4, 1);
+  }
+  .cs-result img {
+    width: 38px;
+    height: 38px;
+  }
+  @keyframes cs-pop {
+    from {
+      opacity: 0;
+      scale: 0.7;
+    }
+  }
+
+  /* ---------- Console ---------- */
+  .cs-deck {
+    display: flex;
+    gap: 10px;
+    padding: 14px 14px 16px;
+    border-top: 1px solid rgb(255 255 255 / 0.12);
+  }
+  .cs-new,
+  .cs-go {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 60px;
+    border: 0;
+    border-radius: 15px;
+    white-space: nowrap;
+  }
+  .cs-deck svg {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .cs .cs-new {
+    flex: none;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 66px;
+    padding: 0 6px;
+    font-size: 12px;
+    font-weight: 600;
+    background: var(--rig-key);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.08),
+      0 3px 0 #0a0c10;
+  }
+  .cs .cs-new:hover {
+    background: #2b3240;
+  }
+  /* The one thing to press: a big raised key that really goes down. */
+  .cs .cs-go {
+    flex: 1;
+    gap: 8px;
+    min-width: 0;
+    padding: 0 8px;
+    font-size: 21px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    color: #fff;
+    background: linear-gradient(#ff6a45, #e8451f);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.35),
+      0 4px 0 #8f2a12,
+      0 14px 28px -10px rgb(240 82 46 / 0.65);
+    transition:
+      translate 0.08s,
+      box-shadow 0.08s;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+  .cs:lang(ja) .cs-go {
+    font-size: clamp(16px, 5.2cqi, 21px);
+    letter-spacing: 0;
+  }
+  .cs-go svg {
+    width: 25px;
+    height: 25px;
+  }
+  .cs .cs-go:hover:not(:disabled) {
+    background: linear-gradient(#ff7654, #ee4d27);
+  }
+  .cs .cs-new:active:not(:disabled),
+  .cs .cs-go:active:not(:disabled),
+  .cs .cs-go[data-state='pressing'] {
+    translate: 0 3px;
+    box-shadow:
+      inset 0 2px 6px rgb(0 0 0 / 0.25),
+      0 1px 0 #5c1b0b;
+  }
+  .cs-deck button:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+  .cs-go .i-pause,
+  .cs-go .i-again,
+  .cs-go[data-state='pressing'] .i-press,
+  .cs-go[data-state='done'] .i-press {
+    display: none;
+  }
+  .cs-go[data-state='pressing'] .i-pause,
+  .cs-go[data-state='done'] .i-again {
+    display: inline;
+  }
+
+  .cs-tray {
+    display: grid;
+    gap: 12px;
+    padding: 14px;
+    border-top: 1px solid var(--rig-line);
+  }
+  .cs-tray-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 42px;
+  }
+  .cs-load {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+  }
+  .cs-step {
+    gap: 0;
+    border-radius: 11px;
+    background: var(--rig-well);
+    box-shadow: inset 0 0 0 1px var(--rig-line);
+  }
+  .cs .cs-step button {
+    display: grid;
+    place-items: center;
+    width: 42px;
+    height: 40px;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  .cs-step button:disabled {
+    opacity: 0.25;
+    cursor: default;
+  }
+  .cs-step svg {
+    width: 20px;
+    height: 20px;
+    stroke: currentColor;
+    stroke-width: 2.2;
+    stroke-linecap: round;
+  }
+  .cs-step output {
+    min-width: 24px;
+    text-align: center;
+    font-size: 17px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+  }
+  .cs-mix-total {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--rig-amber);
+  }
+  .cs-sides label:first-child {
+    --side: #ffb020;
+  }
+  .cs-sides label:last-child {
+    --side: #36c5f0;
+  }
+  .cs-seg.cs-sides input:checked + span {
+    background: var(--side);
+    color: #14171d;
+  }
+
+  /* 18 things: full rows of 6 on a phone and of 9 on a wide screen. Japanese names are longer. */
+  .cs-tiles {
+    --cols: 6;
+    display: grid;
+    grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+    gap: 8px 6px;
+  }
+  .cs:lang(ja) .cs-tiles {
+    --cols: 5;
+  }
+  .cs:lang(ja) .cs-pick {
+    font-size: 10px;
+    /* Sets katakana close together, so ペットボトル stays inside its tile. */
+    font-feature-settings: 'palt';
+    letter-spacing: -0.05em;
+  }
+  .cs-tile {
+    --on: var(--rig-amber);
+    position: relative;
+  }
+  .cs .cs-pick {
+    display: grid;
+    justify-items: center;
+    gap: 2px;
+    width: 100%;
+    grid-template-columns: 100%;
+    padding: 7px 1px 8px;
+    border: 0;
+    border-radius: 12px;
+    background: radial-gradient(90% 70% at 50% 36%, #363f4e, #1f242e);
+    box-shadow: inset 0 0 0 1px var(--rig-line);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.35;
+    text-align: center;
+    color: #c9d1dc;
+    white-space: nowrap;
+    transition:
+      box-shadow 0.15s,
+      color 0.15s;
+  }
+  .cs-pick img {
+    width: 100%;
+    max-width: 62px;
+    height: auto;
+    aspect-ratio: 1;
+    transition: scale 0.18s;
+  }
+  .cs-pick:hover img {
+    scale: 1.07;
+  }
+  .cs .cs-pick[aria-pressed='true'] {
+    color: #fff;
+    background: radial-gradient(90% 70% at 50% 36%, #4b5668, #272d39);
+    box-shadow: inset 0 0 0 2px var(--on);
+  }
+  .cs-badge {
+    position: absolute;
+    right: 5px;
+    top: 5px;
+    min-width: 20px;
+    padding: 0 5px;
+    border-radius: 10px;
+    background: var(--on);
+    color: #14171d;
+    font-size: 12px;
+    font-weight: 800;
+    line-height: 20px;
+  }
+  .cs .cs-minus {
+    position: absolute;
+    left: -2px;
+    top: -2px;
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  .cs-minus svg {
+    width: 20px;
+    height: 20px;
+    padding: 3px;
+    border-radius: 50%;
+    background: #fff;
+    stroke: #14171d;
+    stroke-width: 2;
+    stroke-linecap: round;
+  }
+  .cs-hint {
+    margin: 0;
+    font-size: 13px;
+    color: var(--rig-dim);
+  }
+  .cs-hint.is-warn {
+    color: var(--rig-amber);
+    font-weight: 700;
+  }
+
+  .cs-settings {
+    display: grid;
+    padding: 4px 14px;
+    border-top: 1px solid var(--rig-line);
+  }
+  .cs-set {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-height: 52px;
+  }
+  .cs-set + .cs-set {
+    border-top: 1px solid var(--rig-line);
+  }
+  .cs-set select {
+    width: auto;
+    min-height: 40px;
+    padding: 0 32px 0 12px;
+    border: 0;
+    border-radius: 11px;
+    appearance: none;
+    background: var(--rig-well)
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%239ba5b4' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5'/%3E%3C/svg%3E")
+      no-repeat right 10px center / 14px;
+    box-shadow: inset 0 0 0 1px var(--rig-line);
+    color: var(--rig-ink);
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .cs input.cs-switch {
+    flex: none;
+    appearance: none;
+    width: 46px;
+    height: 28px;
+    border-radius: 14px;
+    background: radial-gradient(circle 10px at 14px 50%, #cdd4de 96%, transparent) var(--rig-well);
+    box-shadow: inset 0 0 0 1px var(--rig-line);
+    cursor: pointer;
+  }
+  .cs input.cs-switch:checked {
+    background: radial-gradient(circle 10px at 32px 50%, #fff 96%, transparent) var(--accent);
+  }
+  .cs-note {
+    margin: 0;
+    padding: 12px 14px 16px;
+    border-top: 1px solid var(--rig-line);
+    font-size: 12px;
+    color: var(--rig-dim);
+  }
+
+  /* ---------- Picture for friends ---------- */
+  .cs-dialog {
+    width: min(420px, calc(100vw - 24px));
+    max-height: calc(100dvh - 24px);
+    margin: auto;
+    padding: 16px;
+    border: 0;
+    border-radius: 20px;
+    background: #1a1e27;
+    color: var(--rig-ink);
+    box-shadow: 0 30px 80px rgb(0 0 0 / 0.6);
+  }
+  .cs-dialog::backdrop {
+    background: rgb(6 8 12 / 0.7);
+  }
+  .cs-dialog-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+  }
+  .cs-dialog h2 {
+    margin: 0;
+    font-size: 18px;
+  }
+  .cs .cs-close {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin: -6px -8px -6px 0;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  .cs-close svg {
+    width: 22px;
+    height: 22px;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+  }
+  .cs-teaser {
+    display: block;
+    width: auto;
+    max-width: 100%;
+    height: auto;
+    max-height: min(56dvh, 480px);
+    margin: 0 auto;
+    border-radius: 12px;
+  }
+  .cs-dialog p {
+    margin: 12px 0;
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--rig-dim);
+  }
+  .cs-dialog-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .cs .cs-key {
+    min-height: 46px;
+    border: 0;
+    border-radius: 12px;
+    background: #2b3240;
+    font-size: 15px;
+    font-weight: 700;
+  }
+  .cs .cs-key.is-main {
+    grid-column: 1 / -1;
+    background: linear-gradient(#ff6a45, #e8451f);
+    color: #fff;
+  }
+
+  @container (min-width: 480px) {
+    .cs-tiles,
+    .cs:lang(ja) .cs-tiles {
+      --cols: 6;
+    }
+    .cs .cs-pick {
+      font-size: 13px;
+    }
+    .cs:lang(ja) .cs-pick {
+      font-size: 11px;
+    }
+  }
+  @container (min-width: 640px) {
+    .cs-tiles,
+    .cs:lang(ja) .cs-tiles {
+      --cols: 9;
+    }
+  }
+  @container (min-width: 700px) {
+    .cs-display {
+      height: 78px;
+    }
+    .cs-total strong,
+    .cs-side strong {
+      font-size: 30px;
+    }
+    .cs .cs-sound,
+    .cs .cs-view {
+      top: 14px;
+    }
+    .cs-deck,
+    .cs-tray {
+      padding: 16px;
+    }
+    .cs .cs-new {
+      flex-direction: row;
+      gap: 8px;
+      min-width: 132px;
+      padding: 0 16px;
+      font-size: 15px;
+    }
+    /* One line: every setting in sight, spread across the console. */
+    .cs-settings {
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 8px 16px;
+    }
+    .cs-set + .cs-set {
+      border-top: 0;
+    }
+    .cs-note {
+      padding: 12px 16px 16px;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .cs-result {
+      animation: none;
+    }
+  }
+</style>

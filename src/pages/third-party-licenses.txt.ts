@@ -26,6 +26,8 @@ const PACKAGES: { name: string; extraFiles?: string[]; note?: string }[] = [
       '.',
   },
   { name: 'pinyin-pro' },
+  { name: 'three' },
+  { name: '@dimforge/rapier3d-compat', note: 'Rapier physics engine (https://rapier.rs), compiled to WebAssembly.' },
   { name: 'opencc-js', extraFiles: ['LICENSES/Apache-2.0.txt'], note: 'Includes OpenCC dictionaries (Apache-2.0).' },
   {
     name: '@iconify-json/lucide',

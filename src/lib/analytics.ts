@@ -31,6 +31,9 @@
 // gacha_friend_link (someone landed on a shared result; count = cards shown), gacha_sound (on = true | false) and
 // gacha_motion (a phone was asked for gyroscope tilt; granted = true | false).
 
+// crush-simulator sends press_run (the press started; method = single | mix | duel, items = how many things), and
+// share (content_type = teaser, method = native | copy) for the picture that asks friends to guess.
+
 type Params = Record<string, string | number | boolean | undefined>;
 
 declare global {

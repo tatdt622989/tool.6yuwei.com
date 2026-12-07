@@ -60,7 +60,15 @@ const networks: Record<ShareNetwork, { label: string; href: string }> = {
   const shared = (method: string) => track('share', { method, content_type: 'tool' });
 
   for (const root of document.querySelectorAll<HTMLElement>('[data-share]')) {
-    const url = root.dataset.url ?? location.href;
+    let url = root.dataset.url ?? location.href;
+    // A tool with something worth sharing (what is on the press) sends its own link, and every button follows it.
+    document.addEventListener('share-url', (e) => {
+      const next = (e as CustomEvent<string>).detail;
+      const from = encodeURIComponent(url);
+      for (const a of root.querySelectorAll<HTMLAnchorElement>('[data-share-network]'))
+        a.setAttribute('href', (a.getAttribute('href') ?? '').replace(from, () => encodeURIComponent(next)));
+      url = next;
+    });
     const title = root.dataset.title ?? document.title;
     const native = root.querySelector<HTMLButtonElement>('[data-share-native]');
     if (native && typeof navigator.share === 'function') {

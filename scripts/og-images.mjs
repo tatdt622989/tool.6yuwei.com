@@ -13,7 +13,7 @@ import sharp from 'sharp';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const only = process.argv.slice(2);
-const HANDMADE = new Set(['youtuber-gacha', 'vacuum-chamber']);
+const HANDMADE = new Set(['youtuber-gacha', 'vacuum-chamber', 'crush-simulator']);
 
 const LOCALES = {
   'zh-TW': {
@@ -122,7 +122,7 @@ for (const [locale, L] of Object.entries(LOCALES)) {
   const jobs = [{ slug: 'default', html: defaultHtml(L) }, ...tools.map((t) => ({ slug: t.slug, html: toolHtml(L, t) }))];
   for (const job of jobs) {
     if (only.length && !only.includes(job.slug)) continue;
-    // Hand-made images: scripts/og-youtuber-gacha.mjs and scripts/og-vacuum-chamber.mjs.
+    // Hand-made images: scripts/og-youtuber-gacha.mjs, scripts/og-vacuum-chamber.mjs and scripts/og-crush-simulator.mjs.
     if (HANDMADE.has(job.slug)) continue;
     await p.setContent(job.html, { waitUntil: 'load' });
     await fitTitle(p);
