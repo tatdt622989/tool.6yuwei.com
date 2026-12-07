@@ -1,11 +1,8 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
-import { voronoiFracture } from '../fracture';
-import { ITEMS } from '../logic';
-import { makeBrittle, type BrittleLook, type LookArgs } from './brittle';
-import { Flash, Flutter, Smoke } from './effects';
-import type { Make, Place } from './parts';
+import { ITEMS, smoothstep } from '../logic';
+import * as sfx from '../sfx';
+import { placeRoot, type Make } from './parts';
 import { setRest, solidMaterial } from './solid';
 
 /** Half the width and half the depth of a sheet. */
@@ -15,11 +12,23 @@ const Z = 0.22;
 /** The paper band round the middle: blue, red, green, kraft. */
 const BANDS = [0x1f5fd0, 0xd0322b, 0x1f8a55, 0xb98a55];
 
-function paperLook({ ctx, H, rand, v }: LookArgs, at: Place): BrittleLook {
+/** The most it squashes, and how much of that stays once the plate lifts, as shares of its height. */
+const SQUASH = 0.28;
+const KEPT = 0.19;
+/** Seconds the press takes to reach its full force on it, at speed 1. */
+const LOAD_TIME = 3.2;
+
+/** Squash at a share of the press's full force: the air between the sheets goes first, then the paper itself hardly gives. */
+const squashAt = (load: number) => SQUASH * (1 - (1 - load) ** 2.6);
+const loadAt = (squash: number) => 1 - (1 - squash / SQUASH) ** (1 / 2.6);
+
+/** A thousand sheets. A 20-ton press only packs them into a hard block (the well-known video of a stack bursting used a 144-ton press). */
+export const make: Make = (ctx, v, at) => {
+  const item = ITEMS.paper;
+  const H = item.height;
   const yaw = 0.5;
   const turn = new THREE.Matrix4().makeRotationY(yaw);
-  const white = new THREE.Color(1.28, 1.25, 1.18);
-  // Hundreds of sheets: their edges are drawn by height, so a torn-off wad shows the same layers.
+  // Hundreds of sheets: their edges are drawn by height, so every wad shows the same layers.
   const mat = solidMaterial(
     { roughness: 0.85 },
     /* glsl */ `
@@ -35,70 +44,81 @@ function paperLook({ ctx, H, rand, v }: LookArgs, at: Place): BrittleLook {
       rough = 0.5;
     }
   `,
-    { uBand: new THREE.Color(BANDS[v.k % BANDS.length]), uPaper: white },
+    { uBand: new THREE.Color(BANDS[v.k % BANDS.length]), uPaper: new THREE.Color(1.28, 1.25, 1.18) },
   );
-  const intact = new THREE.Group();
+  const root = new THREE.Group();
   const geos: THREE.BufferGeometry[] = [];
-  // A pile squared up by hand: wads of sheets, each a hair out of line.
-  const wads = 15;
-  for (let i = 0; i < wads; i++) {
-    const t = H / wads;
-    const off = i === 0 ? 0 : 0.004;
-    const g = new RoundedBoxGeometry(X * 2, t * 0.995, Z * 2, 2, 0.0025).translate((rand() - 0.5) * off, (i + 0.5) * t, (rand() - 0.5) * off);
-    geos.push(setRest(g.applyMatrix4(turn)));
-    intact.add(new THREE.Mesh(g, mat));
-  }
-  const strap = new THREE.MeshStandardMaterial({ color: BANDS[v.k % BANDS.length], roughness: 0.5 });
-  const over = new THREE.BoxGeometry(0.17, 0.0015, Z * 2 + 0.004).translate(0, H + 0.0005, 0).applyMatrix4(turn);
-  geos.push(over);
-  intact.add(new THREE.Mesh(over, strap));
-
-  const box = [-X, X].flatMap((x) => [0, H].flatMap((y) => [-Z, Z].map((z) => new THREE.Vector3(x, y, z).applyMatrix4(turn))));
-  const frags = voronoiFracture(box, 30, rand, { at: new THREE.Vector3(0, H * 0.6, 0), radius: 0.3, share: 0.3 });
-  // A torn sheet: curled, with ragged edges.
-  const sheet = new THREE.PlaneGeometry(1, 1, 6, 5).rotateX(-Math.PI / 2);
-  const sp = sheet.attributes.position as THREE.BufferAttribute;
-  for (let i = 0; i < sp.count; i++) {
-    const x = sp.getX(i);
-    const z = sp.getZ(i);
-    const rim = Math.max(Math.abs(x), Math.abs(z)) > 0.49 ? 1 - rand() * 0.28 : 1;
-    sp.setXYZ(i, x * rim, 0.16 * x * x + 0.05 * Math.sin(z * 5), z * rim);
-  }
-  sheet.computeVertexNormals();
-  const mid = new THREE.Vector3(at.x, H * 0.6, at.z);
-  return {
-    intact,
-    frags,
-    piece: (f) => new THREE.Mesh(setRest(new ConvexGeometry(f.points), f.center), mat),
-    mat,
-    textures: [],
-    geos,
-    extra: [strap],
-    clip: 'paper',
-    density: 0.7,
-    clear: false,
-    pulp: true,
-    give: 0.16,
-    fling: 1.5,
-    // Flattened under the lamp it would glare, so it dims as it comes down.
-    tick(dt, { broken }) {
-      if (broken && white.r > 0.55) white.multiplyScalar(Math.exp(-0.7 * dt));
-    },
-    dust: { count: 260, colors: [0xffffff, 0xeeece4, 0xd9d5c8], glitter: false },
-    effects: [
-      new Flutter(ctx.free, mid, sheet, new THREE.MeshStandardMaterial({ color: 0xc9c7c2, roughness: 1, envMapIntensity: 0.8, side: THREE.DoubleSide }), {
-        count: ctx.high ? 190 : 100,
-        colors: [0xffffff, 0xf4f2ea, 0xffffff, 0xe9e6dc, 0xffffff, 0xf4f2ea, BANDS[v.k % BANDS.length]].map((c) => new THREE.Color(c)),
-        r: 0.28,
-        speed: 7.5,
-        size: [0.04, 0.24],
-        fall: 0.42,
-        rand,
-      }),
-      new Flash(ctx.free, mid, new THREE.Color(0xfff3d8), 1.3, 0.14),
-      new Smoke(ctx.free, mid, ctx.high ? 9 : 6, 0xe9e6de, 0.3),
-    ],
+  const add = (g: THREE.BufferGeometry, m: THREE.Material) => {
+    geos.push(g);
+    const mesh = new THREE.Mesh(g, m);
+    mesh.castShadow = mesh.receiveShadow = true;
+    root.add(mesh);
+    return mesh;
   };
-}
+  // A pile squared up by hand: wads of sheets, each a hair out of line, that slip and bulge a little under load.
+  const count = 15;
+  const t = H / count;
+  const wads = Array.from({ length: count }, (_, i) => {
+    const off = i === 0 ? 0 : 0.004;
+    const g = new RoundedBoxGeometry(X * 2, t * 0.995, Z * 2, 2, 0.0025).translate((v.rand() - 0.5) * off, (i + 0.5) * t, (v.rand() - 0.5) * off);
+    const mesh = add(setRest(g.applyMatrix4(turn)), mat);
+    return { mesh, slipX: (v.rand() - 0.5) * 0.004, slipZ: (v.rand() - 0.5) * 0.004, swell: 0.9 + v.rand() * 0.2 };
+  });
+  const strap = new THREE.MeshStandardMaterial({ color: BANDS[v.k % BANDS.length], roughness: 0.5 });
+  const over = add(new THREE.BoxGeometry(0.17, 0.0015, Z * 2 + 0.004).translate(0, H + 0.0005, 0).applyMatrix4(turn), strap);
+  placeRoot(root, at);
 
-export const make: Make = (ctx, v, at) => makeBrittle(ctx, ITEMS.paper, v, at, 83, (a) => paperLook(a, at));
+  /** Share of the press's full force it has been packed to, and its height there. */
+  let load = 0;
+  let now = H;
+  let plate = Infinity;
+  let creakIn = 0;
+  /** Seconds since the plate lifted off, while it springs back. */
+  let up = 0;
+  const pack = (squash: number) => {
+    now = H * (1 - squash);
+    const c = squash / SQUASH;
+    wads.forEach((w, i) => {
+      const wide = 1 + 0.022 * c * w.swell * Math.sin((Math.PI * (i + 0.5)) / count);
+      const hold = Math.sin((Math.PI * (i + 0.5)) / count);
+      w.mesh.scale.set(wide, 1 - squash, wide);
+      w.mesh.position.set(w.slipX * c * hold, 0, w.slipZ * c * hold);
+    });
+    over.position.y = now - H;
+  };
+
+  return {
+    root,
+    press(want, dt, pushing) {
+      // Only the plate resting on it packs it: something taller next to it may still be holding the plate up.
+      if (want > now + 1e-6 || plate > now + 0.004) return { floor: want < now ? now : -Infinity, kg: 0 };
+      if (pushing && load < 1) {
+        load = Math.min(1, load + (dt * ctx.speed) / LOAD_TIME);
+        up = 0;
+        pack(squashAt(load));
+        creakIn -= dt * ctx.speed;
+        if (creakIn <= 0) {
+          creakIn = 0.1 + Math.random() * 0.35;
+          sfx.creak(0.4 + 0.6 * load);
+        }
+      }
+      return { floor: now, kg: item.failKg * load ** 2.2, done: load >= 1, solid: true };
+    },
+    update(dt, plateY) {
+      plate = plateY;
+      const squash = 1 - now / H;
+      if (plateY > now + 0.004 && squash > KEPT) {
+        // Springs back a little once the plate lifts, and stays a hard, thinner block.
+        up += dt;
+        pack(Math.max(KEPT, squash - (SQUASH - KEPT) * smoothstep(0, 0.3, up) * dt * 5));
+        load = loadAt(1 - now / H);
+      }
+    },
+    bounds: () => ({ r: item.width / 2, h: now }),
+    dispose() {
+      for (const g of geos) g.dispose();
+      mat.dispose();
+      strap.dispose();
+    },
+  };
+};

@@ -167,7 +167,7 @@ export const ITEMS: Record<ItemId, Item> = {
   cube: { id: 'cube', kind: 'brittle', height: 0.54, width: 0.78, failKg: 700, violence: 0.85 },
   candy: { id: 'candy', kind: 'brittle', height: 0.62, width: 0.52, failKg: 600, violence: 0.6 },
   pig: { id: 'pig', kind: 'brittle', height: 0.6, width: 0.78, failKg: 300, violence: 0.55 },
-  paper: { id: 'paper', kind: 'brittle', height: 0.42, width: 0.78, failKg: 12000, violence: 1 },
+  paper: { id: 'paper', kind: 'tough', height: 0.47, width: 0.78, failKg: 20000 },
   spring: { id: 'spring', kind: 'tough', height: 0.8, width: 0.42, failKg: 5000 },
   brick: { id: 'brick', kind: 'brittle', height: 0.72, width: 0.4, failKg: 1000, violence: 0.7 },
   coconut: { id: 'coconut', kind: 'brittle', height: 0.66, width: 0.74, failKg: 400, violence: 0.7 },

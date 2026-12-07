@@ -1,9 +1,9 @@
 // Sound effects. Recorded-style clips (generated offline with the open MOSS-SoundEffect model, Apache-2.0) are fetched
 // on the first press or tap, since browsers block sound before a gesture. Until a clip has loaded, a synthesized
 // stand-in built from noise and oscillators plays instead, so there is never silence.
-export type Clip = 'crush' | 'bottle' | 'crack' | 'gem' | 'mug' | 'ice' | 'ball' | 'hum' | 'shatter' | 'squish' | 'tomato' | 'melon' | 'egg' | 'bulb' | 'phone' | 'fizz' | 'zap' | 'cube' | 'pig' | 'paper' | 'spring' | 'coconut' | 'onion' | 'choco';
+export type Clip = 'crush' | 'bottle' | 'crack' | 'gem' | 'mug' | 'ice' | 'ball' | 'hum' | 'shatter' | 'squish' | 'tomato' | 'melon' | 'egg' | 'bulb' | 'phone' | 'fizz' | 'zap' | 'cube' | 'pig' | 'spring' | 'coconut' | 'onion' | 'choco';
 /** What something breaking can sound like. */
-export type ShatterClip = 'shatter' | 'gem' | 'mug' | 'ice' | 'ball' | 'melon' | 'egg' | 'bulb' | 'phone' | 'fizz' | 'cube' | 'pig' | 'paper' | 'spring' | 'coconut' | 'onion' | 'choco';
+export type ShatterClip = 'shatter' | 'gem' | 'mug' | 'ice' | 'ball' | 'melon' | 'egg' | 'bulb' | 'phone' | 'fizz' | 'cube' | 'pig' | 'spring' | 'coconut' | 'onion' | 'choco';
 /** sounds/<clip>.mp3 → its built URL. A clip without a file simply keeps its synthesized stand-in. */
 const FILES = Object.fromEntries(
   Object.entries(import.meta.glob<string>('./sounds/*.mp3', { query: '?url', import: 'default', eager: true })).map(([path, url]) => [
@@ -222,6 +222,13 @@ export function tick() {
   const at = hits.crack;
   if (at && play('crack', { gain: 0.5 + Math.random() * 0.4, rate: vary(0.15), offset: pick(at), dur: 0.09 })) return;
   burst({ dur: 0.05, freq: 4500 + Math.random() * 2500, q: 6, gain: 0.18 });
+}
+
+/** Packed paper straining under the plate: a crack tick, slowed down until it is dull. */
+export function creak(strength = 1) {
+  const at = hits.crack;
+  if (at && play('crack', { gain: 0.45 * strength, rate: 0.5 * vary(0.2), offset: pick(at), dur: 0.14 })) return;
+  burst({ dur: 0.08, freq: 700 + Math.random() * 500, q: 3, gain: 0.14 * strength });
 }
 
 /** The object failing, with its own sound if it has one (diamond, mug, ice, bowling ball), else breaking glass. */

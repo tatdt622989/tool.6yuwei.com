@@ -66,6 +66,8 @@ export interface PressResult {
   kg: number;
   /** The object can take no more: stop and raise. */
   done?: boolean;
+  /** It never gives way: stop once the press pushes with all it has. */
+  solid?: boolean;
 }
 
 export interface Prop {

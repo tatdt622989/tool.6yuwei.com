@@ -9,7 +9,7 @@ import { mulberry32 } from './fracture';
 import { PLATE_GROUP } from './items/groups';
 import { LOADERS, SOUNDS } from './items';
 import { FLOOR_Y, GRAVITY, PLATE_D, PLATE_H, PLATE_MIN, PLATE_TOP, PRESS_SPEED, RAISE_SPEED, STEP, type Ctx, type Make, type Physics, type Place, type Prop, type Variant } from './items/parts';
-import { ITEMS, MAX_ITEMS, PRESS_ITEMS, arrange, clamp, smoothstep, type ItemId } from './logic';
+import { GAUGE_MAX_KG, ITEMS, MAX_ITEMS, PRESS_ITEMS, arrange, clamp, smoothstep, type ItemId } from './logic';
 import { buildPress, type PressRig } from './press';
 import * as sfx from './sfx';
 import { Post, STUDIO, cyclorama, isHighEnd, studioEnvironment, studioLights } from './studio';
@@ -451,10 +451,12 @@ export class Stage {
     let kg = 0;
     let load = 0;
     let done = false;
+    let solid = false;
     const parts: number[] = [];
     for (const { prop, id } of this.props) {
       const r = prop.press(want, dt, pushing);
       kg += r.kg;
+      solid ||= !!r.solid;
       parts.push(r.kg);
       load = Math.max(load, r.kg / (ITEMS[id].failKg || 1));
       if (r.floor > floor + 1e-6) {
@@ -462,6 +464,8 @@ export class Stage {
         done = !!r.done;
       } else if (Math.abs(r.floor - floor) <= 1e-6 && r.done) done = true;
     }
+    // Nothing gets past a thing that never gives way once the press pushes with all it has.
+    if (solid && kg >= GAUGE_MAX_KG) done = true;
     return { floor, kg, load, done, parts };
   }
 

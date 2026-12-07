@@ -51,7 +51,7 @@ export const SOUNDS: Record<ItemId, Clip[]> = {
   cube: ['cube'],
   candy: ['shatter'],
   pig: ['pig'],
-  paper: ['paper'],
+  paper: [],
   spring: ['spring'],
   brick: ['cube', 'zap'],
   coconut: ['coconut'],
