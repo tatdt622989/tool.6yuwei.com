@@ -1,5 +1,6 @@
 // Custom card packs: the JSON a player (or an AI) writes, its validation, the compact form carried in share links, and
 // drawing. Everything a shared link brings in is untrusted, so it always goes back through the same validation.
+import { dealOne } from '../../lib/deal';
 import type { Tier } from '../youtuber-gacha/logic';
 import { CHARSET_Y } from './charset.ts';
 import { PACK_STYLES } from '../youtuber-gacha/art';
@@ -310,13 +311,40 @@ export function chances(pack: CustomPack): { rarity: number; chance: number; car
   return groups.map((g) => ({ rarity: g.rarity, chance: g.weight / total, cards: g.cards }));
 }
 
-/** Draws `count` cards (indices into pack.cards): a rarity by its chance, then a card of that rarity evenly. */
-export function drawCards(pack: CustomPack, count: number, rng: () => number = Math.random): number[] {
+/**
+ * Draws `count` cards (indices into pack.cards): a rarity by its chance, then a card of that rarity not drawn yet. A card
+ * repeats only after every card of its rarity has come up, so the rarity chances stay as shown. `dealt` carries the cards
+ * already drawn from one pack to the next and is changed in place.
+ */
+export function drawCards(pack: CustomPack, count: number, rng: () => number = Math.random, dealt: number[] = []): number[] {
   const groups = chances(pack);
   return Array.from({ length: count }, () => {
     let x = rng();
     const g = groups.find((gr) => (x -= gr.chance) < 0) ?? groups[groups.length - 1];
-    return g.cards[Math.floor(rng() * g.cards.length)];
+    return dealOne(g.cards, dealt, (n) => Math.floor(rng() * n));
+  });
+}
+
+/** Each card's own weight: its rarity's chance, split evenly over the cards of that rarity. */
+export function cardWeights(pack: CustomPack): number[] {
+  const weights: number[] = [];
+  for (const g of chances(pack)) for (const i of g.cards) weights[i] = g.chance / g.cards.length;
+  return weights;
+}
+
+/**
+ * Draws without any repeats: each card comes out once, rarer ones tending to come later, then the deck is shuffled again.
+ * The same rule as a shared deck (shortLink.ts), for one device. `dealt` works as in drawCards.
+ */
+export function drawUnique(pack: CustomPack, count: number, rng: () => number = Math.random, dealt: number[] = []): number[] {
+  const weights = cardWeights(pack);
+  return Array.from({ length: count }, () => {
+    if (pack.cards.every((_, i) => dealt.includes(i))) dealt.length = 0;
+    const left = [...pack.cards.keys()].filter((i) => !dealt.includes(i));
+    let x = rng() * left.reduce((sum, i) => sum + weights[i], 0);
+    const pick = left.find((i) => (x -= weights[i]) < 0) ?? left[left.length - 1];
+    dealt.push(pick);
+    return pick;
   });
 }
 

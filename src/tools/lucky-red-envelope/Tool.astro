@@ -820,7 +820,7 @@ const partyTools = ['prize-draw', 'gift-exchange', 'scratch-card']
   const linksProgress = $('#lre-links-progress', root);
   const linksFacts = $('#lre-links-facts', root);
   const allRowsEl = $('#lre-all-rows', root);
-  const pageUrl = () => location.origin + location.pathname + location.search;
+  const pageUrl = () => location.origin + location.pathname;
 
   function inviteOf(envelope: number): { who: string; url: string; message: string } {
     const invite = roundInvite(round!, envelope);

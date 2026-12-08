@@ -149,6 +149,7 @@ const [removalPre, removalPost] = s.removal.split('{link}');
 <script>
   import { $, $$, copyText, flashButton, loadPref, savePref } from '../../lib/client';
   import { track } from '../../lib/analytics';
+  import { readDealt } from '../../lib/deal';
   import { readI18n } from '../../i18n/client';
   import { t } from '../../i18n/format';
   import type { Strings } from './i18n';
@@ -163,8 +164,7 @@ const [removalPre, removalPost] = s.removal.split('{link}');
     addToCollection,
     bookOrder,
     channelUrl,
-    drawOne,
-    drawTen,
+    drawCards,
     formatSubs,
     poolOf,
     progress,
@@ -281,8 +281,9 @@ const [removalPre, removalPost] = s.removal.split('{link}');
 
   /** Draws this pack's cards and records them right away, so leaving mid-reveal still keeps them. */
   function drawPack(method: OpenMethod): { cards: Card[]; fresh: Set<string> } {
-    const cards = mode === 1 ? [drawOne(pool)] : drawTen(pool);
-    const res = addToCollection(col, cards);
+    const dealt = readDealt(col.dealt, 'string', Object.keys(col.owned));
+    const cards = drawCards(pool, mode, dealt);
+    const res = addToCollection({ ...col, dealt }, cards);
     col = res.col;
     savePref(KEY, col);
     const best = ['XL', 'L', 'M', 'S'].find((r) => cards.some((c) => tierOf(c.s) === r))!;

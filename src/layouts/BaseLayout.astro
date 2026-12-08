@@ -155,6 +155,12 @@ const manifest = localePath(locale, '/manifest.webmanifest');
               new URLSearchParams(location.search).forEach(function (value, key) {
                 if (/^utm_[a-z_]+$/.test(key)) utm.append(key, value);
               });
+              // Links a tool makes for friends (a scratch card, an invite, a card pack) keep their data after
+              // #key=. They count as friend-share / referral, unless the link has its own tags (Shorts do).
+              if (!utm.has('utm_source') && /^#(card|gift|hb|won|amida|p|s)=/.test(location.hash)) {
+                utm.set('utm_source', 'friend-share');
+                utm.set('utm_medium', 'referral');
+              }
               var query = utm.toString();
               gtag('config', gaId, { page_location: location.origin + location.pathname + (query ? '?' + query : '') });
             }

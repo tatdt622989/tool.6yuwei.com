@@ -37,8 +37,9 @@ export interface Drawn {
 }
 
 export interface StageHooks {
-  /** Called once, when tearing starts: the cards inside this pack. */
-  draw(method: OpenMethod): Drawn[];
+  /** Called once, when tearing starts: the cards inside this pack. If they come from a server, the torn pack waits for them;
+   * when that fails the page sets a new pack. */
+  draw(method: OpenMethod): Drawn[] | Promise<Drawn[]>;
   phase(p: Phase): void;
   /** A face-up card was tapped. */
   tap(id: string): void;
@@ -521,6 +522,7 @@ export class Stage {
     // A new pack stops whatever the old one was doing. Dropping the tweens means the old pack's opening never resumes:
     // otherwise it went on with the new pack on stage, hiding it or leaving a card behind it.
     this.tweens = [];
+    this.arriving = null;
     this.zooming = false;
     for (const c of this.leaving) this.removeCard(c);
     this.leaving = [];
@@ -708,11 +710,27 @@ export class Stage {
     if (L.value >= R.value) void this.finishTear();
   }
 
+  /** Cards still on their way from a server: resolves to whether they made it into this pack. */
+  private arriving: Promise<boolean> | null = null;
+
   private startTear(method: OpenMethod) {
     this.phase = 'tearing';
     this.lastBuzz = 0;
     const drawn = this.hooks.draw(method);
-    this.makeCards(drawn);
+    if (Array.isArray(drawn)) {
+      this.arriving = null;
+      this.makeCards(drawn);
+    } else {
+      const arriving = (this.arriving = drawn.then(
+        (cards) => {
+          // Another pack is on stage by now.
+          if (this.arriving !== arriving) return false;
+          this.makeCards(cards);
+          return true;
+        },
+        () => false,
+      ));
+    }
     this.hooks.phase('tearing');
     this.hooks.hint(null);
     this.hintAt = '';
@@ -735,6 +753,7 @@ export class Stage {
   private async finishTear() {
     this.phase = 'opening';
     this.hooks.phase('opening');
+    if (this.arriving && !(await this.arriving)) return;
     sfx.pop();
     sfx.buzz(25);
     for (const m of this.topMats) m.transparent = true;

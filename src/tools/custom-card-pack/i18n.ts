@@ -28,6 +28,7 @@ export interface Strings {
   download: string;
   copyPack: string;
   limitLabel: string;
+  uniqueLabel: string;
   limitNone: string;
   /** {n} */
   limitUnit: string;
@@ -115,6 +116,15 @@ export interface Strings {
     /** {n} */
     lockedHint: string;
     makeShort: string;
+    /** A pack without repeats: the button for a new link with a new deck, and the empty link box. */
+    deckNew: string;
+    deckLinkHint: string;
+    /** Shown to friends who open such a pack. */
+    deckNote: string;
+    /** {n} */
+    deckLeft: string;
+    deckEmpty: string;
+    deckFail: string;
     shortCopied: string;
     shortFail: string;
     shortMissing: string;
@@ -159,6 +169,7 @@ export default defineToolI18n<Strings>({
     download: '下載 JSON',
     copyPack: '複製網址',
     limitLabel: '分享給朋友時，每人最多抽',
+    uniqueLabel: '不重複：抽過的卡不再出現，朋友共用同一副牌',
     limitNone: '不限',
     limitUnit: '{n} 張',
     makeOwn: '我也要做一套',
@@ -175,13 +186,13 @@ export default defineToolI18n<Strings>({
     viewerHint: '在卡片上滑動，看閃光變化',
     shareTitle: '分享',
     notice:
-      '一般的卡包連結會把整個卡包放在網址裡，不會上傳到伺服器。只有在你按「短網址」時，卡包才會先在你的瀏覽器裡加密，再存到本站伺服器，只用來讓朋友打開分享連結；解密的鑰匙只在短網址裡，本站看不到也不會使用卡包內容。',
+      '一般的卡包連結會把整個卡包放在網址裡，不會上傳到伺服器。只有在你按「短網址」或分享「不重複」卡包時，卡包才會先在你的瀏覽器裡加密，再存到本站伺服器，只用來讓朋友打開分享連結；解密的鑰匙只在短網址裡，本站看不到也不會使用卡包內容。',
     useIcons: '卡面也可以用開源圖示（Lucide、Tabler），和 emoji 自由搭配',
     iconSearchTitle: '找卡面圖示',
     iconSearchHint: '用英文搜尋，例如 cat、pizza、coffee。點一下就會複製圖示名稱，貼到卡片的 "icon" 欄位；"iconColor" 可以設定顏色（例如 "#ffd54a"）。',
     iconSearchPlaceholder: '輸入英文，例如 cat',
     copyShort: '改用短網址',
-    shortNotice: '短網址會把加密後的卡包存到本站伺服器，連續半年沒人打開會自動刪除。',
+    shortNotice: '短網址和「不重複」會把加密後的卡包存到本站伺服器，連續半年沒人打開會自動刪除。',
     termsTitle: '使用規範',
     terms: [
       '卡包內容由製作者自行建立與負責，本站不事先審查，也不代表本站立場。',
@@ -248,6 +259,12 @@ export default defineToolI18n<Strings>({
       lockedTitle: '抽完了！',
       lockedHint: '這個卡包每人只能抽 {n} 張。想再玩，就自己做一套，分享給朋友抽吧。',
       makeShort: '改用短網址',
+      deckNew: '重新洗牌，產生新網址',
+      deckLinkHint: '按「複製網址」產生',
+      deckNote: '大家共用同一副牌，被抽走的卡不會再出現。',
+      deckLeft: '牌堆剩 {n} 張',
+      deckEmpty: '整副牌都被抽完了。想再玩，請製作者重新洗牌，或自己做一套。',
+      deckFail: '連不上伺服器，這次沒有抽。請檢查網路，再拆一次。',
       shortCopied: '已複製短網址',
       shortFail: '短網址暫時做不出來，請稍後再試，或改用一般連結。',
       shortMissing: '找不到這個短網址的卡包：連結可能不完整，或已經半年沒人打開而被刪除。先換成範本卡包。',
@@ -289,6 +306,7 @@ export default defineToolI18n<Strings>({
     download: 'JSON を保存',
     copyPack: 'リンクをコピー',
     limitLabel: 'シェアしたとき、1人が引ける枚数',
+    uniqueLabel: '重複なし：出たカードはもう出ない（友だち全員で1つの山札）',
     limitNone: '制限なし',
     limitUnit: '{n}枚',
     makeOwn: '自分でも作る',
@@ -305,13 +323,13 @@ export default defineToolI18n<Strings>({
     viewerHint: 'カードの上をなぞると、ホロがきらめきます',
     shareTitle: 'シェア',
     notice:
-      'ふつうのパックのリンクはパックをまるごと URL に入れるので、サーバーには送られません。「短縮リンク」を押したときだけ、パックをブラウザの中で暗号化してから当サイトのサーバーに保存し、シェアリンクを開くためだけに使います。復号の鍵は短縮リンクの中にしかなく、当サイトは中身を見ることも使うこともありません。',
+      'ふつうのパックのリンクはパックをまるごと URL に入れるので、サーバーには送られません。「短縮リンク」を押したとき、または「重複なし」でシェアしたときだけ、パックをブラウザの中で暗号化してから当サイトのサーバーに保存し、シェアリンクを開くためだけに使います。復号の鍵は短縮リンクの中にしかなく、当サイトは中身を見ることも使うこともありません。',
     useIcons: 'カードの絵にオープンソースのアイコンも使う（Lucide・Tabler、絵文字とまぜて OK）',
     iconSearchTitle: 'カードのアイコンを探す',
     iconSearchHint: '英語で検索します（例：cat、pizza、coffee）。タップするとアイコン名をコピーするので、カードの "icon" に貼ります。"iconColor" で色も指定できます（例："#ffd54a"）。',
     iconSearchPlaceholder: '英語で入力（例：cat）',
     copyShort: '短縮リンクにする',
-    shortNotice: '短縮リンクは暗号化したパックを当サイトのサーバーに保存します。半年間だれも開かなければ自動で削除されます。',
+    shortNotice: '短縮リンクと「重複なし」は、暗号化したパックを当サイトのサーバーに保存します。半年間だれも開かなければ自動で削除されます。',
     termsTitle: 'ご利用にあたって',
     terms: [
       'パックの内容は作成者が作り、責任を持つものです。当サイトは事前に確認しておらず、当サイトの考えを表すものでもありません。',
@@ -378,6 +396,12 @@ export default defineToolI18n<Strings>({
       lockedTitle: '引き終わりました！',
       lockedHint: 'このパックは1人 {n} 枚まで。もっと遊びたいなら、自分でパックを作って友だちにシェアしよう。',
       makeShort: '短縮リンクにする',
+      deckNew: 'シャッフルして新しいリンクを作る',
+      deckLinkHint: 'コピーボタンを押すとリンクができます',
+      deckNote: '全員で1つの山札を引くので、出たカードはもう出ません。',
+      deckLeft: '山札はあと {n} 枚',
+      deckEmpty: '山札のカードが全部引かれました。もう一度遊ぶなら、作った人にシャッフルし直してもらうか、自分でパックを作ってね。',
+      deckFail: 'サーバーにつながらず、カードは引かれていません。通信環境を確認して、もう一度開けてください。',
       shortCopied: '短縮リンクをコピーしました',
       shortFail: '短縮リンクを作れませんでした。少し待ってからもう一度試すか、ふつうのリンクを使ってください。',
       shortMissing: 'この短縮リンクのパックが見つかりません。リンクが途中で切れているか、半年間開かれずに削除された可能性があります。テンプレートのパックを表示しています。',

@@ -4,7 +4,9 @@ import {
   chances,
   cleanJson,
   decodePack,
+  cardWeights,
   drawCards,
+  drawUnique,
   encodePack,
   extractJson,
   LIMITS,
@@ -134,6 +136,25 @@ describe('drawing', () => {
     for (const i of drawCards(pack, 20_000, rng)) counts[pack.cards[i].rarity]++;
     const total = SAMPLES.zh.rarities.reduce((a, r) => a + r.weight, 0);
     SAMPLES.zh.rarities.forEach((r, k) => expect(counts[k] / 20_000).toBeCloseTo(r.weight / total, 1));
+  });
+  it('repeats a card only after the rest of its rarity, across packs', () => {
+    const rng = lcg(8);
+    const dealt: number[] = [];
+    const drawn = Array.from({ length: 40 }, () => drawCards(pack, 10, rng, dealt)).flat();
+    for (const { rarity, cards } of chances(pack)) {
+      const own = drawn.filter((i) => pack.cards[i].rarity === rarity).slice(0, cards.length);
+      expect(new Set(own).size).toBe(own.length);
+    }
+  });
+  it('without repeats, every card comes out once per round, led by the weights', () => {
+    const rng = lcg(4);
+    const all = [...pack.cards.keys()];
+    const dealt: number[] = [];
+    for (let round = 0; round < 3; round++) expect(drawUnique(pack, all.length, rng, dealt).sort((a, b) => a - b)).toEqual(all);
+    const weights = cardWeights(pack);
+    expect(weights.reduce((a, b) => a + b)).toBeCloseTo(1);
+    const first = Array.from({ length: 20_000 }, () => drawUnique(pack, 1, rng)[0]);
+    for (const i of all) expect(first.filter((x) => x === i).length / 20_000).toBeCloseTo(weights[i], 1);
   });
   it('rescales over rarities that have cards', () => {
     const p = parsePack(

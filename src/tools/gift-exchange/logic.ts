@@ -332,9 +332,12 @@ export function encodeInvite(invite: Invite): string {
   return FRAGMENT_KEY + toBase64Url(new TextEncoder().encode(JSON.stringify(wire)));
 }
 
-/** Page URL without any fragment + '#gift=…'. */
+/**
+ * The bare page URL + '#gift=…'. The host's own query is dropped: guests would inherit its utm_* tags and be counted as
+ * coming from wherever the host did.
+ */
 export function inviteUrl(pageUrl: string, invite: Invite): string {
-  const cut = pageUrl.indexOf('#');
+  const cut = pageUrl.search(/[?#]/);
   return `${cut < 0 ? pageUrl : pageUrl.slice(0, cut)}#${encodeInvite(invite)}`;
 }
 

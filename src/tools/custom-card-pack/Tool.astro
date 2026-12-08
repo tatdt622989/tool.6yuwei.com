@@ -157,6 +157,7 @@ const COUNTS = [10, 15, 20, 30, 40, 60, 100, LIMITS.cards];
           {DRAW_LIMITS.map((n) => <option value={n}>{t(s.limitUnit, { n })}</option>)}
         </select>
       </div>
+      <label class="cp-check"><input type="checkbox" id="cp-unique" /> {s.uniqueLabel}</label>
       <p class="hint cp-link-hint">{s.shortNotice}</p>
     </div>
   </details>
@@ -208,6 +209,7 @@ const COUNTS = [10, 15, 20, 30, 40, 60, 100, LIMITS.cards];
 <script>
   import { $, $$, copyText, downloadBlob, flashButton, loadPref, savePref } from '../../lib/client';
   import { track } from '../../lib/analytics';
+  import { readDealt } from '../../lib/deal';
   import { readI18n } from '../../i18n/client';
   import { t } from '../../i18n/format';
   import type { Strings } from './i18n';
@@ -219,8 +221,8 @@ const COUNTS = [10, 15, 20, 30, 40, 60, 100, LIMITS.cards];
   import { drawCardBack, drawHoloPattern, drawPackFront, PACK_STYLES } from '../youtuber-gacha/art';
   import { drawCustomFace, packTheme } from './art';
   import { iconImage, iconSvg, searchIcons } from './icons';
-  import { openShort, saveShort } from './shortLink';
-  import { cleanJson, decodePack, drawCards, encodePack, LIMITS, packId, parsePack, promptFor, ratesText, readHash, tierFor, toJson, type CustomPack, type Issue } from './schema';
+  import { drawShared, openShort, saveShort, type DeckState } from './shortLink';
+  import { cardWeights, cleanJson, decodePack, drawCards, drawUnique, encodePack, LIMITS, packId, parsePack, promptFor, ratesText, readHash, tierFor, toJson, type CustomPack, type Issue } from './schema';
   import { SAMPLES, TEMPLATES } from './samples';
 
   const root = $('[data-tool="custom-card-pack"]');
@@ -242,7 +244,8 @@ const COUNTS = [10, 15, 20, 30, 40, 60, 100, LIMITS.cards];
 
   let pack: CustomPack = parsePack(JSON.stringify(SAMPLES[lang])).pack!;
   let code = '';
-  let col: { owned: Record<number, number>; draws: number } = { owned: {}, draws: 0 };
+  /** `dealt`: cards already out, oldest first, so a card repeats only after the rest of its rarity (see drawCards). */
+  let col: { owned: Record<number, number>; draws: number; dealt?: number[] } = { owned: {}, draws: 0 };
   let mode: 1 | 10 = 1;
   let phase: Phase = 'sealed';
   let stage: Stage | null = null;
@@ -254,9 +257,17 @@ const COUNTS = [10, 15, 20, 30, 40, 60, 100, LIMITS.cards];
   let used = 0;
   const limitEl = $<HTMLSelectElement>('#cp-limit', root);
   limitEl.value = String(loadPref<number>('custom-card-pack-limit', 0) || 0);
+  /** The shared deck behind a "no repeats" link this page was opened from. */
+  let deck: (DeckState & { token: string }) | null = null;
+  const sharedDeck = () => (fromLink ? deck : null);
+  const uniqueEl = $<HTMLInputElement>('#cp-unique', root);
+  uniqueEl.checked = loadPref<boolean>('custom-card-pack-unique', false) === true;
+  /** The maker wants no repeats: their own draws go through the whole pack, and links get a shared deck. */
+  const unique = () => !fromLink && uniqueEl.checked;
   /** A limit applies only to people who opened the pack from a shared link, never to its maker. */
   const limited = () => fromLink && !!pack.limit;
-  const remaining = () => (limited() ? Math.max(0, pack.limit! - used) : Infinity);
+  const remaining = () =>
+    Math.min(limited() ? Math.max(0, pack.limit! - (sharedDeck()?.drawn ?? used)) : Infinity, sharedDeck()?.left ?? Infinity);
   const usedKey = () => `custom-card-pack-used-${packId(code)}`;
 
   const shareBase = () => `${location.origin}${location.pathname}`;
@@ -265,11 +276,13 @@ const COUNTS = [10, 15, 20, 30, 40, 60, 100, LIMITS.cards];
   /** Short link tokens already made for a pack code, so sharing twice stores the pack once. */
   const shortTokens = new Map<string, Promise<string>>();
   async function shortLink(cards: number[] = []) {
-    let p = shortTokens.get(code);
+    const key = unique() ? `unique:${code}` : code;
+    // Friends of a friend draw from the same deck.
+    let p = sharedDeck() ? Promise.resolve(sharedDeck()!.token) : shortTokens.get(key);
     if (!p) {
-      p = saveShort(code);
-      shortTokens.set(code, p);
-      p.catch(() => shortTokens.delete(code));
+      p = saveShort(code, unique() ? { weights: cardWeights(pack), limit: pack.limit ?? 0 } : undefined);
+      shortTokens.set(key, p);
+      p.catch(() => shortTokens.delete(key));
     }
     return `${shareBase()}#s=${await p}${cards.length ? `&r=${cards.join('.')}` : ''}`;
   }
@@ -443,14 +456,39 @@ const COUNTS = [10, 15, 20, 30, 40, 60, 100, LIMITS.cards];
     if (kind) hintEl.textContent = { tear: s.hintTear, flip: s.hintFlip, flipAll: s.hintFlipAll, zoom: s.hintZoom, open: s.hintOpen }[kind];
   }
 
-  /** Draws a pack's cards and records them in this pack's collection. */
-  function drawPack(method: OpenMethod) {
-    drawn = drawCards(pack, mode);
+  type PackDraw = { i: number; fresh: boolean }[];
+
+  /** Draws a pack's cards: on this device, or from the shared deck of a "no repeats" link. */
+  function drawPack(method: OpenMethod): PackDraw | Promise<PackDraw> {
+    const from = sharedDeck();
+    if (from) return drawFromDeck(from, method);
+    col.dealt = readDealt(col.dealt, 'number', Object.keys(col.owned).map(Number));
+    return record((unique() ? drawUnique : drawCards)(pack, mode, Math.random, col.dealt), method);
+  }
+
+  /** Rejects when the server cannot be reached or somebody else took the last card; a fresh pack is then on stage. */
+  async function drawFromDeck(from: NonNullable<typeof deck>, method: OpenMethod): Promise<PackDraw> {
+    try {
+      const got = await drawShared(from.token, from.drawn, mode);
+      Object.assign(from, { drawn: got.drawn, left: got.left });
+      alertMsg('');
+      const cards = got.cards.filter((i) => i < pack.cards.length);
+      if (from === sharedDeck() && cards.length) return record(cards, method);
+    } catch {
+      alertMsg(s.deckFail);
+    }
+    if (from === sharedDeck()) newPack();
+    throw new Error('no cards');
+  }
+
+  /** Records drawn cards in this pack's collection. */
+  function record(cards: number[], method: OpenMethod): PackDraw {
+    drawn = cards;
     const before = new Set(Object.keys(col.owned).map(Number));
     for (const i of drawn) col.owned[i] = (col.owned[i] ?? 0) + 1;
     col.draws += drawn.length;
     savePref(colKey, col);
-    if (limited()) {
+    if (limited() && !sharedDeck()) {
       used += drawn.length;
       savePref(usedKey(), used);
       if (!remaining()) track('custom_pack_limit_reached', { limit: pack.limit });
@@ -465,7 +503,8 @@ const COUNTS = [10, 15, 20, 30, 40, 60, 100, LIMITS.cards];
     const on = Number.isFinite(left);
     const leftEl = $('#cp-left', root);
     leftEl.hidden = !on;
-    leftEl.textContent = on ? (left ? t(s.left, { n: left }) : t(s.lockedHint, { n: pack.limit! })) : '';
+    const shared = sharedDeck();
+    leftEl.textContent = !on ? '' : !left ? lockedText() : [limited() && t(s.left, { n: left }), shared && t(s.deckLeft, { n: shared.left })].filter(Boolean).join('・');
     // A ten-pack needs ten cards left.
     const ten = $<HTMLInputElement>('input[name="cp-mode"][value="10"]', root);
     ten.disabled = on && left < 10;
@@ -478,8 +517,10 @@ const COUNTS = [10, 15, 20, 30, 40, 60, 100, LIMITS.cards];
     $('.cp-actions [data-make-own]', root).toggleAttribute('hidden', !done);
   }
 
+  const lockedText = () => (sharedDeck()?.left === 0 ? s.deckEmpty : t(s.lockedHint, { n: pack.limit! }));
+
   function lockStage() {
-    $('#cp-locked-hint', root).textContent = t(s.lockedHint, { n: pack.limit! });
+    $('#cp-locked-hint', root).textContent = lockedText();
     $('#cp-locked', root).hidden = false;
     $('#cp-stage-share', root).hidden = true;
     hintEl.hidden = true;
@@ -503,10 +544,13 @@ const COUNTS = [10, 15, 20, 30, 40, 60, 100, LIMITS.cards];
   }
 
   /** Without WebGL (or with reduced motion) the cards just appear, flipped, in the stage. */
-  function drawFlat() {
+  async function drawFlat() {
     if (busy) return;
     if (!remaining()) return lockStage();
-    const cards = drawPack('button');
+    busy = true;
+    const cards = await Promise.resolve(drawPack('button')).catch(() => null);
+    busy = false;
+    if (!cards) return;
     flat.className = `cp-flat ${cards.length > 1 ? 'ten' : 'one'}`;
     flat.replaceChildren(...cards.map((c) => cardEl(c.i, { fresh: c.fresh, big: cards.length === 1 })));
     flat.hidden = false;
@@ -578,11 +622,14 @@ const COUNTS = [10, 15, 20, 30, 40, 60, 100, LIMITS.cards];
     if (shareImg.src.startsWith('blob:')) URL.revokeObjectURL(shareImg.src);
     shareImg.src = downloadLink.href = URL.createObjectURL(blob);
     downloadLink.download = file.name;
-    const fits = linkFits();
-    // Without room for the pack in the link, the picture is still shared, pointing at the page itself.
-    const url = fits ? packLink(drawn) : shareBase();
+    // A "no repeats" pack needs its short link, which leads to the deck.
+    const viaDeck = unique() || !!sharedDeck();
+    const deckLink = viaDeck ? await shortLink(drawn).catch(() => '') : '';
+    const fits = viaDeck ? !!deckLink : linkFits();
+    // Without a link for the pack, the picture is still shared, pointing at the page itself.
+    const url = deckLink || (fits ? packLink(drawn) : shareBase());
     const text = single ? t(s.shareText, { title: pack.title, name: pack.cards[drawn[0]].name }) : t(s.shareText10, { title: pack.title });
-    $('#cp-share-note', root).textContent = fits ? '' : s.tooLong;
+    $('#cp-share-note', root).textContent = fits ? '' : viaDeck ? s.shortFail : s.tooLong;
     $('#cp-share-note', root).hidden = fits;
     nativeBtn.hidden = !navigator.canShare?.({ files: [file] });
     for (const l of socialLinks(url, text)) $<HTMLAnchorElement>(`[data-social="${l.id}"]`, shareDialog).href = l.href;
@@ -791,26 +838,36 @@ const COUNTS = [10, 15, 20, 30, 40, 60, 100, LIMITS.cards];
   // Step 3 shows the link itself, so sharing is the obvious next move. It shows the pack link, or its short link once made.
   const linkEl = $<HTMLInputElement>('#cp-link', root);
   let shownLink = '';
+  const copyShortBtn = $<HTMLButtonElement>('#cp-copy-short', root);
   function renderLink() {
-    shownLink = linkFits() ? packLink() : '';
+    // A "no repeats" link exists only once its deck is stored, so it is made when the maker asks for it.
+    const viaDeck = unique() || !!sharedDeck();
+    shownLink = !viaDeck && linkFits() ? packLink() : '';
     linkEl.value = shownLink;
-    linkEl.placeholder = shownLink ? '' : s.tooLong;
+    linkEl.placeholder = shownLink ? '' : viaDeck ? s.deckLinkHint : s.tooLong;
+    copyShortBtn.textContent = unique() ? s.deckNew : s.makeShort;
   }
   linkEl.addEventListener('focus', () => linkEl.select());
   const shareText = () => t(s.sharePackText, { title: pack.title });
   $('#cp-copy-pack', root).addEventListener('click', async (e) => {
     const button = e.currentTarget as HTMLElement;
+    if (!shownLink && (unique() || sharedDeck())) return void makeShortLink(button as HTMLButtonElement);
     if (!shownLink) return alertMsg(s.tooLong);
     track('share', { method: shownLink.includes('#s=') ? 'short_link' : 'copy_link', content_type: 'custom_pack', item_id: 'pack' });
     if (await copyText(`${shareText()} ${shownLink}`)) flashButton(button, s.copied);
   });
-  $('#cp-copy-short', root).addEventListener('click', async (e) => {
-    const button = e.currentTarget as HTMLButtonElement;
+  copyShortBtn.addEventListener('click', () => {
+    // For a "no repeats" pack this button starts another round: a new link with a newly shuffled deck.
+    if (unique()) shortTokens.delete(`unique:${code}`);
+    void makeShortLink(copyShortBtn);
+  });
+  async function makeShortLink(button: HTMLButtonElement, copy = true) {
     button.disabled = true;
     try {
       shownLink = await shortLink();
       linkEl.value = shownLink;
       linkEl.placeholder = '';
+      if (!copy) return;
       track('share', { method: 'short_link', content_type: 'custom_pack', item_id: 'pack' });
       if (await copyText(`${shareText()} ${shownLink}`)) flashButton(button, s.shortCopied);
     } catch {
@@ -818,11 +875,18 @@ const COUNTS = [10, 15, 20, 30, 40, 60, 100, LIMITS.cards];
     } finally {
       button.disabled = false;
     }
+  }
+  uniqueEl.addEventListener('change', () => {
+    savePref('custom-card-pack-unique', uniqueEl.checked);
+    track('custom_pack_unique_set', { on: uniqueEl.checked });
+    renderLink();
   });
   const shareLinkBtn = $<HTMLButtonElement>('#cp-share-link', root);
   shareLinkBtn.hidden = typeof navigator.share !== 'function';
   shareLinkBtn.addEventListener('click', async () => {
-    if (!shownLink) return alertMsg(s.tooLong);
+    if (!shownLink && (unique() || sharedDeck())) await makeShortLink(shareLinkBtn, false);
+    else if (!shownLink) return alertMsg(s.tooLong);
+    if (!shownLink) return;
     track('share', { method: 'native_link', content_type: 'custom_pack', item_id: 'pack' });
     try {
       await navigator.share({ title: pack.title, text: shareText(), url: shownLink });
@@ -901,7 +965,9 @@ const COUNTS = [10, 15, 20, 30, 40, 60, 100, LIMITS.cards];
   goBtn.disabled = true;
   const fromHash = readHash(location.hash);
   if (fromHash.short && !fromHash.code) {
-    fromHash.code = await openShort(fromHash.short).catch(() => null);
+    const opened = await openShort(fromHash.short).catch(() => null);
+    fromHash.code = opened?.code ?? null;
+    if (opened?.deck) deck = { ...opened.deck, token: fromHash.short };
     if (!fromHash.code) alertMsg(s.shortMissing);
   }
   if (fromHash.code) {
@@ -911,8 +977,8 @@ const COUNTS = [10, 15, 20, 30, 40, 60, 100, LIMITS.cards];
       jsonEl.value = toJson(linked);
       await usePack(linked);
       $('#cp-shared', root).hidden = false;
-      if (linked.limit) {
-        $('#cp-limit-note', root).textContent = t(s.limitNote, { n: linked.limit });
+      if (linked.limit || deck) {
+        $('#cp-limit-note', root).textContent = [linked.limit && t(s.limitNote, { n: linked.limit }), deck && s.deckNote].filter(Boolean).join(' ');
         $('#cp-limit-note', root).hidden = false;
       }
       $<HTMLDetailsElement>('#cp-make', root).open = false;
@@ -950,7 +1016,9 @@ const COUNTS = [10, 15, 20, 30, 40, 60, 100, LIMITS.cards];
         {
           draw(method) {
             if (method !== 'button') root.dispatchEvent(new Event('input', { bubbles: true }));
-            return drawPack(method).map((c, k) => ({ id: `${c.i}:${k}`, tier: tierOf(c.i), art: face(c.i, { fresh: c.fresh }) }));
+            const show = (cards: PackDraw) => cards.map((c, k) => ({ id: `${c.i}:${k}`, tier: tierOf(c.i), art: face(c.i, { fresh: c.fresh }) }));
+            const cards = drawPack(method);
+            return cards instanceof Promise ? cards.then(show) : show(cards);
           },
           phase: setPhase,
           tap: (id) => showCard(Number(id.split(':')[0])),

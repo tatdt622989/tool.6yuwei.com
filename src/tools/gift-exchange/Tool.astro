@@ -485,7 +485,7 @@ const modeIcons: Record<Mode, string> = { link: 'Link', pass: 'Smartphone', stag
   /* ---------- Link mode ---------- */
   const linkList = $('#ge-link-list', root);
   const linksProgress = $('#ge-links-progress', root);
-  const pageUrl = () => location.origin + location.pathname + location.search;
+  const pageUrl = () => location.origin + location.pathname;
 
   function inviteOf(person: number): { url: string; message: string } {
     const url = inviteUrl(pageUrl(), sessionInvite(session!, person));

@@ -28,7 +28,7 @@ const coverIcons: Partial<Record<(typeof COVERS)[number], string>> = { hearts: '
   </section>
 
   <div class="sc-maker" id="sc-maker">
-    <div class="notice error" id="sc-notice" role="alert" hidden>{s.invalidLink}</div>
+    <div class="notice error" id="sc-notice" role="alert" hidden></div>
 
     <div class="sc-layout">
       <div class="sc-form">
@@ -64,7 +64,8 @@ const coverIcons: Partial<Record<(typeof COVERS)[number], string>> = { hearts: '
           <label for="sc-prizes">{s.prizesLabel}</label>
           <textarea id="sc-prizes" rows="5" maxlength={(LIMITS.prize + 1) * (LIMITS.prizes + 4)} placeholder={s.prizesPlaceholder}></textarea>
           <span class="hint sc-count" id="sc-prizes-count"></span>
-          <p class="sc-note"><Icon name="Dices" size={18} class="sc-note-icon" /><span>{s.prizeNote}</span></p>
+          <label class="sc-check"><input type="checkbox" id="sc-unique" /> {s.uniqueLabel}</label>
+          <p class="sc-note"><Icon name="Dices" size={18} class="sc-note-icon" /><span id="sc-prize-note">{s.client.prizeNote}</span></p>
         </div>
 
         <div class="grid-2">
@@ -136,7 +137,7 @@ const coverIcons: Partial<Record<(typeof COVERS)[number], string>> = { hearts: '
             <input id="sc-link" class="mono" type="text" readonly spellcheck="false" />
           </div>
           <div class="sc-share-actions">
-            <button class="btn primary" type="button" id="sc-copy"><Icon name="Link" size={18} /><span id="sc-copy-label">{s.copyLink}</span></button>
+            <button class="btn primary" type="button" id="sc-copy"><Icon name="Link" size={18} /><span id="sc-copy-label">{s.client.copyLink}</span></button>
             <button class="btn" type="button" id="sc-native" hidden><Icon name="Share2" size={18} />{s.share}</button>
             <a class="btn ghost" id="sc-open" href="#" target="_blank" rel="noopener"><Icon name="ExternalLink" size={18} />{s.openLink}</a>
           </div>
@@ -148,7 +149,7 @@ const coverIcons: Partial<Record<(typeof COVERS)[number], string>> = { hearts: '
             </div>
           </div>
           <p class="hint" id="sc-qr-note" hidden></p>
-          <p class="sc-note"><Icon name="ShieldCheck" size={18} class="sc-note-icon" /><span>{s.privacyNote}</span></p>
+          <p class="sc-note"><Icon name="ShieldCheck" size={18} class="sc-note-icon" /><span id="sc-privacy-note">{s.client.privacyNote}</span></p>
         </section>
       </div>
     </div>
@@ -159,25 +160,33 @@ const coverIcons: Partial<Record<(typeof COVERS)[number], string>> = { hearts: '
 <script>
   import { $, $$, copyText, debounce, downloadBlob, flashButton, loadPref, savePref } from '../../lib/client';
   import { track as trackEvent } from '../../lib/analytics';
+  import { readDealt } from '../../lib/deal';
   import { readI18n } from '../../i18n/client';
   import { plural, t } from '../../i18n/format';
   import { exceedsCapacity, type EcLevel } from '../qr-code-generator/logic';
+  import { drawShared, isShortToken, openShort, saveShort } from '../custom-card-pack/shortLink';
   import type { Strings } from './i18n';
   import {
     cardFromDraft,
+    cardId,
     charCount,
     clampThreshold,
     decodeCard,
+    encodeCard,
     fitFontSize,
+    FRAGMENT_KEY,
     hiddenText,
     LIMITS,
     normalizeDraft,
     overflowPrizes,
     parsePrizes,
+    parseTickets,
     PRESET_IDS,
     PRESET_STYLE,
     shareUrl,
     THRESHOLD,
+    ticketCount,
+    ticketPrize,
     type Card,
     type CardMode,
     type CoverId,
@@ -302,14 +311,18 @@ const coverIcons: Partial<Record<(typeof COVERS)[number], string>> = { hearts: '
   const rPrize = $('#sc-r-prize', root);
   const rLive = $('#sc-r-live', root);
 
+  /** Remembers the prize on screen as scratched; set when a prize card opens, run once it is revealed. */
+  let rememberPrize = () => {};
+
   const received = cardView('r', (view) => {
+    rememberPrize();
     rReveal.hidden = true;
     rHint.hidden = true;
     rMake.classList.replace('ghost', 'primary');
     rLive.textContent = t(s.revealed, { text: view.text });
   });
 
-  function showRecipient(card: Card) {
+  function showRecipient(card: Card, ticket?: number) {
     root.dataset.mode = 'recipient';
     maker.hidden = true;
     recipient.hidden = false;
@@ -320,7 +333,10 @@ const coverIcons: Partial<Record<(typeof COVERS)[number], string>> = { hearts: '
     rLive.textContent = '';
     // Cover first, then write the text, so the message is never painted uncovered.
     cover(received, card);
-    showText(received, card, hiddenText(card));
+    const key = `scratch-card-dealt-${cardId(card)}`;
+    const dealt = readDealt<number>(loadPref<unknown>(key, null), 'number');
+    showText(received, card, ticket === undefined ? hiddenText(card, undefined, dealt) : ticketPrize(card, ticket));
+    rememberPrize = card.prizes.length && ticket === undefined ? () => savePref(key, dealt) : () => {};
     const top = recipient.getBoundingClientRect().top;
     const cardBottom = received.card.getBoundingClientRect().bottom;
     if (cardBottom > window.innerHeight && top > 0) {
@@ -328,11 +344,12 @@ const coverIcons: Partial<Record<(typeof COVERS)[number], string>> = { hearts: '
     }
   }
 
-  function showMaker(invalidLink: boolean) {
+  function showMaker(problem = '') {
     root.dataset.mode = 'maker';
     recipient.hidden = true;
     maker.hidden = false;
-    notice.hidden = !invalidLink;
+    notice.hidden = !problem;
+    if (problem) notice.textContent = problem;
     syncQr();
   }
 
@@ -341,19 +358,45 @@ const coverIcons: Partial<Record<(typeof COVERS)[number], string>> = { hearts: '
     // Leave the card behind (Back returns to it) and start from the maker's own draft.
     history.pushState(null, '', location.pathname + location.search);
     shownHash = '';
-    showMaker(false);
+    showMaker();
     root.scrollIntoView({ block: 'start', behavior: reducedMotion.matches ? 'auto' : 'smooth' });
   });
+
+  /** A "no repeats" card: the stored card, then this phone's one ticket (the same one every time it comes back). */
+  async function openTicket(token: string) {
+    const hash = shownHash;
+    root.dataset.mode = 'opening';
+    let problem = s.offline;
+    try {
+      const opened = await openShort(token);
+      const result = decodeCard(FRAGMENT_KEY + (opened?.code ?? ''));
+      problem = s.invalidLink;
+      if (result.status === 'ok' && opened?.deck) {
+        problem = s.offline;
+        const [ticket] = (await drawShared(token, 0, 1)).cards;
+        problem = s.soldOut;
+        if (ticket !== undefined && hash === shownHash) return showRecipient(result.card, ticket);
+      }
+    } catch {
+      /* problem says what went wrong */
+    }
+    if (hash === shownHash) showMaker(problem);
+  }
 
   let shownHash: string | null = null;
   function route() {
     if (location.hash === shownHash) return;
+    const token = location.hash.slice(1 + FRAGMENT_KEY.length);
+    if (location.hash.startsWith(`#${FRAGMENT_KEY}`) && isShortToken(token)) {
+      shownHash = location.hash;
+      return void openTicket(token);
+    }
     const result = decodeCard(location.hash);
     // A plain in-page anchor (the #main skip link) is not a card link: keep the current view.
     if (result.status === 'none' && location.hash !== '' && shownHash !== null) return;
     shownHash = location.hash;
     if (result.status === 'ok') showRecipient(result.card);
-    else showMaker(result.status === 'invalid');
+    else showMaker(result.status === 'invalid' ? s.invalidLink : '');
   }
 
   /* ---------- Maker form ---------- */
@@ -367,6 +410,9 @@ const coverIcons: Partial<Record<(typeof COVERS)[number], string>> = { hearts: '
   const prizesField = $('#sc-prizes-field', root);
   const prizesInput = $<HTMLTextAreaElement>('#sc-prizes', root);
   const prizesCount = $('#sc-prizes-count', root);
+  const uniqueInput = $<HTMLInputElement>('#sc-unique', root);
+  const prizeNote = $('#sc-prize-note', root);
+  const privacyNote = $('#sc-privacy-note', root);
   const titleInput = $<HTMLInputElement>('#sc-title-input', root);
   const fromInput = $<HTMLInputElement>('#sc-from-input', root);
   const thresholdInput = $<HTMLInputElement>('#sc-threshold', root);
@@ -380,6 +426,7 @@ const coverIcons: Partial<Record<(typeof COVERS)[number], string>> = { hearts: '
       mode: style.mode,
       message: style.mode === 'message' ? (text.message ?? '') : (base?.message ?? ''),
       prizesText: style.mode === 'prize' ? (text.prizes ?? []).join('\n') : (base?.prizesText ?? ''),
+      unique: base?.unique ?? false,
       title: text.title,
       from: base?.from ?? '',
       cover: style.cover,
@@ -400,6 +447,7 @@ const coverIcons: Partial<Record<(typeof COVERS)[number], string>> = { hearts: '
     for (const r of themeRadios) r.checked = r.value === d.theme;
     messageInput.value = d.message;
     prizesInput.value = d.prizesText;
+    uniqueInput.checked = d.unique;
     titleInput.value = d.title;
     fromInput.value = d.from;
     thresholdInput.value = String(d.threshold);
@@ -411,6 +459,7 @@ const coverIcons: Partial<Record<(typeof COVERS)[number], string>> = { hearts: '
         mode: checkedValue(modeRadios) as CardMode,
         message: messageInput.value,
         prizesText: prizesInput.value,
+        unique: uniqueInput.checked,
         title: titleInput.value,
         from: fromInput.value,
         cover: checkedValue(coverRadios) as CoverId,
@@ -424,12 +473,13 @@ const coverIcons: Partial<Record<(typeof COVERS)[number], string>> = { hearts: '
   /* ---------- Live preview ---------- */
   const preview = cardView('p', () => {});
   let previewPrize = '';
+  const previewDealt: number[] = [];
 
   function previewText(d: Draft): { text: string; placeholder: boolean } {
     if (d.mode === 'prize') {
-      const prizes = parsePrizes(d.prizesText);
+      const { prizes } = cardFromDraft(d).card;
       if (prizes.length < 2) return { text: s.previewNeedPrizes, placeholder: true };
-      if (!prizes.includes(previewPrize)) previewPrize = hiddenText({ ...cardFromDraft(d).card, prizes });
+      if (!prizes.includes(previewPrize)) previewPrize = hiddenText({ ...cardFromDraft(d).card, prizes }, undefined, previewDealt);
       return { text: previewPrize, placeholder: false };
     }
     const { card, error } = cardFromDraft(d);
@@ -448,11 +498,16 @@ const coverIcons: Partial<Record<(typeof COVERS)[number], string>> = { hearts: '
     messageField.hidden = draft.mode !== 'message';
     prizesField.hidden = draft.mode !== 'prize';
     messageCount.textContent = `${charCount(messageInput.value)} / ${LIMITS.message}`;
+    const tickets = draft.mode === 'prize' && draft.unique;
+    prizeNote.textContent = draft.unique ? s.uniqueNote : s.prizeNote;
+    privacyNote.textContent = tickets ? s.uniquePrivacy : s.privacyNote;
     const n = parsePrizes(draft.prizesText).length;
     const extra = overflowPrizes(draft.prizesText);
     prizesCount.textContent = extra
       ? t(s.prizesOverflow, { n: extra, max: LIMITS.prizes })
-      : plural(locale, n, s.prizesCount, { max: LIMITS.prizes });
+      : draft.unique
+        ? plural(locale, ticketCount(parseTickets(draft.prizesText).counts), s.ticketsCount, {})
+        : plural(locale, n, s.prizesCount, { max: LIMITS.prizes });
     prizesCount.classList.toggle('is-warn', extra > 0);
     thresholdOut.textContent = String(draft.threshold);
   }
@@ -539,12 +594,30 @@ const coverIcons: Partial<Record<(typeof COVERS)[number], string>> = { hearts: '
   }
 
   function setShareEnabled(on: boolean) {
-    copyBtn.disabled = !on;
     nativeBtn.disabled = !on;
     linkInput.disabled = !on;
     openLink.classList.toggle('is-disabled', !on);
     openLink.setAttribute('aria-disabled', String(!on));
     if (!on) openLink.removeAttribute('href');
+  }
+
+  /** Links of "no repeats" cards made on this page, by card: such a link exists only once its stack is stored. */
+  const ticketLinks = new Map<string, string>();
+
+  async function makeTicketLink(card: Card) {
+    copyBtn.disabled = true;
+    try {
+      const code = encodeCard(card).slice(FRAGMENT_KEY.length);
+      const token = await saveShort(code, { weights: Array(ticketCount(card.counts!)).fill(1), limit: 1 });
+      ticketLinks.set(code, `${location.origin}${location.pathname}#${FRAGMENT_KEY}${token}`);
+    } catch {
+      shareError.textContent = s.makeLinkFail;
+      shareError.hidden = false;
+      return;
+    } finally {
+      copyBtn.disabled = false;
+    }
+    updateLink();
   }
 
   function updateLink() {
@@ -555,21 +628,32 @@ const coverIcons: Partial<Record<(typeof COVERS)[number], string>> = { hearts: '
       qrUrl = '';
       ++qrToken;
       linkInput.value = '';
-      shareError.textContent = error === 'empty' ? s.errorEmpty : s.errorPrizes;
+      shareError.textContent = error === 'empty' ? s.errorEmpty : error === 'tickets' ? t(s.errorTickets, { max: LIMITS.tickets }) : s.errorPrizes;
       shareError.hidden = false;
       qrBox.hidden = true;
       qrNote.hidden = true;
+      copyBtn.disabled = true;
       setShareEnabled(false);
       return;
     }
-    const url = shareUrl(location.href, card);
+    const url = card.counts ? (ticketLinks.get(encodeCard(card).slice(FRAGMENT_KEY.length)) ?? '') : shareUrl(location.href, card);
     shareError.hidden = true;
-    setShareEnabled(true);
+    copyBtn.disabled = false;
+    setShareEnabled(!!url);
+    // Opening a "no repeats" link takes a card, so the maker is not invited to try it.
+    openLink.hidden = !!card.counts;
+    if (!copyBtn.classList.contains('is-done')) copyLabel.textContent = url ? s.copyLink : s.makeLink;
+    currentCard = card;
     if (url === currentUrl) return;
     currentUrl = url;
-    currentCard = card;
     linkInput.value = url;
-    openLink.href = url;
+    if (url) openLink.href = url;
+    else {
+      qrUrl = '';
+      ++qrToken;
+      qrBox.hidden = true;
+      qrNote.hidden = true;
+    }
     syncQr();
   }
 
@@ -577,11 +661,15 @@ const coverIcons: Partial<Record<(typeof COVERS)[number], string>> = { hearts: '
 
   copyBtn.addEventListener('click', async () => {
     updateLink();
+    if (!currentUrl && currentCard) await makeTicketLink(currentCard);
     if (!currentUrl) return;
     if (await copyText(currentUrl)) {
       flashButton(copyLabel);
       copyBtn.classList.add('is-done');
-      window.setTimeout(() => copyBtn.classList.remove('is-done'), 1400);
+      window.setTimeout(() => {
+        copyBtn.classList.remove('is-done');
+        updateLink();
+      }, 1500);
     }
   });
   linkInput.addEventListener('focus', () => linkInput.select());
@@ -617,6 +705,8 @@ const coverIcons: Partial<Record<(typeof COVERS)[number], string>> = { hearts: '
   maker.addEventListener('change', (e) => {
     if ((e.target as Element).closest('.sc-form')) onFormChange();
   });
+  // Ticking the box again starts a new stack.
+  uniqueInput.addEventListener('change', () => ticketLinks.clear());
   for (const btn of presetButtons) {
     btn.addEventListener('click', () => {
       const id = btn.dataset.preset as PresetId;
@@ -724,6 +814,15 @@ const coverIcons: Partial<Record<(typeof COVERS)[number], string>> = { hearts: '
   .sc-count.is-warn {
     color: var(--warning);
     justify-self: start;
+  }
+  .sc-check {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+  }
+  .sc-check input {
+    width: auto;
   }
   .sc-note {
     display: flex;

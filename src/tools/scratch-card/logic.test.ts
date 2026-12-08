@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   cardFromDraft,
+  cardId,
   charCount,
   clampThreshold,
   cleanLine,
@@ -15,6 +16,7 @@ import {
   normalizeDraft,
   overflowPrizes,
   parsePrizes,
+  parseTickets,
   PRESET_IDS,
   PRESET_STYLE,
   randomIndex,
@@ -22,6 +24,7 @@ import {
   shareUrl,
   shouldReveal,
   textWidth,
+  ticketPrize,
   THEMES,
   type Card,
   type Draft,
@@ -42,6 +45,7 @@ const card = (overrides: Partial<Card> = {}): Card => ({
 const draft = (overrides: Partial<Draft> = {}): Draft => ({
   mode: 'message',
   message: 'Hi',
+  unique: false,
   prizesText: '',
   title: '',
   from: '',
@@ -105,7 +109,7 @@ describe('encodeCard / decodeCard', () => {
   });
 
   it('builds a share URL that replaces any existing fragment', () => {
-    const url = shareUrl('https://tool.6yuwei.com/scratch-card/#card=old', card());
+    const url = shareUrl('https://tool.6yuwei.com/scratch-card/?utm_source=chatgpt.com#card=old', card());
     expect(url.startsWith('https://tool.6yuwei.com/scratch-card/#card=')).toBe(true);
     expect(url).not.toContain('old');
     expect(decodeCard(new URL(url).hash)).toMatchObject({ status: 'ok' });
@@ -295,10 +299,48 @@ describe('prize draw', () => {
     expect(hiddenText(card({ message: 'secret' }), sequence(2))).toBe('secret');
   });
 
+  it('hiddenText goes through every line before one repeats', () => {
+    const prizes = ['a', 'b', 'none', 'none'];
+    const dealt: number[] = [];
+    const drawn = Array.from({ length: 4 }, () => hiddenText(card({ prizes }), undefined, dealt));
+    expect(drawn.sort()).toEqual(prizes);
+  });
+
+  it('cardId tells cards apart', () => {
+    expect(cardId(card())).toBe(cardId(card()));
+    expect(cardId(card())).not.toBe(cardId(card({ prizes: ['a', 'b'] })));
+  });
+
   it('every prize can come up with real randomness', () => {
     const prizes = ['a', 'b', 'c', 'd'];
     const seen = new Set(Array.from({ length: 400 }, () => hiddenText(card({ prizes }))));
     expect([...seen].sort()).toEqual(prizes);
+  });
+});
+
+describe('no repeats', () => {
+  const text = 'Grand prize x1\nCoffee ×3\n\niPhone X15\nBetter luck next time x20';
+
+  it('reads a count at the end of a line', () => {
+    expect(parseTickets(text)).toEqual({ prizes: ['Grand prize', 'Coffee', 'iPhone X15', 'Better luck next time'], counts: [1, 3, 1, 20] });
+  });
+
+  it('numbers the tickets line by line', () => {
+    const c = card(parseTickets(text));
+    expect([0, 1, 3, 4, 5, 24].map((n) => ticketPrize(c, n))).toEqual([
+      'Grand prize',
+      'Coffee',
+      'Coffee',
+      'iPhone X15',
+      'Better luck next time',
+      'Better luck next time',
+    ]);
+  });
+
+  it('carries the counts and refuses broken ones', () => {
+    const c = card({ message: '', ...parseTickets(text) });
+    expect(decodeCard(encodeCard(c))).toEqual({ status: 'ok', card: c });
+    for (const counts of [[1], [1, 0, 1, 1], [1, 1, 1, 498]]) expect(decodeCard(encodeCard({ ...c, counts }))).toEqual({ status: 'invalid' });
   });
 });
 

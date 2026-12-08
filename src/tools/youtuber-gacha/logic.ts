@@ -1,7 +1,8 @@
-// Draw logic for the YouTuber 抽卡 tool. Every channel in a pack is equally likely to be drawn; nothing is ranked as rarer
+// Draw logic for the YouTuber 抽卡 tool. Every channel not drawn yet is equally likely to come up; nothing is ranked as rarer
 // or better. Cards are only grouped by channel size (subscribers) for the frame color, the reveal effects and the book filter.
 // Every function takes the pool's cards, because each locale has its own pool (pools.ts on the server; the page script loads
 // only its own data file).
+import { dealOne } from '../../lib/deal';
 import type { Card, Category } from './channels';
 
 export type { Card, Category } from './channels';
@@ -63,12 +64,14 @@ export function poolOf(pack: Pack, cards: Card[]): Card[] {
   return cardsIn(pack, cards);
 }
 
-export function drawOne(pool: Card[], rng: () => number = Math.random): Card {
-  return pool[Math.floor(rng() * pool.length)];
-}
-
-export function drawTen(pool: Card[], rng: () => number = Math.random): Card[] {
-  return Array.from({ length: 10 }, () => drawOne(pool, rng));
+/**
+ * Draws `count` cards from the pool, each channel not drawn yet with the same chance; a channel repeats only after the whole
+ * pool has come up. `dealt` holds the ids already drawn and is changed in place.
+ */
+export function drawCards(pool: Card[], count: number, dealt: string[] = [], rng: () => number = Math.random): Card[] {
+  const byId = new Map(pool.map((c) => [c.id, c]));
+  const ids = [...byId.keys()];
+  return Array.from({ length: count }, () => byId.get(dealOne(ids, dealt, (n) => Math.floor(rng() * n)))!);
 }
 
 export function formatSubs(n: number, unit: '萬' | '万' = '萬'): string {
@@ -100,6 +103,8 @@ export interface Collection {
   /** Channel id → how many times it was drawn. */
   owned: Record<string, number>;
   draws: number;
+  /** Channel ids already out, oldest first (see drawCards). */
+  dealt?: string[];
 }
 
 export function addToCollection(col: Collection, drawn: Card[]): { col: Collection; fresh: Set<string> } {
@@ -109,7 +114,7 @@ export function addToCollection(col: Collection, drawn: Card[]): { col: Collecti
     if (!owned[c.id]) fresh.add(c.id);
     owned[c.id] = (owned[c.id] ?? 0) + 1;
   }
-  return { col: { owned, draws: col.draws + drawn.length }, fresh };
+  return { col: { ...col, owned, draws: col.draws + drawn.length }, fresh };
 }
 
 /** Owned / total per tier for the cards still in the pool (a channel that dropped out of the data no longer counts). */

@@ -4,6 +4,11 @@
 // Link format: <page URL>#card=<base64url(UTF-8 JSON)>. The JSON carries a version field (v)
 // and short keys so links stay short. Everything after # stays in the browser: it is never
 // sent to a server and link previews cannot see it.
+//
+// A prize card with "no repeats" has tickets: each prize line has a count, and every ticket goes to one phone. That needs a
+// shared deck, so its link is #card=<short link token> (custom-card-pack/shortLink.ts) and the encrypted card is stored.
+
+import { dealOne } from '../../lib/deal';
 
 /** Fills the array with uniformly random 32-bit integers. Injected for testability. */
 export type RandomSource = (array: Uint32Array) => Uint32Array;
@@ -25,6 +30,8 @@ export const LIMITS = {
   from: 30,
   prize: 30,
   prizes: 10,
+  /** Tickets of a card without repeats, all lines together. */
+  tickets: 500,
   /** Longest fragment accepted when decoding (characters after #). A full legit card is ~2,400. */
   fragment: 4096,
 } as const;
@@ -49,6 +56,8 @@ export interface Card {
   /** Percent of the cover that must be scratched off before it reveals itself. */
   threshold: number;
   prizes: string[];
+  /** "No repeats": how many tickets each prize line has. */
+  counts?: number[];
 }
 
 /** What the maker form holds (and what is remembered in localStorage). */
@@ -57,6 +66,8 @@ export interface Draft {
   message: string;
   /** One prize per line, as typed. */
   prizesText: string;
+  /** Prize cards: every ticket goes to one phone only. */
+  unique: boolean;
   title: string;
   from: string;
   cover: CoverId;
@@ -126,6 +137,28 @@ export function parsePrizes(text: string): string[] {
     .slice(0, LIMITS.prizes);
 }
 
+/** "No repeats" lines: "Better luck next time x20" is 20 tickets; a line without a count is one. */
+export function parseTickets(text: string): { prizes: string[]; counts: number[] } {
+  const prizes: string[] = [];
+  const counts: number[] = [];
+  for (const line of text.split(/\r\n|\r|\n/)) {
+    const m = /^(.*\S)\s+[x×*](\d{1,3})\s*$/.exec(line);
+    const prize = cleanLine(m ? m[1] : line, LIMITS.prize);
+    if (!prize || prizes.length === LIMITS.prizes) continue;
+    prizes.push(prize);
+    counts.push(m ? Math.max(1, Number(m[2])) : 1);
+  }
+  return { prizes, counts };
+}
+
+export const ticketCount = (counts: number[]): number => counts.reduce((a, b) => a + b, 0);
+
+/** The prize on a ticket: tickets are numbered from 0, line by line. */
+export function ticketPrize(card: Card, ticket: number): string {
+  let n = ticket;
+  return card.prizes.find((_, i) => (n -= card.counts?.[i] ?? 1) < 0) ?? card.prizes[card.prizes.length - 1];
+}
+
 /** Lines that will not fit on the card because of the prize limit. */
 export function overflowPrizes(text: string): number {
   const all = text.split(/\r\n|\r|\n/).filter((line) => cleanLine(line, LIMITS.prize) !== '').length;
@@ -141,7 +174,7 @@ export function clampThreshold(value: unknown): number {
 
 /* ---------- Draft (maker form) ---------- */
 
-export type DraftError = 'empty' | 'prizes' | null;
+export type DraftError = 'empty' | 'prizes' | 'tickets' | null;
 
 /** Validates a draft read from localStorage, falling back field by field. */
 export function normalizeDraft(raw: unknown, fallback: Draft): Draft {
@@ -150,6 +183,7 @@ export function normalizeDraft(raw: unknown, fallback: Draft): Draft {
   return {
     mode: o.mode === 'prize' || o.mode === 'message' ? o.mode : fallback.mode,
     message: str(o.message, fallback.message, LIMITS.message * 2),
+    unique: typeof o.unique === 'boolean' ? o.unique : fallback.unique,
     prizesText: str(o.prizesText, fallback.prizesText, (LIMITS.prize + 1) * LIMITS.prizes * 2),
     title: str(o.title, fallback.title, LIMITS.title),
     from: str(o.from, fallback.from, LIMITS.from),
@@ -161,7 +195,8 @@ export function normalizeDraft(raw: unknown, fallback: Draft): Draft {
 
 /** Turns the form into a card, or says why it cannot be shared yet. */
 export function cardFromDraft(draft: Draft): { card: Card; error: DraftError } {
-  const prizes = draft.mode === 'prize' ? parsePrizes(draft.prizesText) : [];
+  const tickets = draft.mode === 'prize' && draft.unique ? parseTickets(draft.prizesText) : null;
+  const prizes = tickets?.prizes ?? (draft.mode === 'prize' ? parsePrizes(draft.prizesText) : []);
   const card: Card = {
     message: draft.mode === 'message' ? cleanMessage(draft.message) : '',
     title: cleanLine(draft.title, LIMITS.title),
@@ -170,10 +205,12 @@ export function cardFromDraft(draft: Draft): { card: Card; error: DraftError } {
     theme: draft.theme,
     threshold: clampThreshold(draft.threshold),
     prizes,
+    ...(tickets && { counts: tickets.counts }),
   };
   let error: DraftError = null;
   if (draft.mode === 'message' && card.message === '') error = 'empty';
   if (draft.mode === 'prize' && prizes.length < 2) error = 'prizes';
+  else if (tickets && ticketCount(tickets.counts) > LIMITS.tickets) error = 'tickets';
   return { card, error };
 }
 
@@ -188,6 +225,7 @@ interface Wire {
   b: string;
   r: number;
   p?: string[];
+  n?: number[];
 }
 
 export function toBase64Url(bytes: Uint8Array): string {
@@ -213,15 +251,19 @@ export function fromBase64Url(text: string): Uint8Array | null {
 export function encodeCard(card: Card): string {
   const wire: Wire = { v: FORMAT_VERSION, c: card.cover, b: card.theme, r: clampThreshold(card.threshold) };
   if (card.prizes.length) wire.p = card.prizes;
+  if (card.prizes.length && card.counts) wire.n = card.counts;
   else wire.m = card.message;
   if (card.title) wire.t = card.title;
   if (card.from) wire.f = card.from;
   return FRAGMENT_KEY + toBase64Url(new TextEncoder().encode(JSON.stringify(wire)));
 }
 
-/** Page URL without any fragment + '#card=…'. */
+/**
+ * The bare page URL + '#card=…'. The maker's own query is dropped: recipients would inherit its utm_* tags and be counted
+ * as coming from wherever the maker did.
+ */
 export function shareUrl(pageUrl: string, card: Card): string {
-  const cut = pageUrl.indexOf('#');
+  const cut = pageUrl.search(/[?#]/);
   return `${cut < 0 ? pageUrl : pageUrl.slice(0, cut)}#${encodeCard(card)}`;
 }
 
@@ -265,12 +307,18 @@ export function decodeCard(hash: string): DecodeResult {
   if (message === null || title === null || from === null) return INVALID;
 
   const prizes: string[] = [];
+  let counts: number[] | undefined;
   if (w.p !== undefined) {
     if (!Array.isArray(w.p) || w.p.length < 2 || w.p.length > LIMITS.prizes) return INVALID;
     for (const item of w.p) {
       const prize = textField(item, LIMITS.prize, false);
       if (!prize) return INVALID;
       prizes.push(prize);
+    }
+    if (w.n !== undefined) {
+      if (!Array.isArray(w.n) || w.n.length !== prizes.length || !w.n.every((n) => Number.isInteger(n) && n > 0)) return INVALID;
+      if (ticketCount(w.n) > LIMITS.tickets) return INVALID;
+      counts = w.n;
     }
   } else if (message === '') {
     return INVALID;
@@ -279,7 +327,7 @@ export function decodeCard(hash: string): DecodeResult {
   // With prizes it is a prize card; a stray message field is ignored.
   return {
     status: 'ok',
-    card: { message: prizes.length ? '' : message, title, from, cover: w.c, theme: w.b, threshold: clampThreshold(w.r), prizes },
+    card: { message: prizes.length ? '' : message, title, from, cover: w.c, theme: w.b, threshold: clampThreshold(w.r), prizes, ...(counts && { counts }) },
   };
 }
 
@@ -297,9 +345,20 @@ export function randomIndex(max: number, random: RandomSource = defaultRandom): 
   return value % max;
 }
 
-/** What the scratch area hides: the message, or one prize drawn at random (every time the card opens). */
-export function hiddenText(card: Card, random: RandomSource = defaultRandom): string {
-  return card.prizes.length ? card.prizes[randomIndex(card.prizes.length, random)] : card.message;
+/**
+ * What the scratch area hides: the message, or one prize line drawn at random. Lines in `dealt` (line numbers this browser
+ * already scratched, changed in place) come up again only after the others. A prize listed twice is two lines.
+ */
+export function hiddenText(card: Card, random: RandomSource = defaultRandom, dealt: number[] = []): string {
+  if (!card.prizes.length) return card.message;
+  return card.prizes[dealOne([...card.prizes.keys()], dealt, (n) => randomIndex(n, random))];
+}
+
+/** Short id of a card's contents, so this browser can remember which of its prizes were scratched. */
+export function cardId(card: Card): string {
+  let h = 2166136261;
+  for (const ch of encodeCard(card)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
+  return h.toString(36);
 }
 
 /* ---------- Scratching ---------- */

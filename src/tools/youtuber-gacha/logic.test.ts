@@ -7,8 +7,7 @@ import { POOLS } from './pools';
 import {
   addToCollection,
   channelUrl,
-  drawOne,
-  drawTen,
+  drawCards,
   formatSubs,
   gridLayout,
   bookOrder,
@@ -56,16 +55,19 @@ describe('drawing', () => {
       pool = [card('a', 2_000_000), card('b', 20_000), card('c', 400_000), card('d', 15_000)],
       counts: Record<string, number> = {};
     for (let i = 0; i < 40_000; i++) {
-      const id = drawOne(pool, rng).id;
+      const id = drawCards(pool, 1, [], rng)[0].id;
       counts[id] = (counts[id] ?? 0) + 1;
     }
     for (const id of 'abcd') expect(counts[id] / 40_000).toBeCloseTo(0.25, 1);
   });
-  it('draws ten cards from the pack', () => {
-    const pool = poolOf('food', [card('a', 50_000, 'food')]);
-    const ten = drawTen(pool, lcg(1));
-    expect(ten).toHaveLength(10);
-    expect(ten.every((c) => c.id === 'a')).toBe(true);
+  it('draws the whole pool before a channel repeats, across packs', () => {
+    const rng = lcg(1),
+      dealt: string[] = [],
+      drawn = Array.from({ length: Math.floor(CARDS.length / 10) }, () => drawCards(CARDS, 10, dealt, rng)).flat();
+    expect(new Set(drawn.map((c) => c.id)).size).toBe(drawn.length);
+  });
+  it('fills a ten-pack from a tiny pool', () => {
+    expect(drawCards([card('a', 50_000)], 10, [], lcg(1)).map((c) => c.id)).toEqual(Array(10).fill('a'));
   });
 });
 

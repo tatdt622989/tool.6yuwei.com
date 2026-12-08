@@ -307,7 +307,7 @@ describe('personal links', () => {
   });
 
   it('builds a link on the page URL, replacing any old fragment', () => {
-    const url = inviteUrl('https://tool.6yuwei.com/gift-exchange/#faq', invite);
+    const url = inviteUrl('https://tool.6yuwei.com/gift-exchange/?utm_source=chatgpt.com#faq', invite);
     expect(url.startsWith('https://tool.6yuwei.com/gift-exchange/#gift=')).toBe(true);
     expect(url.match(/#/g)).toHaveLength(1);
   });

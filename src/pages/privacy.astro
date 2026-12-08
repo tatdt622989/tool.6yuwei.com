@@ -1,7 +1,7 @@
 ---
 import ProseLayout from '../layouts/ProseLayout.astro';
 import { site } from '../config/site';
-const effective = '2026-10-29';
+const effective = '2026-12-08';
 ---
 
 <ProseLayout title="隱私權政策" description={`${site.name} 如何處理你的資料、Cookie 與 Google AdSense 廣告。`} path="/privacy/">
@@ -10,6 +10,7 @@ const effective = '2026-10-29';
 
   <h2>工具輸入的資料</h2>
   <p>本站所有工具皆在你的瀏覽器本機執行。你輸入的文字、數字與選擇的檔案不會上傳到本站伺服器，也不會被本站儲存。部分工具會在你的瀏覽器 localStorage 記住上次的選項，你可以隨時清除瀏覽器資料刪除它們。</p>
+  <p>例外是「自訂卡包」的短網址，以及「自訂卡包」和「刮刮卡」的「不重複」分享：卡片內容會先在你的瀏覽器裡加密，再存到本站伺服器，解密的鑰匙只在分享連結裡，本站無法讀取。「不重複」還會記錄每張卡被哪個瀏覽器抽走，只用瀏覽器隨機產生的代號，不含姓名、帳號或 IP。連續半年沒人使用會自動刪除。</p>
   <p>「YouTuber 抽卡」的頻道名稱、訂閱數與類型透過 YouTube API 服務取得，你抽到哪些卡只存在你的瀏覽器裡，不會傳給 YouTube 或本站；頻道資料適用 <a href="https://www.youtube.com/t/terms" rel="noopener">YouTube 服務條款</a>與 <a href="https://policies.google.com/privacy" rel="noopener">Google 隱私權政策</a>。</p>
 
   <h2>Cookie 與廣告</h2>

@@ -394,7 +394,7 @@ describe('personal links', () => {
   it('puts the envelope after # and nowhere else', () => {
     const invite = { name: '王小明', amount: 1280, title: '' };
     const url = inviteUrl('https://example.com/lucky-red-envelope/?utm_source=x#old', invite);
-    expect(url.startsWith('https://example.com/lucky-red-envelope/?utm_source=x#hb=')).toBe(true);
+    expect(url.startsWith('https://example.com/lucky-red-envelope/#hb=')).toBe(true);
     expect(url.split('#')).toHaveLength(2);
     expect(url).not.toContain('1280');
     expect(decodeURIComponent(url)).not.toContain('王小明');

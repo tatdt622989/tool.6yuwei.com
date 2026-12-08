@@ -20,8 +20,7 @@ export interface Strings {
   messagePlaceholder: string;
   prizesLabel: string;
   prizesPlaceholder: string;
-  /** Says plainly that the result is drawn again every time the link is opened. */
-  prizeNote: string;
+  uniqueLabel: string;
   titleLabel: string;
   titlePlaceholder: string;
   fromLabel: string;
@@ -38,15 +37,12 @@ export interface Strings {
   resetCover: string;
   shareHeading: string;
   linkLabel: string;
-  copyLink: string;
   share: string;
   openLink: string;
   qrCaption: string;
   qrDownload: string;
   qrAria: string;
-  privacyNote: string;
   draftHint: string;
-  invalidLink: string;
   scratchHint: string;
   revealAll: string;
   makeOwn: string;
@@ -54,6 +50,23 @@ export interface Strings {
   canvasAria: string;
   client: {
     presets: Record<PresetId, PresetText>;
+    /** Under the prize list: how results are drawn, normally and with "no repeats". */
+    prizeNote: string;
+    uniqueNote: string;
+    privacyNote: string;
+    uniquePrivacy: string;
+    copyLink: string;
+    /** "No repeats": the copy button until the link exists. */
+    makeLink: string;
+    makeLinkFail: string;
+    invalidLink: string;
+    offline: string;
+    /** "No repeats": every ticket has been taken. */
+    soldOut: string;
+    /** {max} = ticket limit. */
+    errorTickets: string;
+    /** {n} tickets in all. */
+    ticketsCount: PluralForms;
     /** Printed on the scratch layer. */
     scratchHere: string;
     /** Heading on a received card without a title. */
@@ -88,8 +101,7 @@ export default defineToolI18n<Strings>({
     messagePlaceholder: '寫下想藏起來的話，可以換行',
     prizesLabel: '可能的結果（每行一個）',
     prizesPlaceholder: '頭獎：禮券 1,000 元\n二獎：電影票 2 張\n銘謝惠顧',
-    prizeNote:
-      '每次打開連結都會重新隨機抽出一個結果，重新整理也會重抽，適合好玩的小遊戲，不適合正式抽獎。想提高某個結果的機率，就多寫幾行一樣的。',
+    uniqueLabel: '不重複：每張卡只給一個人刮',
     titleLabel: '卡片標題（選填）',
     titlePlaceholder: '給你的驚喜',
     fromLabel: '署名（選填）',
@@ -105,22 +117,30 @@ export default defineToolI18n<Strings>({
     resetCover: '重新蓋上',
     shareHeading: '傳給對方',
     linkLabel: '卡片連結',
-    copyLink: '複製連結',
     share: '分享',
     openLink: '開啟看看',
     qrCaption: '對方也可以用手機掃描這個 QR Code 打開卡片。',
     qrDownload: '下載 QR Code',
     qrAria: '卡片連結的 QR Code',
-    privacyNote: '卡片內容直接寫在連結裡，不會上傳到任何伺服器；但拿到連結的人都能打開來看，請只傳給你想給的人。',
     draftHint: '草稿只存在這個瀏覽器，下次打開會自動帶入。',
-    invalidLink:
-      '這個刮刮卡連結不完整或已損壞，打不開。可能是複製時少了一段，請向對方要完整的連結，或自己做一張新的。',
     scratchHint: '用手指或滑鼠刮開塗層',
     revealAll: '全部刮開',
     makeOwn: '我也要做一張',
     prizeRecipientNote: '結果是打開卡片時隨機抽出的。',
     canvasAria: '刮刮卡塗層，用手指或滑鼠刮開，也可以按「全部刮開」',
     client: {
+      prizeNote: '每次打開連結都會隨機抽一個結果。同一支手機再刮，會先出現還沒刮到的；不同的人各抽各的，可能抽到一樣的；不想重複就勾選上面的「不重複」。想提高某個結果的機率，就多寫幾行一樣的。',
+      privacyNote: '卡片內容直接寫在連結裡，不會上傳到任何伺服器；但拿到連結的人都能打開來看，請只傳給你想給的人。',
+      copyLink: '複製連結',
+      invalidLink: '這個刮刮卡連結不完整或已損壞，打不開。可能是複製時少了一段，請向對方要完整的連結，或自己做一張新的。',
+      uniqueNote: '所有人共用同一疊卡，刮走的獎不會再出現，每支手機刮一張，刮完為止。數量寫在最後面，例如「銘謝惠顧 x20」就是 20 張，沒寫就是 1 張。改內容或重新勾選，會發一疊新的卡。',
+      uniquePrivacy: '「不重複」要記住哪些卡被刮走了，所以卡片會先在你的瀏覽器裡加密，再存到本站伺服器；鑰匙只在連結裡，本站看不到內容。連續半年沒人打開會自動刪除。',
+      makeLink: '產生連結',
+      makeLinkFail: '連不上伺服器，連結沒有產生，請稍後再試。',
+      offline: '連不上伺服器，卡片打不開。請檢查網路，再重新整理一次。',
+      soldOut: '來晚了，這疊刮刮卡已經被刮完了！你也可以自己做一張。',
+      errorTickets: '最多 {max} 張卡，請減少數量。',
+      ticketsCount: { other: '共 {n} 張卡' },
       presets: {
         confession: { label: '告白', title: '有句話想跟你說', message: '我喜歡你很久了，\n可以跟我交往嗎？' },
         birthday: { label: '生日驚喜', title: '生日快樂', message: '生日快樂！\n今晚的大餐我請客' },
@@ -158,8 +178,7 @@ export default defineToolI18n<Strings>({
     messagePlaceholder: 'Write what you want to hide. Line breaks are fine.',
     prizesLabel: 'Possible results (one per line)',
     prizesPlaceholder: 'Grand prize: $50 gift card\nMovie night for two\nBetter luck next time',
-    prizeNote:
-      'A new result is drawn at random every time the link is opened, reloads included. Great for a fun game, not for an official giveaway. List a result twice to make it twice as likely.',
+    uniqueLabel: 'No repeats: each card goes to one person',
     titleLabel: 'Card title (optional)',
     titlePlaceholder: 'A surprise for you',
     fromLabel: 'From (optional)',
@@ -175,23 +194,30 @@ export default defineToolI18n<Strings>({
     resetCover: 'Cover again',
     shareHeading: 'Send it',
     linkLabel: 'Card link',
-    copyLink: 'Copy link',
     share: 'Share',
     openLink: 'Open it',
     qrCaption: 'They can also scan this QR code with a phone to open the card.',
     qrDownload: 'Download QR code',
     qrAria: 'QR code of the card link',
-    privacyNote:
-      'The card lives inside the link itself and is never uploaded. Anyone who has the link can open it, so only send it to the people you mean it for.',
     draftHint: 'Your draft is saved in this browser only and comes back next time.',
-    invalidLink:
-      'This scratch card link is incomplete or damaged, so it can’t be opened. Part of it may have been cut off when it was copied. Ask the sender for the full link, or make a card of your own.',
     scratchHint: 'Scratch the layer with your finger or mouse',
     revealAll: 'Reveal all',
     makeOwn: 'Make your own card',
     prizeRecipientNote: 'The result was drawn at random when you opened the card.',
     canvasAria: 'Scratch-off layer. Scratch it with your finger or mouse, or use “Reveal all”.',
     client: {
+      prizeNote: 'A result is drawn at random every time the link is opened. Scratching again on the same phone brings up results it has not shown yet. Different people draw separately and can get the same one; tick “No repeats” above to avoid that. List a result twice to make it twice as likely.',
+      privacyNote: 'The card lives inside the link itself and is never uploaded. Anyone who has the link can open it, so only send it to the people you mean it for.',
+      copyLink: 'Copy link',
+      invalidLink: 'This scratch card link is incomplete or damaged, so it can’t be opened. Part of it may have been cut off when it was copied. Ask the sender for the full link, or make a card of your own.',
+      uniqueNote: 'Everyone shares one stack of cards. A prize that has been scratched is gone, and each phone gets one card until they run out. Put the number at the end of a line: “Better luck next time x20” is 20 cards, and a line without a number is one. Editing the card or ticking the box again starts a new stack.',
+      uniquePrivacy: '“No repeats” has to remember which cards are gone, so the card is encrypted in your browser and then stored on our server. The key is only in the link, so we cannot read it. It is deleted after half a year without visits.',
+      makeLink: 'Create link',
+      makeLinkFail: 'Could not reach the server, so no link was made. Please try again in a moment.',
+      offline: 'Could not reach the server to open this card. Check your connection and reload the page.',
+      soldOut: 'Too late: every card in this stack has been scratched! You can make your own below.',
+      errorTickets: 'A stack holds up to {max} cards. Please lower the numbers.',
+      ticketsCount: { one: '{n} card in all', other: '{n} cards in all' },
       presets: {
         confession: { label: 'Confession', title: 'I have something to tell you', message: 'I really like you.\nWill you go out with me?' },
         birthday: { label: 'Birthday', title: 'Happy birthday', message: 'Happy birthday!\nDinner tonight is on me.' },
@@ -229,8 +255,7 @@ export default defineToolI18n<Strings>({
     messagePlaceholder: '伝えたいことを書いてください。改行もできます',
     prizesLabel: '結果の候補（1行に1つ）',
     prizesPlaceholder: '1等：ギフト券 3,000円\n2等：映画チケット 2枚\nはずれ',
-    prizeNote:
-      'リンクを開くたびに候補からランダムで1つが選ばれます（再読み込みでも選び直し）。ちょっとした遊び向けで、正式な抽選には向きません。同じ結果を2行書くと、出る確率が2倍になります。',
+    uniqueLabel: '重複なし：1枚のカードは1人だけ',
     titleLabel: 'カードのタイトル（任意）',
     titlePlaceholder: 'あなたへのサプライズ',
     fromLabel: '差出人（任意）',
@@ -246,23 +271,30 @@ export default defineToolI18n<Strings>({
     resetCover: 'もう一度覆う',
     shareHeading: '相手に送る',
     linkLabel: 'カードのリンク',
-    copyLink: 'リンクをコピー',
     share: '共有',
     openLink: '開いてみる',
     qrCaption: 'スマホでこの QR コードを読み取っても開けます。',
     qrDownload: 'QR コードを保存',
     qrAria: 'カードのリンクの QR コード',
-    privacyNote:
-      'カードの内容はリンクの中に入っていて、サーバーには送信されません。ただし、リンクを知っている人なら誰でも開けるので、送りたい相手にだけ送ってください。',
     draftHint: '下書きはこのブラウザにだけ保存され、次に開いたときに戻ります。',
-    invalidLink:
-      'このスクラッチカードのリンクは途中で切れているか壊れているため、開けません。コピーするときに一部が欠けた可能性があります。送った人に完全なリンクをもらうか、自分で新しいカードを作ってみてください。',
     scratchHint: '指やマウスで削ってください',
     revealAll: '全部削る',
     makeOwn: '自分も作ってみる',
     prizeRecipientNote: '結果はカードを開いたときにランダムで選ばれました。',
     canvasAria: 'スクラッチ部分。指やマウスで削るか、「全部削る」ボタンを押してください',
     client: {
+      prizeNote: 'リンクを開くたびに候補からランダムで1つが選ばれます。同じスマホでもう一度削ると、まだ出ていない結果が先に出ます。別の人とは同じ結果になることもあります。避けたいときは上の「重複なし」にチェックを入れてください。同じ結果を2行書くと、出る確率が2倍になります。',
+      privacyNote: 'カードの内容はリンクの中に入っていて、サーバーには送信されません。ただし、リンクを知っている人なら誰でも開けるので、送りたい相手にだけ送ってください。',
+      copyLink: 'リンクをコピー',
+      invalidLink: 'このスクラッチカードのリンクは途中で切れているか壊れているため、開けません。コピーするときに一部が欠けた可能性があります。送った人に完全なリンクをもらうか、自分で新しいカードを作ってみてください。',
+      uniqueNote: '全員で1つのカードの束を分け合います。削られた景品はもう出ず、スマホ1台につき1枚、なくなり次第終了です。枚数は行の最後に書きます。「はずれ x20」なら20枚、書かなければ1枚です。内容を変えるか、チェックを入れ直すと、新しい束になります。',
+      uniquePrivacy: '「重複なし」では、どのカードが削られたかを記録するため、カードをブラウザの中で暗号化してから当サイトのサーバーに保存します。鍵はリンクの中にしかなく、当サイトは中身を読めません。半年間開かれなければ自動で削除されます。',
+      makeLink: 'リンクを作る',
+      makeLinkFail: 'サーバーにつながらず、リンクを作れませんでした。しばらくしてからもう一度お試しください。',
+      offline: 'サーバーにつながらず、カードを開けません。通信環境を確認して、再読み込みしてください。',
+      soldOut: '残念、このカードの束はもう全部削られました！自分で作ることもできます。',
+      errorTickets: 'カードは最大 {max} 枚です。枚数を減らしてください。',
+      ticketsCount: { other: '全部で {n} 枚' },
       presets: {
         confession: { label: '告白', title: '伝えたいことがあります', message: 'ずっと好きでした。\n付き合ってください。' },
         birthday: { label: '誕生日', title: 'お誕生日おめでとう', message: 'お誕生日おめでとう！\n今夜のごはんはごちそうするね' },

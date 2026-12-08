@@ -33,7 +33,7 @@ export default defineTool({
       heading: 'JSON 格式',
       body: [
         '卡包是一段 JSON：title 是卡包名稱、subtitle 是副標、color 是主色，rarities 是稀有度（從最稀有排到最常見，weight 是出現比例），cards 是卡片清單，每張卡有 name、rarity、emoji（卡面圖案，可以放一個 emoji 或一個字）和 text；也可以加 icon，改用開源圖示庫 Lucide 或 Tabler 的圖示（例如 "cat"、"tabler:bowl-chopsticks"），再用 iconColor 設定顏色（例如 "#ffd54a"）。頁面一打開就是範本卡包，直接照著改也可以。',
-        `每次抽卡先依 weight 決定稀有度，再從那個稀有度的卡裡平均抽一張。最多 ${LIMITS.rarities} 種稀有度、${LIMITS.cards} 張卡；卡片名稱 ${LIMITS.name} 字、描述 ${LIMITS.text} 字以內，太長的會自動截短。`,
+        `每次抽卡先依 weight 決定稀有度，再從那個稀有度還沒抽到的卡裡平均抽一張；同稀有度的卡都出現過，才會抽到重複的。勾選「不重複」，整副牌每張只會出現一次，稀有的通常比較晚出現；分享給朋友時，大家共用同一副牌，抽完為止。最多 ${LIMITS.rarities} 種稀有度、${LIMITS.cards} 張卡；卡片名稱 ${LIMITS.name} 字、描述 ${LIMITS.text} 字以內，太長的會自動截短。`,
       ],
     },
     {
@@ -49,7 +49,7 @@ export default defineTool({
     { q: '要錢嗎？需要登入嗎？', a: '不用，完全免費、不用登入。AI 的部分使用你自己的 ChatGPT、Gemini 或 Claude 帳號。' },
     {
       q: '卡包資料會存到伺服器嗎？',
-      a: '一般的卡包連結不會，卡包只存在你的瀏覽器和連結裡。只有按「短網址」時，卡包會先加密再存到本站伺服器，只用於分享；鑰匙只在短網址裡，本站讀不到內容，連續半年沒人打開會自動刪除。',
+      a: '一般的卡包連結不會，卡包只存在你的瀏覽器和連結裡。只有按「短網址」或分享「不重複」卡包時，卡包會先加密再存到本站伺服器，只用於分享；鑰匙只在短網址裡，本站讀不到內容，連續半年沒人打開會自動刪除。',
     },
     {
       q: '可以放圖片嗎？',
@@ -63,6 +63,6 @@ export default defineTool({
   ],
   related: ['youtuber-gacha', 'random-picker', 'ichiban-kuji'],
   priority: 70,
-  updated: '2026-12-02',
+  updated: '2026-12-08',
   noAdsWithHash: ['p=', 's='],
 });

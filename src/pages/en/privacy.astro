@@ -2,7 +2,7 @@
 import ProseLayout from '../../layouts/ProseLayout.astro';
 import { getBrand, site } from '../../config/site';
 const brand = getBrand('en');
-const effective = '2026-10-29';
+const effective = '2026-12-08';
 ---
 
 <ProseLayout
@@ -22,6 +22,11 @@ const effective = '2026-10-29';
     Every tool on the site runs locally in your browser. The text, numbers and files you enter are not uploaded to our servers and
     are not stored by us. Some tools remember your last settings in your browser’s localStorage; you can remove them at any time by
     clearing your browser data.
+  </p>
+  <p>
+    The exception is a scratch card shared with “No repeats”. The card is encrypted in your browser and then stored on our server;
+    the key is only in the share link, so we cannot read it. We also record which browser took each card, using a random code made by
+    that browser, with no name, account or IP address. All of it is deleted after half a year without use.
   </p>
 
   <h2>Cookies and advertising</h2>
