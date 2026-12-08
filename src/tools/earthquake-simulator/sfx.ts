@@ -4,6 +4,7 @@ let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
 let noise: AudioBuffer | null = null;
 let rumbleGain: GainNode | null = null;
+let rattle: GainNode | null = null;
 let muted = false;
 let asleep = false;
 
@@ -79,19 +80,19 @@ function tone(a: AudioContext, type: OscillatorType, from: number, to: number, l
   o.stop(a.currentTime + length + 0.05);
 }
 
-/** The ground: 0 for still, 1 for the hardest shaking. */
-export function rumble(x: number) {
+/** The ground: 0 for still, 1 for the hardest shaking. A fast quake rattles, a slow one only rumbles. */
+export function rumble(x: number, fast = false) {
   if (!ctx || !master || muted || asleep) return;
   if (!rumbleGain) {
     if (x <= 0) return;
     rumbleGain = ctx.createGain();
     rumbleGain.gain.value = 0;
     hiss(ctx, true).connect(filter(ctx, 'lowpass', 85, 1.1)).connect(rumbleGain);
-    const mid = ctx.createGain();
-    mid.gain.value = 0.13;
-    hiss(ctx, true).connect(filter(ctx, 'bandpass', 240, 0.8)).connect(mid).connect(rumbleGain);
+    rattle = ctx.createGain();
+    hiss(ctx, true).connect(filter(ctx, 'bandpass', 240, 0.8)).connect(rattle).connect(rumbleGain);
     rumbleGain.connect(master);
   }
+  if (x > 0) rattle!.gain.value = fast ? 0.26 : 0.05;
   rumbleGain.gain.setTargetAtTime(x * 1.5, ctx.currentTime, 0.06);
 }
 

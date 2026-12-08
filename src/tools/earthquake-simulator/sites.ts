@@ -33,8 +33,6 @@ export interface Damper {
 export interface Site extends Plan {
   id: SiteId;
   start: Bar[];
-  /** How fast its quake shakes, next to the first house: some buildings fear a slower one. */
-  pace: number;
   things: Thing[];
   tops: Top[];
   /** None on the bridge: its heavy road would not notice a ball. */
@@ -71,8 +69,7 @@ const SITE_LIST: Site[] = [
     lines: 6,
     floors: 3,
     rocks: [],
-    pace: 1,
-    decks: [1, 2, 3].map((floor) => ({ floor, from: 1, to: 4, mass: 10, look: floor === 3 ? 'roof' : 'wood' })),
+    decks: [1, 2, 3].map((floor) => ({ floor, from: 1, to: 4, mass: 9.5, look: floor === 3 ? 'roof' : 'wood' })),
     start: [...columns([1, 4], 0, 1), ...columns([1, 2, 3, 4], 1, 3)],
     things: [
       t('counter', 0, -0.55, -0.1, 0.62, 0.3, 0.26),
@@ -87,7 +84,7 @@ const SITE_LIST: Site[] = [
       lamp(2, 1.25),
     ],
     tops: [{ look: 'tank', deck: 2, x: 0.9, r: 0.23, h: 0.46, mass: 1.6 }],
-    damper: { deck: 2, x: 0, hz: 0.8, mass: 8 },
+    damper: { deck: 2, x: 0, hz: 0.55, mass: 9 },
   },
   {
     // Five stiff storeys on a narrow foot: the whole of it tips over.
@@ -95,15 +92,14 @@ const SITE_LIST: Site[] = [
     lines: 5,
     floors: 5,
     rocks: [],
-    pace: 1,
-    decks: [1, 2, 3, 4, 5].map((floor) => ({ floor, from: 1, to: 3, mass: 9.8, look: floor === 5 ? 'roof' : 'wood' })),
+    decks: [1, 2, 3, 4, 5].map((floor) => ({ floor, from: 1, to: 3, mass: 10, look: floor === 5 ? 'roof' : 'wood' })),
     start: [...columns([1, 3], 0, 5), ...up(0, 5).flatMap((f) => bars([1, f, 2, f + 1], [3, f, 2, f + 1]))],
     things: [sofa(0, -0.4), plant(0, 0.5), fridge(1, 0.7), table(1, -0.35), bed(2, -0.4), lamp(2, 0.6), tv(3, -0.6), sofa(3, 0.35), shelf(4, 0.65), bed(4, -0.35)],
     tops: [
       { look: 'tank', deck: 4, x: 0.6, r: 0.23, h: 0.46, mass: 1.4 },
       { look: 'mast', deck: 4, x: -0.55, r: 0.06, h: 0.62, mass: 0.2 },
     ],
-    damper: { deck: 4, x: 0, hz: 0.6, mass: 7 },
+    damper: { deck: 4, x: 0, hz: 0.65, mass: 6 },
   },
   {
     // Braced everywhere but at the top, where the weight is.
@@ -111,12 +107,11 @@ const SITE_LIST: Site[] = [
     lines: 5,
     floors: 4,
     rocks: [],
-    pace: 1,
     decks: [...[1, 2, 3].map((floor) => ({ floor, from: 1, to: 3, mass: 5, look: 'ring' as const })), { floor: 4, from: 1, to: 3, mass: 14, look: 'steel' }],
     start: [...columns([1, 3], 0, 4), ...up(0, 3).flatMap((f) => bars([1, f, 2, f + 1], [3, f, 2, f + 1]))],
     things: [],
     tops: [{ look: 'ball', deck: 3, x: 0, r: 0.78, h: 1.56, mass: 12 }],
-    damper: { deck: 3, x: 0, hz: 0.8, mass: 6 },
+    damper: { deck: 3, x: 0, hz: 0.6, mass: 3 },
   },
   {
     // A road over a valley, on piers of three different heights: the shortest is the stiffest, so it takes the most.
@@ -127,7 +122,6 @@ const SITE_LIST: Site[] = [
       { from: 0, to: 1, floor: 2 },
       { from: 5, to: 6, floor: 1 },
     ],
-    pace: 0.7,
     decks: [{ floor: 3, from: 0, to: 6, mass: 39, look: 'road' }],
     start: [...columns([1], 2, 3), ...columns([3], 0, 3), ...columns([5], 1, 3)],
     things: [t('bus', 3, -1.35, 0.2, 1.0, 0.4, 0.34), t('car', 3, 0.1, -0.24, 0.52, 0.24, 0.26), t('truck', 3, 1.5, 0.2, 0.86, 0.42, 0.32), t('car', 3, 2.5, -0.24, 0.52, 0.24, 0.26)],
@@ -140,16 +134,15 @@ const SITE_LIST: Site[] = [
     lines: 6,
     floors: 3,
     rocks: [],
-    pace: 0.5,
     decks: [
-      { floor: 1, from: 2, to: 3, mass: 4.8, look: 'stone' },
-      { floor: 2, from: 1, to: 4, mass: 10.8, look: 'stone' },
-      { floor: 3, from: 0, to: 5, mass: 16.8, look: 'garden' },
+      { floor: 1, from: 2, to: 3, mass: 3.8, look: 'stone' },
+      { floor: 2, from: 1, to: 4, mass: 8.6, look: 'stone' },
+      { floor: 3, from: 0, to: 5, mass: 13.4, look: 'garden' },
     ],
     start: [...columns([2, 3], 0, 2), ...columns([1, 2, 3, 4], 2, 3), ...bars([2, 0, 3, 1], [3, 0, 2, 1], [2, 1, 3, 2], [3, 1, 2, 2], [1, 2, 2, 3], [4, 2, 3, 3])],
     things: [plant(0, 0.1), t('statue', 1, 0, -0.05, 0.24, 0.6, 0.24), t('statue', 2, -1.32, -0.05, 0.24, 0.6, 0.24), table(2, -0.86), sofa(2, 0.95), tree(3, -2.1), tree(3, -1.1, -0.2), tree(3, 0.2, 0.1), tree(3, 1.2, -0.15), tree(3, 2.1)],
     tops: [],
-    damper: { deck: 2, x: 0, hz: 0.5, mass: 4 },
+    damper: { deck: 2, x: 0, hz: 0.7, mass: 6 },
   },
   {
     // Two thin row houses. The taller one falls onto its neighbour, unless they hold on to each other.
@@ -157,7 +150,6 @@ const SITE_LIST: Site[] = [
     lines: 6,
     floors: 4,
     rocks: [],
-    pace: 0.8,
     decks: [
       ...[1, 2, 3, 4].map((floor) => ({ floor, from: 1, to: 2, mass: 6.875, look: floor === 4 ? ('roof' as const) : ('wood' as const) })),
       ...[1, 2, 3].map((floor) => ({ floor, from: 3, to: 4, mass: 6.875, look: floor === 3 ? ('garden' as const) : ('office' as const) })),
@@ -165,7 +157,7 @@ const SITE_LIST: Site[] = [
     start: [...columns([1, 2], 0, 4), ...columns([3, 4], 0, 3), ...bars([1, 0, 2, 1], [2, 1, 1, 2], [1, 2, 2, 3], [2, 3, 1, 4], [4, 0, 3, 1], [3, 1, 4, 2], [4, 2, 3, 3])],
     things: [plant(0, -1), sofa(1, -1), bed(2, -0.95), table(3, -1), fridge(0, 1.2), desk(1, 0.95), tv(2, 0.75), plant(2, 1.35), tree(3, 1.2)],
     tops: [{ look: 'tank', deck: 3, x: -0.9, r: 0.23, h: 0.46, mass: 1.2 }],
-    damper: { deck: 3, x: -1, hz: 0.5, mass: 4 },
+    damper: { deck: 3, x: -1, hz: 0.75, mass: 9 },
   },
 ];
 export const SITES = Object.fromEntries(SITE_LIST.map((s) => [s.id, s])) as Record<SiteId, Site>;

@@ -129,7 +129,10 @@ export const PUSH: Record<Strength, number> = { '4': 0.12, '5-': 0.22, '5+': 0.3
 /** Seconds to let the weight settle before the first level, at each level, and to stand still at the end. */
 export const SETTLE = 0.9;
 export const STEP = 2.4;
-export const CALM = 1.3;
+export const CALM = 2.4;
+/** Seconds it takes to grow into the next level, and to die down after the last one. Any quicker would be a jolt of its own. */
+const GROW = 1.2;
+const FADE = 2;
 export const QUAKE_END = SETTLE + STEP * STRENGTHS.length;
 
 /** Which level is on at time t: -1 before the first one, STRENGTHS.length once it is over. */
@@ -142,21 +145,35 @@ export function pushAt(t: number): number {
   const into = i < STRENGTHS.length ? t - SETTLE - i * STEP : t - QUAKE_END;
   const before = i > 0 ? PUSH[STRENGTHS[i - 1]] : 0;
   const now = i < STRENGTHS.length ? PUSH[STRENGTHS[i]] : 0;
-  const k = Math.min(1, into / 0.5);
+  const k = Math.min(1, into / (i < STRENGTHS.length ? GROW : FADE));
   return before + (now - before) * k * k * (3 - 2 * k);
 }
 
-/** The waves the table moves in: turns per second, share of the push, and where each starts. */
-const WAVES: readonly [number, number, number][] = [
-  [0.85, 0.34, 0],
-  [1.37, 0.4, 1.1],
-  [2.3, 0.26, 2.7],
-];
+/** Two kinds of shaking: slow and wide, or fast and short. */
+export const SHAKES = ['slow', 'fast'] as const;
+export type Shake = (typeof SHAKES)[number];
+/**
+ * The waves the table moves in: turns per second, share of the push, and where each starts. At the same level a fast quake
+ * pushes harder and a slow one moves further, about the way the Japanese scale weighs them. The slow one sways steadily.
+ */
+export const WAVES: Record<Shake, [number, number, number][]> = {
+  slow: [
+    [0.35, 0.1, 0],
+    [0.7, 0.11, 0.4],
+    [0.8, 0.23, 1.1],
+    [0.93, 0.11, 2.7],
+  ],
+  fast: [
+    [2.04, 0.53, 0],
+    [3.29, 0.62, 1.1],
+    [5.52, 0.4, 2.7],
+  ],
+};
 /** Where the table stands at time t, in units sideways. `g` is the pull of gravity in units per second squared. */
-export function tableX(t: number, g: number, pace = 1, push = pushAt(t)): number {
+export function tableX(t: number, g: number, shake: Shake, push = pushAt(t)): number {
   let x = 0;
-  for (const [hz, share, phase] of WAVES) {
-    const w = hz * pace * Math.PI * 2;
+  for (const [hz, share, phase] of WAVES[shake]) {
+    const w = hz * Math.PI * 2;
     x += ((push * share * g) / (w * w)) * Math.sin(w * t + phase);
   }
   return x;

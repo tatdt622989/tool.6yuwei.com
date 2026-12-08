@@ -1,6 +1,6 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { GEAR_COST, MONEY, NO_GEAR, QUAKE_END, STRENGTHS, bar, blocked, costOf, joint, jointsOf, keyOf, kindOf, levelAt, levels, onGround, pushAt, reach, totalCost, type Bar, type Gear } from './logic';
+import { GEAR_COST, MONEY, NO_GEAR, QUAKE_END, STRENGTHS, bar, blocked, costOf, joint, jointsOf, keyOf, kindOf, levelAt, levels, onGround, pushAt, reach, tableX, totalCost, type Bar, type Gear, type Shake } from './logic';
 import { House } from './physics';
 import { SITES, SITE_IDS, type Site, type SiteId } from './sites';
 
@@ -56,65 +56,68 @@ describe('the quake', () => {
     const peaks = STRENGTHS.map((_, i) => pushAt(0.9 + i * 2.4 + 2));
     expect([...peaks].sort((a, b) => a - b)).toEqual(peaks);
     expect(levelAt(QUAKE_END + 0.1)).toBe(STRENGTHS.length);
-    expect(pushAt(QUAKE_END + 1)).toBe(0);
+    expect(pushAt(QUAKE_END + 2)).toBe(0);
+  });
+  it('moves further when slow and pushes harder when fast', () => {
+    const times = Array.from({ length: 2400 }, (_, i) => 14 + i / 2400);
+    const far = (s: Shake) => Math.max(...times.map((t) => Math.abs(tableX(t, 6, s))));
+    const hard = (s: Shake) => Math.max(...times.map((t) => Math.abs(tableX(t + 0.01, 6, s) - 2 * tableX(t, 6, s) + tableX(t - 0.01, 6, s)) * 1e4));
+    expect(far('slow')).toBeGreaterThan(far('fast') * 4);
+    expect(hard('fast')).toBeGreaterThan(hard('slow') * 2);
   });
 });
 
 describe('on the table', () => {
   beforeAll(() => RAPIER.init());
-  const run = (site: Site, extra: Bar[] = [], gear: Gear = NO_GEAR, bars = [...site.start, ...extra]) => {
-    const h = new House(RAPIER, site, bars, {}, gear);
+  const run = (site: Site, shake: Shake, extra: Bar[] = [], gear: Gear = NO_GEAR, bars = [...site.start, ...extra]) => {
+    const h = new House(RAPIER, site, bars, {}, gear, shake);
     while (!h.over) h.step();
     const v = h.verdict;
     h.dispose();
-    return { fell: v.fell, level: v.survived ? STRENGTHS[v.survived - 1] : null, first: v.first === null ? null : bars[v.first] };
+    return { level: v.fell ? (v.survived ? STRENGTHS[v.survived - 1] : null) : 'all', first: v.first === null ? null : bars[v.first] };
   };
-
-  it.each([
-    ['shop', '5-'],
-    ['bridge', '5-'],
-    ['pyramid', '5+'],
-    ['neighbors', '5+'],
-    ['tower', '5+'],
-    ['water', '5-'],
-  ] as const)('%s comes down by itself after %s', (id, level) => expect(run(SITES[id])).toMatchObject({ fell: true, level }));
-
-  const answers: Record<SiteId, Bar[]> = {
-    shop: [link(1, 0, 2, 1), link(4, 0, 3, 1), link(2, 1, 3, 2), link(2, 2, 3, 3)],
-    bridge: [link(0, 2, 1, 3), link(1, 2, 0, 3), link(0, 2, 0, 3)],
-    pyramid: [link(0, 0, 1, 2), link(5, 0, 4, 2)],
-    neighbors: [link(3, 2, 2, 3), link(2, 1, 3, 2), link(2, 2, 3, 3)],
-    tower: [link(0, 0, 1, 1), link(4, 0, 3, 1), link(2, 0, 2, 1), link(2, 1, 2, 2)],
-    water: [link(2, 3, 1, 4), link(2, 3, 3, 4), link(2, 0, 2, 1)],
-  };
-  it.each(SITE_IDS)('%s can be saved within the budget', (id) => {
-    const site = SITES[id];
-    expect(totalCost(answers[id])).toBeLessThanOrEqual(MONEY);
-    expect(run(site, answers[id])).toMatchObject({ fell: false, level: '7' });
-  });
-
+  const both = (id: SiteId, extra: Bar[] = [], gear: Gear = NO_GEAR) => (['slow', 'fast'] as const).map((s) => run(SITES[id], s, extra, gear).level);
   const pads: Gear = { pads: true, ball: false };
   const ball: Gear = { pads: false, ball: true };
-  const rank = (v: { fell: boolean; level: string | null }) => (v.fell ? STRENGTHS.indexOf(v.level as never) : STRENGTHS.length);
-  it.each(SITE_IDS)('%s does better on pads', (id) => expect(rank(run(SITES[id], [], pads))).toBeGreaterThan(rank(run(SITES[id])) + 1));
-  it.each(['pyramid', 'neighbors', 'tower'] as const)('%s needs nothing but the pads', (id) => expect(run(SITES[id], [], pads).fell).toBe(false));
-  it.each([
-    ['shop', link(2, 0, 2, 1)],
-    ['bridge', link(0, 2, 0, 3)],
-    ['water', link(2, 3, 2, 4)],
-  ] as const)('%s needs one more bar with the pads', (id, extra) => {
-    expect(GEAR_COST.pads + costOf(extra)).toBeLessThanOrEqual(MONEY);
-    expect(run(SITES[id], [], pads).fell).toBe(true);
-    expect(run(SITES[id], [extra], pads).fell).toBe(false);
-  });
-  it.each(SITE_IDS.filter((id) => SITES[id].damper))('%s does better with the ball', (id) => expect(rank(run(SITES[id], [], ball))).toBeGreaterThan(rank(run(SITES[id]))));
 
-  it('moves the weak spot upstairs when only the ground floor of the shop is braced', () => {
-    const v = run(shop, answers.shop.slice(0, 2));
-    expect([v.fell, v.level]).toEqual([true, '5+']);
-    expect(v.first!.a).toBeGreaterThanOrEqual(joint(0, 1));
+  // What each stands through, slow and fast: as it starts, on pads, and with the ball.
+  it.each([
+    ['shop', ['5-', 'all'], ['6+', 'all'], ['6-', 'all']],
+    ['bridge', ['5+', 'all'], ['all', 'all'], null],
+    ['pyramid', ['6+', '6-'], ['all', 'all'], ['all', '6-']],
+    ['neighbors', ['5+', '6+'], ['all', 'all'], ['all', '6+']],
+    ['tower', ['5+', 'all'], ['all', 'all'], ['6+', '6+']],
+    ['water', ['5-', '6-'], ['5+', 'all'], ['5+', '6-']],
+  ] as const)('%s by itself, on pads and with the ball', (id, plain, padded, hung) => {
+    expect(both(id)).toEqual(plain);
+    expect(both(id, [], pads)).toEqual(padded);
+    if (hung) expect(both(id, [], ball)).toEqual(hung);
+    else expect(SITES[id].damper).toBeNull();
   });
-  it('breaks the shortest pier of the bridge first', () => expect(run(bridge).first).toEqual(link(1, 2, 1, 3)));
-  it('does the same every time', () => expect(run(shop, answers.shop.slice(2))).toEqual(run(shop, answers.shop.slice(2))));
-  it('drops at once without any bars', () => expect(run(shop, [], NO_GEAR, [])).toMatchObject({ fell: true, level: null, first: null }));
+
+  // Ways through both quakes within the money: bars only, one more bar with the pads, and the ball with some bars.
+  it.each([
+    ['shop', [link(0, 0, 1, 1), link(1, 1, 2, 3)], [link(3, 0, 3, 1)], [link(5, 0, 4, 1)]],
+    ['bridge', [link(1, 2, 3, 3)], [], null],
+    ['pyramid', [link(3, 1, 4, 2)], [], [link(3, 1, 4, 2)]],
+    ['neighbors', [link(3, 3, 2, 4)], [], [link(2, 0, 1, 1)]],
+    ['tower', [link(0, 0, 1, 2), link(4, 0, 3, 2)], [], [link(0, 3, 1, 5)]],
+    ['water', [link(2, 0, 2, 1), link(2, 3, 3, 4)], [link(2, 3, 2, 4)], [link(2, 3, 3, 4), link(2, 0, 2, 1)]],
+  ] as const)('%s can be saved from both', (id, plain, padded, hung) => {
+    for (const [extra, gear, cost] of [
+      [plain, NO_GEAR, 0],
+      [padded, pads, GEAR_COST.pads],
+      [hung, ball, GEAR_COST.ball],
+    ] as const) {
+      if (!extra) continue;
+      expect(totalCost([...extra]) + cost).toBeLessThanOrEqual(MONEY);
+      expect(both(id, [...extra], gear)).toEqual(['all', 'all']);
+    }
+  });
+
+  const braced = [link(1, 0, 2, 1), link(4, 0, 3, 1), link(2, 1, 3, 2), link(2, 2, 3, 3)];
+  it('turns the shop around when it is braced stiff: safe when slow, down when fast', () => expect(both('shop', braced)).toEqual(['all', '5+']));
+  it('breaks the shortest pier of the bridge first', () => expect(run(bridge, 'slow').first).toEqual(link(1, 2, 1, 3)));
+  it('does the same every time', () => expect(run(shop, 'fast', braced)).toEqual(run(shop, 'fast', braced)));
+  it('drops at once without any bars', () => expect(run(shop, 'slow', [], NO_GEAR, [])).toEqual({ level: null, first: null }));
 });

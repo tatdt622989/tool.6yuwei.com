@@ -4,7 +4,7 @@
 // So nothing about a collapse is scripted: it starts wherever the first bar goes.
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { RigidBody, World } from '@dimforge/rapier3d-compat';
-import { CALM, LEDGE, NO_GEAR, QUAKE_END, STRENGTHS, deckAt, jointX, jointY, kindOf, lengthOf, levelAt, levels, lineX, onGround, pushAt, tableX, type Bar, type Deck, type Gear, type Joint, type Kind, type Plan, type Rock } from './logic';
+import { CALM, LEDGE, NO_GEAR, QUAKE_END, STRENGTHS, deckAt, jointX, jointY, kindOf, lengthOf, levelAt, levels, lineX, onGround, pushAt, tableX, type Bar, type Deck, type Gear, type Joint, type Kind, type Plan, type Rock, type Shake } from './logic';
 import type { Site, Top } from './sites';
 
 type Rapier = typeof RAPIER;
@@ -36,7 +36,7 @@ export const GROUND = -0.5;
 export const PADS = { h: 0.26, plate: 0.06, mass: 20, grip: 0.05, spring: 0.16, play: 0.62 };
 export const plateEdges = (p: Plan, l: Rock): [number, number] => [lineX(p, l.from) - 0.14, lineX(p, l.to) + 0.14];
 /** The heavy ball: radius, rope length, how far it may swing, and how hard its dampers hold it back. */
-export const BALL = { r: 0.23, rope: 0.45, swing: 0.36, damp: 0.16 };
+export const BALL = { r: 0.23, rope: 0.45, swing: 0.36, damp: 0.12 };
 
 /** Stiffness and strength of one bar (there are two of each: front and back). */
 const K = {
@@ -178,6 +178,7 @@ export class House {
     readonly bars: Bar[],
     private on: Events = {},
     readonly gear: Gear = NO_GEAR,
+    readonly shake: Shake = 'slow',
   ) {
     const drop = gear.pads ? PADS.h : 0;
     this.world = new R.World({ x: 0, y: -G, z: 0 });
@@ -394,7 +395,7 @@ export class House {
 
   step() {
     const t = this.t + DT;
-    const x = tableX(t, G, this.site.pace, this.push(t));
+    const x = tableX(t, G, this.shake, this.push(t));
     this.table.v = [(x - this.table.p[0]) / DT, 0, 0];
     this.table.rb.setNextKinematicTranslation({ x, y: this.table.p[1], z: 0 });
 

@@ -6,7 +6,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { softDot } from '../../lib/studio3d/pbr';
 import { mulberry32 } from '../../lib/studio3d/shapes';
 import { Post, STUDIO, cyclorama, isHighEnd, studioEnvironment, studioLights } from '../../lib/studio3d/studio';
-import { NO_GEAR, PUSH, bar, blocked, colOf, deckAt, jointX, jointY, jointsOf, keyOf, lengthOf, levelAt, onGround, pushAt, reach, type Bar, type Gear, type Joint } from './logic';
+import { NO_GEAR, PUSH, bar, blocked, colOf, deckAt, jointX, jointY, jointsOf, keyOf, lengthOf, levelAt, onGround, pushAt, reach, type Bar, type Gear, type Joint, type Shake } from './logic';
 import { BarMesh, buildBall, buildPads, buildTable, makeThing, makeTop, slabKit, type PadRig, type TableRig } from './models';
 import { BAR_W, FRAME_Z, GROUND, House, PADS, SLAB, deckW, deckX, piecesOf, type Vec, type Verdict } from './physics';
 import type { Site } from './sites';
@@ -106,6 +106,7 @@ export class Stage {
   private dustTex = softDot();
 
   private bars: Bar[] = [];
+  private shake: Shake = 'slow';
   /** How hard each bar worked in the last run, by key. */
   private worst = new Map<string, number>();
   private firstKey: string | null = null;
@@ -266,7 +267,7 @@ export class Stage {
       },
       crack: (_: unknown, at: Vec) => this.dust(at, 6, 0.35),
     };
-    this.house = new House(RAPIER, this.site, this.bars, on, this.gear);
+    this.house = new House(RAPIER, this.site, this.bars, on, this.gear, this.shake);
     for (const m of this.sticks) m.visible = false;
     this.creaks.clear();
     this.pace = 1;
@@ -278,8 +279,9 @@ export class Stage {
     this.firstKey = null;
   }
 
-  start() {
+  start(shake: Shake) {
     if (this.statusNow !== 'build') return;
+    this.shake = shake;
     sfx.unlock();
     this.choose(null);
     this.rebuild();
@@ -447,8 +449,12 @@ export class Stage {
     // Wide enough for the outer joints (the table may run out of the picture), tall enough for what is on the roof.
     const half = Math.tan(((this.camera.fov / 2) * Math.PI) / 180);
     const { S, tall } = this.fit;
+    const across = half * (this.camera.aspect || 1);
     const wide = (this.fit.wide - (view === 'build' ? 0 : 0.14)) * S;
-    return Math.min(7.2, Math.max((tall * S) / half, wide / (half * (this.camera.aspect || 1))) + FRAME_Z * S);
+    // During a run the near end of the widest plate stays in view too, also when the table swings that way.
+    const reach = view === 'build' ? 0 : (Math.max(...this.site.decks.map((d) => Math.abs(deckX(this.site, d)) + deckW(d) / 2)) + 0.25) * S;
+    const near = (reach * Math.cos(VIEW[view][0])) / across + reach * Math.sin(VIEW[view][0]);
+    return Math.min(7.2, Math.max((tall * S) / half + FRAME_Z * S, wide / across + FRAME_Z * S, near));
   }
 
   private look(view: keyof typeof VIEW) {
@@ -522,8 +528,10 @@ export class Stage {
       return;
     }
     const push = h.fellAt === null ? pushAt(h.t) : pushAt(h.fellAt) * Math.max(0, 1 - (h.t - h.fellAt) / 1.8);
-    sfx.rumble(push / PUSH['7']);
-    if (h.fellAt === null) this.shakeAmp = Math.max(this.shakeAmp, push * 0.004);
+    // The slow one is heard in every swing, the fast one rattles on.
+    const fast = this.shake === 'fast';
+    sfx.rumble((push / PUSH['7']) * (fast ? 1 : 0.45 + 0.55 * Math.min(1, Math.abs(h.table.v[0]) / 0.7)), fast);
+    if (h.fellAt === null) this.shakeAmp = Math.max(this.shakeAmp, push * (fast ? 0.006 : 0.0015));
     const level = levelAt(h.fellAt ?? h.t);
     if (level !== this.level) this.hooks.level((this.level = level));
     if (h.over) {
