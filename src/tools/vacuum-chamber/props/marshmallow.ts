@@ -19,6 +19,9 @@ export const make: Make = (ctx) => {
   let drawn = 0;
 
   const lumps = skin.map((x, y, z) => noise3(x * 2.1 + 3, y * 2.1, z * 2.1) * 0.6 + noise3(x * 4.7, y * 4.7 + 9, z * 4.7) * 0.4);
+  // Logs of how far each direction points sideways and up: powers of these are far cheaper than of the numbers themselves.
+  const side = skin.map((x, _y, z) => Math.log(Math.sqrt(x * x + z * z)));
+  const up = skin.map((_x, y) => Math.log(Math.abs(y)));
   // Soft bulges with narrow creases between them, like a raisin.
   const crease = (v: number) => 1 - Math.min(1, Math.abs(v) * 2.4);
   const folds = skin.map((x, y, z) => {
@@ -36,8 +39,11 @@ export const make: Make = (ctx) => {
     const n = lerp(lerp(3.8, 2.7, puffed), 3, shrunk);
     const a = R * f;
     const b = (H / 2) * f * lerp(1, 0.86, shrunk);
+    const la = Math.log(a);
+    const lb = Math.log(b);
+    // A rounded block: ((sideways / a)^n + (up / b)^n)^(-1/n).
     skin.shape((x, y, z, out, i) => {
-      const k = ((Math.hypot(x, z) / a) ** n + (Math.abs(y) / b) ** n) ** (-1 / n);
+      const k = Math.exp(-Math.log(Math.exp(n * (side[i] - la)) + Math.exp(n * (up[i] - lb))) / n);
       const g = k * (1 + lumps[i] * (0.012 + 0.075 * puffed + 0.14 * shrunk) + shrunk * (0.04 - 0.08 * folds[i]));
       out.set(x * g, Math.max(0, y * g + b), z * g);
     });

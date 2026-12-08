@@ -23,16 +23,19 @@ export const make: Make = (ctx) => {
   const mat = new THREE.MeshPhysicalMaterial({
     color: 0x7cf05a,
     roughness: 0.3,
-    transmission: 0.4,
+    transmission: 0.1,
     thickness: 0.3,
     ior: 1.4,
     attenuationColor: new THREE.Color(0x3fd21e),
+    emissive: 0x2c9a12,
+    emissiveIntensity: 0,
     attenuationDistance: 0.3,
     clearcoat: 1,
     clearcoatRoughness: 0.06,
   });
+  const cloudy = new THREE.Color(0x7cf05a);
+  const pure = new THREE.Color(0xb6ff9c);
   const body = new Rings(72, 48, mat);
-  body.mesh.userData.noAO = true;
   const bubbles = glassy(new THREE.InstancedMesh(new THREE.SphereGeometry(1, 24, 16), clearMaterial({ tint: 0x7df04e, face: 0.16, edge: 0.9, env: 1.6 }), ctx.high ? 44 : 30), 4);
   bubbles.frustumCulled = false;
   bubbles.visible = false;
@@ -82,9 +85,13 @@ export const make: Make = (ctx) => {
     });
     // Without its bubbles it is clear.
     const clear = clamp((1 - s.gas) * 1.1) * smoothstep(2.6, 1, s.size);
-    mat.transmission = lerp(0.4, 0.94, clear);
+    mat.transmission = lerp(0.1, 1, clear);
     mat.roughness = lerp(0.3, 0.05, clear);
-    mat.attenuationDistance = lerp(0.3, 0.75, clear);
+    mat.attenuationDistance = lerp(0.3, 1.5, clear);
+    mat.color.lerpColors(cloudy, pure, clear);
+    mat.emissiveIntensity = 0.3 * clear;
+    // Once it is clear, it must not hide or darken what is behind it.
+    body.mesh.userData.noAO = clear > 0.4;
   };
   draw();
   const m4 = new THREE.Matrix4();

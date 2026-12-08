@@ -33,6 +33,8 @@ export const make: Make = (ctx) => {
   });
   const water = new THREE.Mesh(geo, mat);
   water.userData.noAO = true;
+  // Its seam at the back, out of sight.
+  water.rotation.y = Math.PI;
   water.receiveShadow = true;
   const pos = geo.attributes.position as THREE.BufferAttribute;
   const P = prof.length;
@@ -91,7 +93,7 @@ export const make: Make = (ctx) => {
           }
         }
       }
-      bubbles.setMatrixAt(i, o.on ? m4.compose(v3.set(o.x, o.y, o.z), q, s3.setScalar(o.r)) : none);
+      bubbles.setMatrixAt(i, o.on ? m4.compose(v3.set(o.x, o.y, o.z), q, s3.setScalar(o.r * lerp(1, 0.4, w.ice))) : none);
     }
     bubbles.instanceMatrix.needsUpdate = true;
     d.forEach((o, i) => {

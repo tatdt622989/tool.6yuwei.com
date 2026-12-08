@@ -12,10 +12,10 @@ const NV = 56;
 /** The pillow's cover, seen through the bag. */
 function cover(): THREE.CanvasTexture {
   const [c, g] = canvas(1024, 768);
-  g.fillStyle = '#e9edf2';
+  g.fillStyle = '#cdd2d9';
   g.fillRect(0, 0, 1024, 768);
   for (let i = 0; i < 16; i++) {
-    g.fillStyle = i % 2 ? '#3f7fc4' : '#9cc3e8';
+    g.fillStyle = i % 2 ? '#356fb0' : '#86aed6';
     g.fillRect(90 + i * 54, 0, i % 2 ? 19 : 9, 768);
   }
   return texture(c);
@@ -64,6 +64,10 @@ export const make: Make = () => {
   for (const m of [zip, cap, grip]) m.castShadow = m.receiveShadow = true;
   body.add(zip, valve);
 
+  const UP = new THREE.Vector3(0, 1, 0);
+  const normal = new THREE.Vector3();
+  /** The point of the top sheet the valve is welded to. */
+  const VALVE = Math.round(0.47 * NV) * (NU + 1) + Math.round(0.75 * NU);
   let size = 1;
   let peak = 1;
   let last = 1;
@@ -93,9 +97,9 @@ export const make: Make = () => {
         const ix = Math.min(1, Math.abs(x) / 0.94) * Math.sign(x);
         const iz = Math.min(1, Math.abs(z) / 0.92) * Math.sign(z);
         const e = at(ix, iz);
-        const crease = folds[s][i] * (0.019 * tight + 0.004) * Math.min(1, e * 1.4 + 0.12);
+        const crease = folds[s][i] * (0.019 * tight + 0.004) * Math.min(1, e * 1.4 + 0.02);
         const half = sign > 0 ? (thick - under) * e : -under * e;
-        const y = 0.014 + under + half + (sign > 0 ? crease + soft[i] * 0.02 * full * e : 0);
+        const y = 0.014 + under + half + (sign > 0 ? 0.0015 + crease + soft[i] * 0.02 * full * e : 0);
         // Corners draw in as the middle fills.
         const pull = 1 - 0.05 * full * (x * x * z * z);
         pos.setXYZ(i, x * (A + 0.03) * shrink * pull, Math.max(0.002, y), z * (B + 0.03) * shrink * pull);
@@ -105,9 +109,11 @@ export const make: Make = () => {
     });
     zip.scale.x = shrink;
     zip.position.set(0, 0.014 + under, (B + 0.028) * shrink);
-    const [vx, vz] = [0.5, -0.1];
-    valve.position.set(vx * A, 0.02 + under + (thick - under) * at(vx, vz), vz * B);
-    valve.rotation.z = -0.35 * full;
+    // The valve sits on the bag, wherever that is now.
+    const { pos, geo } = sheets[0];
+    valve.position.fromBufferAttribute(pos, VALVE);
+    valve.quaternion.setFromUnitVectors(UP, normal.fromBufferAttribute(geo.attributes.normal as THREE.BufferAttribute, VALVE));
+    valve.translateY(0.004);
   };
   draw();
 

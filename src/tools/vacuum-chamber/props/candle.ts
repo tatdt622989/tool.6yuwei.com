@@ -53,9 +53,13 @@ export const make: Make = (ctx) => {
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vGlow;\nuniform float uLit;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vGlow * uLit * 0.75;');
   };
   add(waxGeo, wax);
-  const wickMat = new THREE.MeshStandardMaterial({ color: 0x17130f, roughness: 0.95, emissive: 0xff4a10, emissiveIntensity: 0.6 });
+  const wickMat = new THREE.MeshStandardMaterial({ color: 0x17130f, roughness: 0.95 });
   const wick = add(new THREE.CylinderGeometry(0.0055, 0.0065, 0.085, 12), wickMat, H + 0.012);
   wick.rotation.z = -0.1;
+  // The tip glows on for a while after the flame is out.
+  const emberMat = new THREE.MeshStandardMaterial({ color: 0x17130f, roughness: 0.95, emissive: 0xff2c04, emissiveIntensity: 0 });
+  const ember = add(new THREE.SphereGeometry(0.0066, 14, 10).scale(1, 1.5, 1).translate(0, 0.038, 0), emberMat, H + 0.012);
+  ember.rotation.z = wick.rotation.z;
 
   const size = { value: 1 };
   const blue = { value: 0 };
@@ -86,7 +90,9 @@ void main() {
   // Dim round the wick, blue at the foot.
   hot *= smoothstep(0.02, 0.3, y + d * 0.12);
   vec3 cold = vec3(0.02, 0.16, 1.0) * 0.8;
-  vec3 c = mix(hot, cold, uBlue * 0.92) + cold * smoothstep(0.26, 0.0, y) * 0.8;
+  // Blue climbs from the foot; mixed all over, the two would make pink.
+  float b = smoothstep(-0.16, 0.16, uBlue * 1.32 - 0.16 - y);
+  vec3 c = mix(hot * (1.0 - 0.7 * b), cold, b) + cold * smoothstep(0.26, 0.0, y) * 0.8;
   float halo = exp(-4.5 * length(vec2(vP.x, (vP.y - 0.3 * uSize) * 2.2))) * 0.22;
   halo *= smoothstep(1.0, 0.6, abs(vP.x)) * smoothstep(0.0, 0.1, vP.y) * smoothstep(1.0, 0.7, vP.y);
   gl_FragColor = vec4((c * inside + mix(vec3(1.0, 0.5, 0.15), cold, uBlue) * halo) * smoothstep(0.0, 0.12, uSize), 0.85 * inside * smoothstep(0.0, 0.12, uSize));
@@ -132,7 +138,7 @@ void main() {
       blue.value = smoothstep(0.62, 0.2, burn);
       flame.visible = burn > 0.005;
       lit.value = burn * (1 - 0.7 * blue.value) * (0.94 + 0.06 * Math.sin(t * 13) * Math.sin(t * 7.3));
-      wickMat.emissiveIntensity = out ? 1.6 * Math.exp(-since * 0.9) : 0.12;
+      emberMat.emissiveIntensity = out ? 2.2 * Math.exp(-since * 0.5) : 0;
       smoke.emit(dt, out && since < 8 ? 48 * Math.exp(-since * 0.16) : 0, from, 0.006, 0.05, 0.34, 2.6);
       // Hot smoke floats on the air round it. With hardly any air left, it just falls.
       const up = lerp(-0.34, 0.42, smoothstep(5, 26, kPa));

@@ -5,7 +5,7 @@ import * as sfx from '../sfx';
 import { canvas, disposeTree, texture, type Make } from './parts';
 
 /** Both start with their undersides here. */
-const TOP = 0.8;
+const TOP = 0.74;
 const BALL = 0.085;
 /** Weaker than real, so the eye can follow a fall this short. */
 const G = 4.4;
@@ -97,6 +97,8 @@ export const make: Make = (ctx) => {
   geo.computeVertexNormals();
   const down = new THREE.Mesh(geo, new THREE.MeshPhysicalMaterial({ map: plume(), alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.85, sheen: 0.6, sheenColor: new THREE.Color(0xffffff) }));
   down.castShadow = down.receiveShadow = true;
+  // Ambient occlusion would see the whole rectangle it is painted on.
+  down.userData.noAO = true;
   const feather = new THREE.Group();
   feather.add(down);
   // Seen a little from above and turned, or it would be a line.
@@ -111,6 +113,8 @@ export const make: Make = (ctx) => {
   const f = { x: XF, y: TOP + 0.02, z: 0, v: 0, vx: 0, vz: 0, landed: false };
   const REST = 0.05;
   let phase = rand() * 6.283;
+  /** Lying flat on the plate, 0–1. */
+  let lie = 0;
   let together = false;
   let ballAt = 0;
   let t = 0;
@@ -188,7 +192,9 @@ export const make: Make = (ctx) => {
         feather.rotation.z *= Math.exp(-dt * 10);
         feather.rotation.x *= Math.exp(-dt * 10);
       }
-      feather.position.set(f.x, f.y - smoothstep(0.1, REST, f.y) * 0.012, f.z);
+      lie += ((f.landed ? 1 : 0) - lie) * (1 - Math.exp(-dt * 11));
+      down.rotation.x = lerp(0.8, 0.28, lie);
+      feather.position.set(f.x, f.y - smoothstep(0.1, REST, f.y) * 0.012 - 0.022 * lie, f.z);
     },
     size: () => 1,
     reading: () => ({ kind: 'air', value: air }),

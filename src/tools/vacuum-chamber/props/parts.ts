@@ -293,11 +293,13 @@ export class Pieces {
 export function tumbler(r0: number, r1: number, h: number): THREE.Mesh {
   const t = 0.012;
   const at = (y: number) => r0 + (r1 - r0) * (y / h);
-  const p: THREE.Vector2[] = [new THREE.Vector2(0, 0), new THREE.Vector2(r0 - 0.012, 0), new THREE.Vector2(r0, 0.012)];
+  const p: THREE.Vector2[] = [new THREE.Vector2(0, 0), new THREE.Vector2(r0 - 0.018, 0), new THREE.Vector2(r0 - 0.012, 0.001), new THREE.Vector2(r0 - 0.003, 0.006), new THREE.Vector2(r0, 0.014)];
   for (let i = 1; i <= 10; i++) p.push(new THREE.Vector2(at((h * i) / 10), (h * i) / 10));
   p.push(new THREE.Vector2(r1 - t / 2, h + t / 2));
-  for (let i = 10; i >= 1; i--) p.push(new THREE.Vector2(at((h * i) / 10) - t, Math.max(0.035, (h * i) / 10)));
-  p.push(new THREE.Vector2(0, 0.035));
+  for (let i = 10; i >= 1; i--) if ((h * i) / 10 > 0.05) p.push(new THREE.Vector2(at((h * i) / 10) - t, (h * i) / 10));
+  // Points close to the corner keep its bend to itself, so the floor reflects as a flat floor.
+  const c = r0 - t;
+  for (const [x, y] of [[0, 0.043], [0, 0.0375], [0.0015, 0.035], [0.006, 0.035], [0.012, 0.035], [c, 0.035]]) p.push(new THREE.Vector2(c - x, y));
   const m = new THREE.Mesh(new THREE.LatheGeometry(p, 72), clearMaterial({ face: 0.03, edge: 0.55, side: THREE.DoubleSide }));
   return glassy(m, 3);
 }

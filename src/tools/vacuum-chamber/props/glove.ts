@@ -123,9 +123,9 @@ export const make: Make = (ctx) => {
   glove.castShadow = glove.receiveShadow = true;
   glove.frustumCulled = false;
   glove.position.y = JAR_H - 0.012;
-  // The cuff, stretched over the rim and down the outside.
+  // The cuff, stretched over the rim and down the outside. Limp, the glove's wrist sags shut across the mouth.
   const cuff = new THREE.Mesh(
-    new THREE.LatheGeometry([[0.1, 0.02], [JAR_R - 0.006, 0.014], [JAR_R + 0.006, 0.002], [JAR_R + 0.007, -0.07], [JAR_R + 0.012, -0.076], [JAR_R + 0.012, -0.088], [JAR_R + 0.004, -0.092]].map(([x, y]) => new THREE.Vector2(x, y)), 72),
+    new THREE.LatheGeometry([[0, -0.022], [0.04, -0.017], [0.08, -0.002], [0.104, 0.013], [JAR_R - 0.008, 0.015], [JAR_R + 0.006, 0.002], [JAR_R + 0.007, -0.07], [JAR_R + 0.012, -0.076], [JAR_R + 0.012, -0.088], [JAR_R + 0.004, -0.092]].reverse().map(([x, y]) => new THREE.Vector2(x, y)), 72),
     mat,
   );
   cuff.castShadow = cuff.receiveShadow = true;
@@ -170,6 +170,8 @@ export const make: Make = (ctx) => {
     const from = 0.02;
     const arc = 0.13;
     const lean = 0.115 * (1 - full);
+    // To one side, so the jar under it shows.
+    glove.rotation.y = -0.62 * (1 - full);
     for (let i = 0; i < pos.count; i++) {
       const o = bones[i];
       let x = rest[i * 3];

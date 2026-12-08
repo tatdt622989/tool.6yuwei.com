@@ -26,7 +26,7 @@ function bore(y: number): number {
  */
 export const make: Make = (ctx) => {
   const root = new THREE.Group();
-  const prof: THREE.Vector2[] = [new THREE.Vector2(0, 0), new THREE.Vector2(0.2, 0), new THREE.Vector2(0.214, 0.014)];
+  const prof: THREE.Vector2[] = [new THREE.Vector2(0, 0), new THREE.Vector2(0.194, 0), new THREE.Vector2(0.201, 0.001), new THREE.Vector2(0.211, 0.007), new THREE.Vector2(0.215, 0.017)];
   for (let i = 1; i <= 40; i++) {
     const y = lerp(0.03, LIP - 0.03, i / 40);
     prof.push(new THREE.Vector2(lerp(BORE, 0.2, smoothstep(NECK, 0.3, y)) + 0.015, y));
@@ -37,7 +37,7 @@ export const make: Make = (ctx) => {
     const y = lerp(FLOOR + 0.012, LIP - 0.03, i / 40);
     prof.push(new THREE.Vector2(lerp(BORE, 0.2, smoothstep(NECK, 0.3, y)), y));
   }
-  prof.push(new THREE.Vector2(0.185, FLOOR), new THREE.Vector2(0, FLOOR));
+  for (const [x, y] of [[0.197, 0.006], [0.19, 0.002], [0.183, 0], [0.176, 0], [0, 0]]) prof.push(new THREE.Vector2(x, FLOOR + y));
   const bottle = glassy(new THREE.Mesh(new THREE.LatheGeometry(prof, 80), clearMaterial({ tint: 0xa8d8d0, face: 0.03, edge: 0.6, side: THREE.DoubleSide })), 3);
   const mat = new THREE.MeshPhysicalMaterial({ color: 0xeeeade, roughness: 0.34, clearcoat: 0.6, clearcoatRoughness: 0.25, sheen: 0.4, sheenColor: new THREE.Color(0xffffff) });
   const skin = new Skin(ctx.high ? 36 : 24, mat);

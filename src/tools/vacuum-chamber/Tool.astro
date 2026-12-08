@@ -155,7 +155,7 @@ const SPEEDS = [
   import { track as trackEvent } from '../../lib/analytics';
   import { formatInteger, t } from '../../i18n/format';
   import { readI18n } from '../../i18n/client';
-  import { P0, altitudeOf, duelRival, duelWinner, formatPressure, landmarkAt, lineupQuery, parseLineup, pumpProgress, roundAltitude, type ItemId, type Mode } from './logic';
+  import { P0, P_DONE, altitudeOf, duelRival, duelWinner, formatPressure, landmarkAt, lineupQuery, parseLineup, pumpProgress, roundAltitude, type ItemId, type Mode } from './logic';
   import type { Reading } from './props/parts';
   import type { Stage, Status, View } from './stage';
   import type { ClipDesk } from './dev';
@@ -208,6 +208,8 @@ const SPEEDS = [
   let slot = 1;
   let status: Status = 'ready';
   let kPa = P0;
+  /** The thinnest the air has been in this run. */
+  let lowest = P0;
   let readings: Reading[] = [];
   let peaks: number[] = [1, 1];
   let view: View = 'front';
@@ -283,15 +285,18 @@ const SPEEDS = [
     go.textContent = s.go[st];
     go.dataset.state = st;
     go.disabled = st === 'venting';
-    if (st === 'ready') clearResult();
+    if (st === 'ready') {
+      clearResult();
+      lowest = P0;
+    }
     if (st === 'pumping' && was === 'ready') {
       photo = stage?.snap() ?? null;
       trackEvent('vacuum_run', { method: mode, item_id: lineup().join('-') });
     }
     if (st === 'vacuum' && mode === 'duel') showWinner();
     if (st === 'done' && mode === 'single') {
-      // Nothing ever happens to a diamond, so its answer does not depend on how far the pump went.
-      why.textContent = stage?.happened()[0] || item === 'diamond' ? s.why[item] : s.held;
+      // Nothing ever happens to a diamond, and after a run all the way down there is nothing left to wait for.
+      why.textContent = stage?.happened()[0] || item === 'diamond' || lowest <= P_DONE ? s.why[item] : s.held;
       why.hidden = false;
     }
     if (import.meta.env.DEV) clips?.status(st, was);
@@ -477,6 +482,7 @@ const SPEEDS = [
           status: setStatus,
           air(p, now, most) {
             kPa = p;
+            lowest = Math.min(lowest, p);
             readings = now;
             peaks = most;
             drawDisplay();

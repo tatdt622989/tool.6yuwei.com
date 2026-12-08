@@ -27,9 +27,10 @@ export const make: Make = (ctx) => {
   const crema = new THREE.Color(0x9a5a22);
   const pale = new THREE.Color(0xa87442);
   const foam = new THREE.Color(0xb07a44);
-  const frosted = new THREE.Color(0x3d2112);
+  const frosted = new THREE.Color(0x4a2c1b);
+  const rime = new THREE.Color(0xb9aaa0);
   const froth = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 12, 8), new THREE.MeshPhysicalMaterial({ roughness: 0.3, clearcoat: 0.8, clearcoatRoughness: 0.15 }), ctx.high ? 460 : 280);
-  const drops = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 8), new THREE.MeshPhysicalMaterial({ color: 0x3a1806, roughness: 0.1, clearcoat: 1 }), 60);
+  const drops = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 8), new THREE.MeshPhysicalMaterial({ color: 0x3a1806, roughness: 0.1, clearcoat: 1 }), 90);
   for (const m of [froth, drops]) {
     m.frustumCulled = false;
     m.castShadow = true;
@@ -49,6 +50,8 @@ export const make: Make = (ctx) => {
   let t = 0;
   let boiled = false;
   let moved = true;
+  /** Drops still to throw out. */
+  let owed = 0;
   const mouth = new THREE.Vector3(0, LEVEL + 0.01, 0);
   const m4 = new THREE.Matrix4();
   const q = new THREE.Quaternion();
@@ -82,12 +85,14 @@ export const make: Make = (ctx) => {
         c3.copy(dark);
       }
       c3.lerp(frosted, 0.78 * frost);
+      // Rime in patches over the top, thinning down the side.
+      if (frost) c3.lerp(rime, frost * smoothstep(-0.25, 0.75, noise3(out.x * 26 + 4, out.y * 12, out.z * 26) + 0.5 * noise3(out.x * 70, out.y * 30, out.z * 70 + 2)) * (k <= 0.5 ? 0.85 : 0.6 * smoothstep(0.12, LEVEL, out.y)));
       tint.setXYZ(i++, c3.r, c3.g, c3.b);
     });
     tint.needsUpdate = true;
     mat.roughness = lerp(0.14, 0.5, frost);
-    mat.clearcoat = lerp(1, 0.35, frost);
-    mat.clearcoatRoughness = lerp(0.03, 0.3, frost);
+    mat.clearcoat = lerp(1, 0.7, frost);
+    mat.clearcoatRoughness = lerp(0.03, 0.16, frost);
   };
   draw();
 
@@ -120,11 +125,11 @@ export const make: Make = (ctx) => {
         froth.instanceMatrix.needsUpdate = true;
       }
 
-      let left = w.boil > 0.25 ? 38 * w.boil * dt : 0;
+      owed = w.boil > 0.25 ? Math.min(2, owed + 22 * w.boil * dt) : 0;
       for (let i = 0; i < spit.length; i++) {
         const o = spit[i];
-        if (o.state === 0 && left > 0 && rand() < left) {
-          left -= 1;
+        if (o.state === 0 && owed >= 1) {
+          owed -= 1;
           const a = rand() * 6.283;
           o.state = 1;
           o.p.set(Math.cos(a) * 0.09, LEVEL + 0.06, Math.sin(a) * 0.09);

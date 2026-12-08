@@ -47,6 +47,13 @@ export const make: Make = (ctx) => {
   const poolMat = spillMat.clone();
   for (const m of [spillMat, poolMat]) grain(m, grains, 0.08);
   const geo = new THREE.PlaneGeometry(1, 1, SEG, ROWS);
+  // Faces turned outwards: ambient occlusion only looks at front faces, and would see the inside of the foam.
+  const ix = geo.index!;
+  for (let i = 0; i < ix.count; i += 3) {
+    const b = ix.getX(i + 1);
+    ix.setX(i + 1, ix.getX(i + 2));
+    ix.setX(i + 2, b);
+  }
   const POOL = Math.floor(ROWS * 0.76) * SEG * 6;
   geo.addGroup(0, POOL, 0);
   geo.addGroup(POOL, Infinity, 1);

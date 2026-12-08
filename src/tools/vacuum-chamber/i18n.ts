@@ -191,7 +191,7 @@ export default defineToolI18n<Strings>({
         foam: 'Shaving foam',
         pie: 'Choco pie',
         cola: 'Cola',
-        pillow: 'Vacuum bag',
+        pillow: 'Sealed pillow',
         feather: 'Feather & ball',
         candle: 'Candle',
         wrap: 'Bubble wrap',

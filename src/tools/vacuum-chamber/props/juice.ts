@@ -106,7 +106,9 @@ export const make: Make = (ctx) => {
 
   const wet = new THREE.MeshPhysicalMaterial({ color: ORANGE, emissive: 0x7a3000, roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.03 });
   // The stream: a chain of points in free fall with a skin around it, newest first.
-  const ROWS = 110;
+  const ROWS = 56;
+  /** Seconds between two points of the chain. */
+  const EVERY = 1 / 60;
   const SIDES = 10;
   const skin = new THREE.BufferGeometry();
   const sp3 = new THREE.BufferAttribute(new Float32Array(ROWS * SIDES * 3), 3).setUsage(THREE.DynamicDrawUsage);
@@ -142,6 +144,7 @@ export const make: Make = (ctx) => {
   let spilt = 0;
   const spot = new THREE.Vector3(dir * 0.3, 0, 0);
   let tick = 0;
+  let due = 0;
   let drawn = '';
   const m4 = new THREE.Matrix4();
   const q = new THREE.Quaternion();
@@ -155,18 +158,22 @@ export const make: Make = (ctx) => {
     stream.visible = chain.length > 2;
     if (!stream.visible) return;
     const pts = chain.map((c) => c.p);
+    const thick = chain.map((c) => c.r);
     // From the straw's mouth, while it runs.
-    if (flow > 0.01) pts[0] = mouth;
+    if (flow > 0.01) {
+      pts.unshift(mouth);
+      thick.unshift(thick[0]);
+    }
     const [a, b] = pts.slice(-2);
     if (b.y < 0.004) pts[pts.length - 1] = b.clone().lerp(a, clamp((0.004 - b.y) / Math.max(1e-4, a.y - b.y)));
     for (let i = 0; i < ROWS; i++) {
-      const at = Math.min(i, chain.length - 1);
+      const at = Math.min(i, pts.length - 1);
       const c = pts[at];
       along.copy(pts[Math.max(0, at - 1)]).sub(pts[Math.min(pts.length - 1, at + 1)]).normalize();
       // It flies in a nearly upright plane, so "towards the viewer" is always across it.
       side.set(0, 0, 1).addScaledVector(along, -along.z).normalize();
       up.crossVectors(along, side);
-      const r = i < chain.length ? chain[i].r : 0;
+      const r = thick[i] ?? 0;
       for (let k = 0; k < SIDES; k++) {
         const a = (k / SIDES) * Math.PI * 2;
         n3.copy(side).multiplyScalar(Math.cos(a)).addScaledVector(up, Math.sin(a));
@@ -204,7 +211,8 @@ export const make: Make = (ctx) => {
     const room = Math.min(1, (jar.r - 0.06 - r * 1.2) / Math.max(out, 1e-3));
     pool.mesh.position.set(jar.x + (spot.x - jar.x) * room, 0, spot.z * room);
     pool.shape((k, cx, cz, out) => {
-      const far = r * (1 + 0.3 * noise3(cx * 1.6 + 2, 3, cz * 1.6) + 0.12 * noise3(cx * 4, 7, cz * 4));
+      const th = Math.atan2(cz, cx);
+      const far = r * (1 + 0.1 * Math.cos(2 * th + 0.6) + 0.07 * Math.cos(3 * th + 2) + 0.03 * Math.cos(5 * th));
       const rr = Math.min(1, k * 1.15) * far;
       out.set(cx * rr, k > 0.87 ? 0.0005 : 0.0085 * Math.sqrt(Math.max(0, 1 - (k / 0.87) ** 4)) + 0.0015, cz * rr);
     });
@@ -245,14 +253,20 @@ export const make: Make = (ctx) => {
       crush += (want - crush) * (1 - Math.exp(-dt * 12));
 
       tick += dt;
-      if (flow > 0.01 && chain.length < ROWS) {
+      for (const o of chain) fly(o, dt, 0.015);
+      due += dt;
+      const next = due >= EVERY - 1e-6;
+      if (next) due = Math.max(0, due - EVERY);
+      if (next && flow > 0.01 && chain.length < ROWS - 1) {
         // Faster when more is coming; it wavers a little.
         const sp = (1.6 + 1.9 * Math.sqrt(Math.min(0.5, flow))) * (1 + 0.025 * noise3(tick * 9, 1, 4));
         const v = aim.clone().multiplyScalar(sp);
         v.z += 0.05 * noise3(tick * 5, 8, 2);
-        chain.unshift({ p: mouth.clone(), v, r: 0.0125 * smoothstep(0.005, 0.06, flow) * (1 + 0.22 * noise3(tick * 30, 3, 6)) });
+        const o = { p: mouth.clone(), v, r: 0.0125 * smoothstep(0.005, 0.06, flow) * (1 + 0.22 * noise3(tick * 30, 3, 6)) };
+        // It left the straw a little before this step ended.
+        fly(o, due, 0.015);
+        chain.unshift(o);
       }
-      for (const o of chain) fly(o, dt, 0.015);
       // The last one stays under the plate until the next is through too, so the stream reaches all the way down.
       while (chain.length && chain[Math.max(0, chain.length - 2)].p.y <= 0.004) {
         const end = chain.pop()!;
