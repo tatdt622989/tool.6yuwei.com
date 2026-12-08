@@ -1,6 +1,6 @@
 // The buildings you can put on the shaking table, easiest first. Each is weak in its own way, and starts with just enough
 // bars to stand. Weights and shaking speed were tuned together by running thousands of designs.
-import { bar, joint, type Bar, type Plan } from './logic';
+import { bar, joint, keyOf, type Bar, type Plan } from './logic';
 
 export const SITE_IDS = ['shop', 'bridge', 'pyramid', 'neighbors', 'tower', 'water'] as const;
 export type SiteId = (typeof SITE_IDS)[number];
@@ -161,3 +161,10 @@ const SITE_LIST: Site[] = [
   },
 ];
 export const SITES = Object.fromEntries(SITE_LIST.map((s) => [s.id, s])) as Record<SiteId, Site>;
+
+/** Bars in a fixed order, whatever order they were placed in: no two bars are quite as strong, and that goes by their place. */
+export function tidy(site: Site, bars: Bar[]): Bar[] {
+  const started = new Map(site.start.map((m, i) => [keyOf(m), i]));
+  const place = (m: Bar) => started.get(keyOf(m)) ?? 1e6 + m.a * 1000 + m.b;
+  return [...bars].sort((m, n) => place(m) - place(n));
+}

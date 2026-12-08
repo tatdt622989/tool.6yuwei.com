@@ -5,6 +5,7 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { RigidBody, World } from '@dimforge/rapier3d-compat';
 import { CALM, LEDGE, NO_GEAR, QUAKE_END, STRENGTHS, deckAt, jointX, jointY, kindOf, lengthOf, levelAt, levels, lineX, onGround, pushAt, tableX, type Bar, type Deck, type Gear, type Joint, type Kind, type Plan, type Rock, type Shake } from './logic';
+import { atan2, cos, hypot, sin, tanh } from './exact';
 import type { Site, Top } from './sites';
 
 type Rapier = typeof RAPIER;
@@ -230,7 +231,7 @@ export class House {
     const weight = this.weight * G;
     const off = base.p[0] - this.table.p[0];
     const past = Math.max(0, Math.abs(off) - PADS.play) * Math.sign(off);
-    base.f[0] -= weight * (PADS.grip * Math.tanh((base.v[0] - this.table.v[0]) / 0.06) + PADS.spring * off) + 4000 * past;
+    base.f[0] -= weight * (PADS.grip * tanh((base.v[0] - this.table.v[0]) / 0.06) + PADS.spring * off) + 4000 * past;
   }
 
   /** The ball lags behind the building and drags it back. Its ropes hold it up, dampers hold it back. */
@@ -249,7 +250,8 @@ export class House {
     const F = -damper.mass * (w * w * off + 2 * BALL.damp * w * rate) - 5000 * past - (past ? 60 * rate : 0);
     b.v += (F / damper.mass) * DT;
     b.x += b.v * DT;
-    b.y = b.from[1] - Math.sqrt(Math.max(0.01, BALL.rope ** 2 - (b.x - b.from[0]) ** 2));
+    const aside = b.x - b.from[0];
+    b.y = b.from[1] - Math.sqrt(Math.max(0.01, BALL.rope * BALL.rope - aside * aside));
     const f: Vec = [-F, -damper.mass * G, 0];
     const t = cross(r, f);
     for (let i = 0; i < 3; i++) {
@@ -323,7 +325,7 @@ export class House {
       return { at, r: [p[0] - at.p[0], p[1] - at.p[1], p[2] - at.p[2]], dir: [...dir] };
     };
     // Front and back are never quite equally strong, so a collapse twists a little instead of dropping flat.
-    const strength = 1 + 0.05 * Math.sin(i * 12.9 + side * 2.1);
+    const strength = 1 + 0.05 * sin(i * 12.9 + side * 2.1);
     return { bar: i, kind: kindOf(m), side, length, ends: [end(m.a, pa), end(m.b, pb)], strength, load: 0, worst: 0, buckled: false, short: 0, bow: 0, damage: 0, broken: false, pa, pb, da: [...dir], db: [...dir] };
   }
 
@@ -503,7 +505,7 @@ export class House {
       if (over <= 0) continue;
       const s = Math.sign(phi) * over;
       const [x, y] = end.dir;
-      end.dir = [x * Math.cos(s) - y * Math.sin(s), x * Math.sin(s) + y * Math.cos(s), end.dir[2]];
+      end.dir = [x * cos(s) - y * sin(s), x * sin(s) + y * cos(s), end.dir[2]];
       e.damage += over / K.fold[e.kind];
     }
     const lean = Math.max(Math.abs(pa1[0]), Math.abs(pb1[0]), Math.abs(pa1[1]), Math.abs(pb1[1]));
@@ -526,24 +528,24 @@ export class House {
     const at: Vec = [(pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2, (pa[2] + pb[2]) / 2];
     this.on.snap?.(e, at);
     const cut = 0.38 + 0.24 * this.rand();
-    const L = Math.hypot(pb[0] - pa[0], pb[1] - pa[1], pb[2] - pa[2]) || 1;
+    const L = hypot(pb[0] - pa[0], pb[1] - pa[1], pb[2] - pa[2]) || 1;
     // The pieces are as long as the bar was, even when its ends have been pushed together.
     for (const [end, p, share, s] of [
       [e.ends[0], pa, cut, 1],
       [e.ends[1], pb, 1 - cut, -1],
     ] as const) {
       const len = e.length * share - 0.03;
-      const kick = e.bow > 0.02 ? Math.atan2(e.bow, L * share) : 0;
+      const kick = e.bow > 0.02 ? atan2(e.bow, L * share) : 0;
       const ux = (pb[0] - pa[0]) / L;
       const uy = (pb[1] - pa[1]) / L;
-      const tilt = Math.atan2(uy * s, ux * s) + kick * s * (e.side * 0.5);
-      const dir: Vec = [Math.cos(tilt), Math.sin(tilt), 0];
+      const tilt = atan2(uy * s, ux * s) + kick * s * (e.side * 0.5);
+      const dir: Vec = [cos(tilt), sin(tilt), 0];
       const half = (tilt - Math.PI / 2) / 2;
       const v = end.at.v;
       const rb = world.createRigidBody(
         R.RigidBodyDesc.dynamic()
           .setTranslation(p[0] + (dir[0] * len) / 2, p[1] + (dir[1] * len) / 2, p[2] + 0.02 * e.side)
-          .setRotation({ x: 0, y: 0, z: Math.sin(half), w: Math.cos(half) })
+          .setRotation({ x: 0, y: 0, z: sin(half), w: cos(half) })
           .setLinvel(v[0] * 0.8 + (this.rand() - 0.5) * 0.5, v[1] * 0.5 + this.rand() * 0.4, e.side * (0.35 + 0.8 * this.rand()))
           .setAngvel({ x: (this.rand() - 0.5) * 5, y: (this.rand() - 0.5) * 4, z: (this.rand() - 0.5) * 5 })
           .setAngularDamping(0.5),

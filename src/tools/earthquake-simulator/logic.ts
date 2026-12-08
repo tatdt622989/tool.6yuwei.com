@@ -1,5 +1,6 @@
 // The rules of the game, without any 3D or physics: where the joints are, which bars may be placed, what they cost, and
 // how the shaking grows. The buildings themselves are in sites.ts. Pure functions, tested in logic.test.ts.
+import { hypot, sin } from './exact';
 
 /** Joint number: line + floor × ROW. One storey and one bay are both 1 unit. */
 export const ROW = 16;
@@ -61,7 +62,7 @@ export function jointsOf(p: Plan): Joint[] {
 export const bar = (a: Joint, b: Joint): Bar => (a < b ? { a, b } : { a: b, b: a });
 export const keyOf = (m: Bar) => `${m.a}-${m.b}`;
 export const span = (m: Bar) => ({ dx: Math.abs(colOf(m.a) - colOf(m.b)), dy: floorOf(m.b) - floorOf(m.a) });
-export const lengthOf = (m: Bar) => Math.hypot(span(m).dx, span(m).dy);
+export const lengthOf = (m: Bar) => hypot(span(m).dx, span(m).dy);
 export function kindOf(m: Bar): Kind {
   const { dx, dy } = span(m);
   return dx === 0 ? 'column' : dy === 0 ? 'beam' : 'brace';
@@ -174,7 +175,7 @@ export function tableX(t: number, g: number, shake: Shake, push = pushAt(t)): nu
   let x = 0;
   for (const [hz, share, phase] of WAVES[shake]) {
     const w = hz * Math.PI * 2;
-    x += ((push * share * g) / (w * w)) * Math.sin(w * t + phase);
+    x += ((push * share * g) / (w * w)) * sin(w * t + phase);
   }
   return x;
 }
