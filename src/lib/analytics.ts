@@ -26,8 +26,9 @@
 // vacuum-chamber sends vacuum_run (the pump started; method = single | duel, item_id = what is in it) and share
 // (content_type = teaser, method = native | copy) for the picture that asks friends to guess.
 //
-// earthquake-simulator sends share (content_type = challenge, method = native | copy, item_id = building) when a player dares
-// a friend to do it for less, and quake_challenge on the friend's side (method = open | peek | win | tie | pass).
+// earthquake-simulator sends quake_run (the table started; method = slow | fast, item_id = building), share (content_type =
+// challenge, method = native | copy, item_id = building) when a player dares a friend to do it for less, and
+// quake_challenge on the friend's side (method = open | peek | win | tie | pass, item_id = building).
 //
 // youtuber-gacha sends gacha_draw (a pack was opened; count = 1 | 10, tier = biggest channel size XL | L | M | S,
 // pack = category, method = swipe | button | tap, via = direct | shared_link), gacha_reveal (every card is face up),

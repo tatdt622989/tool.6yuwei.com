@@ -1,41 +1,57 @@
 ---
-// Prototype: brace a building on a shaking table and see how hard a quake it stands. Six buildings, Chinese only.
+// Brace a building on a shaking table and see how hard a quake it stands, all in the browser. The page comes first; three.js
+// and the physics load once it has settled (or at the first touch, with data saver on).
+import type { ImageMetadata } from 'astro';
+import { i18nAttrs, pickStrings, type ToolProps } from '../../i18n/tool';
+import i18n from './i18n';
+import { GEAR_COST, MONEY } from './logic';
 import { SITE_IDS, type SiteId } from './sites';
 
-const PICKS: Record<SiteId, { name: string; icon: string }> = {
-  shop: { name: '店面屋', icon: 'M5 21V5h14v16M5 10.3h14M5 15.6h14M12 5v10.6' },
-  bridge: { name: '山谷橋', icon: 'M2 7h20M2 12h4l1.5 9h9L18 16h4M5 7v5M12 7v14M19 7v9' },
-  pyramid: { name: '倒金字塔', icon: 'M2 4h20M5 10h14M8.5 16h7M5 4v6M19 4v6M9.5 10v11M14.5 10v11' },
-  neighbors: { name: '隔壁棟', icon: 'M3 21V4h7v17M3 9.7h7M3 15.3h7M14 21V9.7h7V21M14 15.3h7' },
-  tower: { name: '細長樓', icon: 'M8 21V3h8v18M8 7.5h8M8 12h8M8 16.5h8M12 3v18' },
-  water: { name: '水塔', icon: 'M12 2.5a5 5 0 1 1 0 10 5 5 0 0 1 0-10M6.5 13h11M8 13v8M16 13v8M8 17h8' },
+type Props = ToolProps;
+const { locale = 'zh-TW' } = Astro.props;
+const s = pickStrings(i18n, locale);
+/** The first building, shown until the 3D stage has loaded (one for phones, one for wide screens). Made by scripts/og-earthquake-simulator.mjs. */
+const posters = import.meta.glob<ImageMetadata>('./poster*.webp', { eager: true, import: 'default' });
+const poster = posters['./poster.webp']?.src;
+const posterWide = posters['./poster-wide.webp']?.src;
+const ICONS: Record<SiteId, string> = {
+  shop: 'M5 21V5h14v16M5 10.3h14M5 15.6h14M12 5v10.6',
+  bridge: 'M2 7h20M2 12h4l1.5 9h9L18 16h4M5 7v5M12 7v14M19 7v9',
+  pyramid: 'M2 4h20M5 10h14M8.5 16h7M5 4v6M19 4v6M9.5 10v11M14.5 10v11',
+  neighbors: 'M3 21V4h7v17M3 9.7h7M3 15.3h7M14 21V9.7h7V21M14 15.3h7',
+  tower: 'M8 21V3h8v18M8 7.5h8M8 12h8M8 16.5h8M12 3v18',
+  water: 'M12 2.5a5 5 0 1 1 0 10 5 5 0 0 1 0-10M6.5 13h11M8 13v8M16 13v8M8 17h8',
 };
 ---
 
-<div class="tool eq" data-tool="earthquake-simulator">
-  <div class="eq-picks" id="eq-picks" role="group" aria-label="選一個來搖">
+<div class="tool eq" data-tool="earthquake-simulator" {...i18nAttrs(locale, s.client)}>
+  <div class="eq-picks" id="eq-picks" role="group" aria-label={s.sitesAria}>
     {
       SITE_IDS.map((id, i) => (
         <button type="button" data-site={id} aria-pressed={i === 0 ? 'true' : 'false'}>
           <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d={PICKS[id].icon} />
+            <path d={ICONS[id]} />
           </svg>
-          <span>{PICKS[id].name}</span>
+          <span>{s.client.sites[id]}</span>
         </button>
       ))
     }
   </div>
   <div class="eq-display" aria-live="off">
-    <div class="eq-cell"><span class="eq-label" id="eq-level-label">震度</span><strong id="eq-level">–</strong></div>
-    <div class="eq-cell"><span class="eq-label">剩下</span><strong id="eq-money"></strong></div>
-    <div class="eq-cell"><span class="eq-label" id="eq-best-label">最省</span><strong id="eq-best">–</strong></div>
+    <div class="eq-cell"><span class="eq-label" id="eq-level-label">{s.client.level}</span><strong id="eq-level">–</strong></div>
+    <div class="eq-cell"><span class="eq-label">{s.left}</span><strong id="eq-money">${MONEY}</strong></div>
+    <div class="eq-cell"><span class="eq-label" id="eq-best-label">{s.client.best}</span><strong id="eq-best">–</strong></div>
     <span class="eq-steps" id="eq-steps" aria-hidden="true"></span>
   </div>
 
   <div class="eq-stage is-loading" id="eq-stage">
-    <div class="eq-loading" aria-live="polite"><span class="eq-spinner" aria-hidden="true"></span>載入 3D 模型中</div>
-    <canvas class="eq-canvas" id="eq-canvas" role="img" aria-label="震動台上的建築"></canvas>
-    <button class="eq-sound" type="button" id="eq-sound" aria-pressed="true" aria-label="聲音" title="聲音">
+    <picture class="eq-poster" id="eq-poster" aria-hidden="true">
+      {posterWide && <source media="(min-width: 700px)" srcset={posterWide} />}
+      {poster && <img src={poster} alt="" decoding="async" />}
+    </picture>
+    <div class="eq-loading" aria-live="polite"><span class="eq-spinner" aria-hidden="true"></span>{s.loading}</div>
+    <canvas class="eq-canvas" id="eq-canvas" role="img" aria-label={s.stageAria}></canvas>
+    <button class="eq-sound" type="button" id="eq-sound" aria-pressed="true" aria-label={s.sound} title={s.sound}>
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"></path>
         <path class="on" d="M16.5 9a4.5 4.5 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"></path>
@@ -43,70 +59,62 @@ const PICKS: Record<SiteId, { name: string; icon: string }> = {
       </svg>
     </button>
     <div class="eq-result" id="eq-result" aria-live="polite" hidden></div>
-    <p class="eq-unsupported" id="eq-unsupported" hidden>這個瀏覽器無法顯示 3D 畫面。</p>
+    <p class="eq-unsupported" id="eq-unsupported" hidden>{s.unsupported}</p>
   </div>
 
-  <div class="eq-gear" role="group" aria-label="裝備">
+  <div class="eq-gear" role="group" aria-label={s.gearAria}>
     <button type="button" data-gear="pads" aria-pressed="false" disabled>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M6 9h12M6 13h12M6 17h12M3 21h18M6 5v16M18 5v16"></path></svg>
-      隔震墊 <b>$500</b>
+      {s.client.gear.pads} <b>${GEAR_COST.pads}</b>
     </button>
     <button type="button" data-gear="ball" aria-pressed="false" disabled>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h18M8.5 3v7M15.5 3v7"></path><circle cx="12" cy="15" r="6"></circle></svg>
-      大鐵球 <b>$200</b>
+      {s.client.gear.ball} <b>${GEAR_COST.ball}</b>
     </button>
   </div>
 
-  <p class="eq-hint" id="eq-hint" aria-live="polite"></p>
+  <p class="eq-hint" id="eq-hint" aria-live="polite">{s.client.traits.shop + s.client.pickShake}</p>
 
   <div class="eq-deck">
     <button class="eq-side-key" type="button" id="eq-undo" disabled>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"></path></svg>
-      上一步
+      {s.undo}
     </button>
     <button class="eq-go is-back" type="button" id="eq-back" hidden></button>
-    <button class="eq-go" type="button" data-shake="slow" disabled>
-      <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12c3.3-11 6.7-11 10 0s6.7 11 10 0"></path></svg><b>慢搖</b></span>
-      <small></small>
+    <button class="eq-go" type="button" data-shake="slow">
+      <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12c3.3-11 6.7-11 10 0s6.7 11 10 0"></path></svg><b>{s.client.shakes.slow}</b></span>
+      <small>{s.client.how.slow}</small>
     </button>
-    <button class="eq-go" type="button" data-shake="fast" disabled>
-      <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12l2-4 3.3 8 3.3-8 3.3 8 3.3-8 3.1 8 2-4"></path></svg><b>快搖</b></span>
-      <small></small>
+    <button class="eq-go" type="button" data-shake="fast">
+      <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12l2-4 3.3 8 3.3-8 3.3 8 3.3-8 3.1 8 2-4"></path></svg><b>{s.client.shakes.fast}</b></span>
+      <small>{s.client.how.fast}</small>
     </button>
-    <button class="eq-go is-stop" type="button" id="eq-stop" hidden>停下來</button>
-    <button class="eq-go is-next" type="button" id="eq-peek" hidden>看朋友的</button>
+    <button class="eq-go is-stop" type="button" id="eq-stop" hidden>{s.stop}</button>
+    <button class="eq-go is-next" type="button" id="eq-peek" hidden>{s.peek}</button>
     <button class="eq-go" type="button" id="eq-dare" hidden></button>
-    <button class="eq-go is-next" type="button" id="eq-next" hidden>下一個</button>
+    <button class="eq-go is-next" type="button" id="eq-next" hidden>{s.next}</button>
     <button class="eq-side-key" type="button" id="eq-reset" disabled>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 5l8 6.5M6.5 10v9h11v-9"></path></svg>
-      重來
+      {s.reset}
     </button>
   </div>
-  <p class="eq-note">簡化的模型，只能用來玩，不能判斷真的房子安不安全。</p>
+  <p class="eq-note">{s.note}</p>
 </div>
 
 <script>
   import { $, copyText, flashButton } from '../../lib/client';
   import { track } from '../../lib/analytics';
+  import { readI18n } from '../../i18n/client';
+  import { t } from '../../i18n/format';
   import { buildKey, challengeUrl, costOfBuild, readChallenge, type Build, type Challenge } from './challenge';
-  import { GEAR_COST, MONEY, NO_GEAR, STRENGTHS, bar, colOf, costOf, floorOf, joint, keyOf, kindOf, type Bar, type Gear, type Shake, type Strength } from './logic';
+  import { GEAR_COST, MONEY, NO_GEAR, STRENGTHS, bar, colOf, costOf, floorOf, joint, keyOf, kindOf, type Bar, type Gear, type Shake } from './logic';
   import { SITES, SITE_IDS, tidy, type SiteId } from './sites';
   import type { Stage, Status } from './stage';
   import type { Verdict } from './physics';
-
-  const NAMES: Record<Strength, string> = { '4': '4 級', '5-': '5 弱', '5+': '5 強', '6-': '6 弱', '6+': '6 強', '7': '7 級' };
-  const SHAKE: Record<Shake, { name: string; how: string }> = { slow: { name: '慢搖', how: '大幅擺' }, fast: { name: '快搖', how: '小幅抖' } };
-  /** What is odd about each building, said before its first run. */
-  const TRAITS: Record<SiteId, string> = {
-    shop: '一樓是店面，只有兩排柱子。',
-    bridge: '三根橋墩，長短都不一樣。',
-    pyramid: '越往上越大，腳只有一點點。',
-    neighbors: '兩棟都很瘦，又靠得很近。',
-    tower: '五層樓，只有兩格寬。',
-    water: '最重的水都在最上面。',
-  };
+  import type { Strings } from './i18n';
 
   const root = $('[data-tool="earthquake-simulator"]');
+  const { locale, s } = readI18n<Strings['client']>(root);
   const stageEl = $('#eq-stage', root);
   const shakes = [...root.querySelectorAll<HTMLButtonElement>('[data-shake]')];
   const back = $<HTMLButtonElement>('#eq-back', root);
@@ -122,10 +130,15 @@ const PICKS: Record<SiteId, { name: string; icon: string }> = {
   const money = $('#eq-money', root);
   const bestEl = $('#eq-best', root);
   const sound = $<HTMLButtonElement>('#eq-sound', root);
+  /** A picture of the first building. */
+  const poster = $('#eq-poster', root);
   const steps = STRENGTHS.map(() => document.createElement('i'));
   $('#eq-steps', root).replaceChildren(...steps);
 
   let stage: Stage | null = null;
+  let booting: Promise<void> | null = null;
+  /** Pressed before the 3D stage was there: starts as soon as it is. */
+  let queued: Shake | null = null;
   let sfx: typeof import('./sfx') | null = null;
   /** How far the player has got with each building. */
   interface Game {
@@ -137,11 +150,13 @@ const PICKS: Record<SiteId, { name: string; icon: string }> = {
     /** The least it took to stand both, or null. */
     least: number | null;
     last: Verdict | null;
+    /** What broke first in that run. */
+    broke: string;
     /** What the last run taught, until something is changed. */
     lesson: string;
   }
-  const fresh = (s: SiteId): Build => ({ bars: SITES[s].start, gear: NO_GEAR });
-  const games = Object.fromEntries(SITE_IDS.map((s): [SiteId, Game] => [s, { now: fresh(s), past: [], runs: 0, tried: new Map(), least: null, last: null, lesson: '' }])) as Record<SiteId, Game>;
+  const fresh = (to: SiteId): Build => ({ bars: SITES[to].start, gear: NO_GEAR });
+  const games = Object.fromEntries(SITE_IDS.map((k): [SiteId, Game] => [k, { now: fresh(k), past: [], runs: 0, tried: new Map(), least: null, last: null, broke: '', lesson: '' }])) as Record<SiteId, Game>;
   let id: SiteId = SITE_IDS[0];
   let game = games[id];
   let shake: Shake = 'slow';
@@ -154,10 +169,9 @@ const PICKS: Record<SiteId, { name: string; icon: string }> = {
   const left = () => MONEY - spent();
   const gears = [...root.querySelectorAll<HTMLButtonElement>('[data-gear]')];
   const picks = [...root.querySelectorAll<HTMLButtonElement>('[data-site]')];
-  const titleOf = (s: SiteId) => picks.find((b) => b.dataset.site === s)!.textContent!.trim();
   /** Taking bars out is free, so a design can cost nothing. */
-  const paid = (n: number) => (n ? `花 $${n}` : '沒花錢');
-  const beat = (n: number) => (n ? '你能更省嗎？' : '你做得到嗎？');
+  const paid = (n: number) => (n ? t(s.paid, { n }) : s.paidNone);
+  const beat = (n: number) => (n ? s.beat : s.match);
   const rival = () => (friend?.site === id ? friend : null);
   /** Looking at the friend's design is not beating it. */
   const copied = () => !!rival()?.seen && buildKey(game.now) === buildKey(rival()!);
@@ -167,26 +181,26 @@ const PICKS: Record<SiteId, { name: string; icon: string }> = {
     if (!game.tried.has(key)) game.tried.set(key, {});
     return game.tried.get(key)!;
   }
-  const stood = (s: Shake) => tried()[s] === STRENGTHS.length;
+  const stood = (k: Shake) => tried()[k] === STRENGTHS.length;
   /** The next building that has not stood both yet. */
-  const nextUp = () => [...SITE_IDS.slice(SITE_IDS.indexOf(id) + 1), ...SITE_IDS.slice(0, SITE_IDS.indexOf(id))].find((s) => games[s].least === null) ?? null;
+  const nextUp = () => [...SITE_IDS.slice(SITE_IDS.indexOf(id) + 1), ...SITE_IDS.slice(0, SITE_IDS.indexOf(id))].find((k) => games[k].least === null) ?? null;
 
   function unsupported() {
-    stageEl.classList.remove('is-loading');
+    stageEl.classList.remove('is-loading', 'is-fetching');
     stageEl.classList.add('is-off');
     $('#eq-unsupported', root).hidden = false;
     for (const b of [...shakes, undo, reset, ...gears]) b.disabled = true;
   }
 
-  /** "1 樓左邊的柱子" */
+  /** "the left column on floor 1" */
   function nameOf(m: Bar): string {
-    const kind = { column: id === 'bridge' ? '橋墩' : '柱子', beam: '橫樑', brace: '斜撐' }[kindOf(m)];
+    const of = kindOf(m);
+    const kind = s.kinds[of === 'column' && id === 'bridge' ? 'pier' : of];
     const mid = (colOf(m.a) + colOf(m.b)) / 2 - (SITES[id].lines - 1) / 2;
-    const side = Math.abs(mid) < 0.3 ? '中間' : mid < 0 ? '左邊' : '右邊';
-    if (id === 'bridge') return `${side}的${kind}`;
+    const at = Math.abs(mid) < 0.3 ? 'mid' : mid < 0 ? 'left' : 'right';
     const floor = Math.min(SITES[id].floors, floorOf(m.a) + 1);
-    if (id === 'neighbors' && side !== '中間') return `${side}那棟 ${floor} 樓的${kind}`;
-    return id === 'water' ? `第 ${floor} 層${side}的${kind}` : `${floor} 樓${side}的${kind}`;
+    const form = id === 'bridge' ? s.partBridge : id === 'neighbors' && at !== 'mid' ? s.partHouses : id === 'water' ? s.partWater : s.part;
+    return t(form, { floor, kind, side: s.sides[at] });
   }
 
   function say(text: string, warn = false) {
@@ -196,11 +210,11 @@ const PICKS: Record<SiteId, { name: string; icon: string }> = {
 
   function idleHint() {
     const r = rival();
-    if (copied()) say('這是朋友的蓋法。按「上一步」回到你的。');
-    else if (r?.fresh) say(`朋友${paid(r.cost)}，就讓它撐過 7 級地震。\n${beat(r.cost)}`);
-    else if (badLink) say('這個挑戰連結不完整。先自己玩玩看吧！');
-    else if (game.runs === 0) say(`${TRAITS[id]}選一種搖法看看。`);
-    else say(game.lesson || '點兩個圓點接一根，點鋼條就拆掉。');
+    if (copied()) say(s.lookingAt);
+    else if (r?.fresh) say(`${t(s.fromFriend, { friend: paid(r.cost), n: r.cost })}\n${beat(r.cost)}`);
+    else if (badLink) say(s.badLink);
+    else if (game.runs === 0) say(s.traits[id] + s.pickShake);
+    else say(game.lesson || s.idle);
   }
 
   function warn(text: string) {
@@ -225,22 +239,21 @@ const PICKS: Record<SiteId, { name: string; icon: string }> = {
     const r = rival();
     peek.hidden = status !== 'done' || !r || r.seen || !(passed || (game.last?.fell && game.runs >= 4));
     dare.hidden = !passed || copied();
-    dare.textContent = r && spent() < r.cost ? '挑戰回去' : '挑戰朋友';
+    dare.textContent = r && spent() < r.cost ? s.dareBack : s.dare;
     halt.hidden = status !== 'shaking';
     back.hidden = status !== 'done';
-    back.textContent = game.last?.fell ? '回去補強' : '回去改';
+    back.textContent = game.last?.fell ? s.fix : s.change;
     next.hidden = !passed || !peek.hidden || nextUp() === null;
     for (const b of shakes) {
-      const s = b.dataset.shake as Shake;
-      const held = tried()[s];
-      b.disabled = !stage;
-      b.hidden = status === 'shaking' || (status === 'done' && (passed || s === shake));
-      b.querySelector('b')!.textContent = (status === 'done' ? '換' : '') + SHAKE[s].name;
-      b.querySelector('small')!.textContent = held === undefined ? SHAKE[s].how : held === STRENGTHS.length ? '✓ 沒倒' : held ? `撐過 ${NAMES[STRENGTHS[held - 1]]}` : '馬上倒';
+      const k = b.dataset.shake as Shake;
+      const held = tried()[k];
+      b.hidden = status === 'shaking' || (status === 'done' && (passed || k === shake));
+      b.querySelector('b')!.textContent = (status === 'done' ? s.others : s.shakes)[k];
+      b.querySelector('small')!.textContent = held === undefined ? s.how[k] : held === STRENGTHS.length ? s.stood : held ? t(s.held, { level: s.levels[STRENGTHS[held - 1]] }) : s.fellAtOnce;
       b.classList.toggle('is-stood', held === STRENGTHS.length);
     }
-    $('#eq-level-label', root).textContent = status === 'build' ? '震度' : SHAKE[shake].name;
-    $('#eq-best-label', root).textContent = r ? '朋友' : '最省';
+    $('#eq-level-label', root).textContent = status === 'build' ? s.level : s.shakes[shake];
+    $('#eq-best-label', root).textContent = r ? s.friend : s.best;
     bestEl.textContent = r ? `$${r.cost}` : game.least === null ? '–' : `$${game.least}`;
     for (const b of gears) {
       const kind = b.dataset.gear as keyof Gear;
@@ -248,7 +261,6 @@ const PICKS: Record<SiteId, { name: string; icon: string }> = {
       b.setAttribute('aria-pressed', String(game.now.gear[kind]));
     }
     for (const b of picks) {
-      b.disabled = !stage;
       b.setAttribute('aria-pressed', String(b.dataset.site === id));
       b.classList.toggle('is-won', games[b.dataset.site as SiteId].least !== null);
     }
@@ -264,23 +276,24 @@ const PICKS: Record<SiteId, { name: string; icon: string }> = {
     idleHint();
   }
 
-  function setStatus(s: Status, v: Verdict | null) {
+  function setStatus(now: Status, v: Verdict | null) {
     window.clearTimeout(flash);
-    result.hidden = s !== 'done';
-    if (s === 'shaking') {
+    result.hidden = now !== 'done';
+    if (now === 'shaking') {
       game.runs++;
+      track('quake_run', { method: shake, item_id: id });
       badLink = false;
       if (rival()) rival()!.fresh = false;
       levelEl.textContent = '–';
       for (const i of steps) i.className = '';
-      say('顏色越紅，那根越吃力。');
+      say(s.watch);
     }
-    if (s === 'done' && v) {
+    if (now === 'done' && v) {
       game.last = v;
       tried()[shake] = v.survived;
-      const down = id === 'bridge' ? '橋垮了！' : '倒了！';
+      const down = id === 'bridge' ? s.down.bridge : s.down.building;
       result.dataset.win = String(!v.fell);
-      const held = v.survived ? NAMES[STRENGTHS[v.survived - 1]] : '';
+      const level = v.survived ? s.atLevel[STRENGTHS[v.survived - 1]] : '';
       const other: Shake = shake === 'slow' ? 'fast' : 'slow';
       const both = !v.fell && stood(other);
       const r = rival();
@@ -289,24 +302,24 @@ const PICKS: Record<SiteId, { name: string; icon: string }> = {
         game.least = Math.min(game.least ?? Infinity, spent());
         if (r) track('quake_challenge', { method: ahead > 0 ? 'win' : ahead === 0 ? 'tie' : 'pass', item_id: id });
       }
-      const cheer = !r || copied() ? '過關！兩種都沒倒' : ahead > 0 ? `贏了！比朋友省 $${ahead}` : ahead === 0 ? '平手！跟朋友一樣省' : `過關！但朋友省 $${-ahead}`;
-      result.textContent = both ? cheer : !v.fell ? `${SHAKE[shake].name} 7 級也沒倒` : held ? `${down}撐過 ${held}` : `${down}連 4 級都沒撐過`;
+      const cheer = !r || copied() ? s.passed : ahead > 0 ? t(s.won, { n: ahead }) : ahead === 0 ? s.tie : t(s.dearer, { n: -ahead });
+      result.textContent = both ? cheer : !v.fell ? s.stoodOne[shake] : level ? t(s.heldTo, { down, level }) : t(s.heldNone, { down });
       const first = v.first === null ? null : game.now.bars[v.first];
       const { gear } = game.now;
-      const tease = gear.pads ? '不裝隔震墊也能過嗎？' : gear.ball ? '不吊鐵球也能過嗎？' : '能更省嗎？';
-      const broke = first ? `最先斷的是 ${nameOf(first)}。` : '連自己的重量都撐不住。';
-      if (both && copied()) game.lesson = (game.least ?? Infinity) < r!.cost ? '朋友的也撐得住，但你更省。' : '朋友的真的撐得住。換你了，能更省嗎？';
-      else if (both && r) game.lesson = `你${paid(spent())}，朋友${paid(r.cost)}。${ahead > 0 ? '換你挑戰回去！' : spent() ? '能再省一點嗎？' : '不能再省了！'}`;
-      else if (both) game.lesson = `${nextUp() ? '' : '全部過關！'}你${paid(spent())}。${spent() ? tease : '不能再省了！'}`;
-      else if (!v.fell) game.lesson = tried()[other] === undefined ? `${SHAKE[other].name}也沒倒，才算過關。` : `同一棟，${SHAKE[shake].name}沒倒，${SHAKE[other].name}卻倒了。`;
-      else game.lesson = (stood(other) ? `${SHAKE[other].name}沒倒，${SHAKE[shake].name}卻倒了！\n` : '') + broke;
+      const costs = { me: paid(spent()), friend: paid(r?.cost ?? 0) };
+      game.broke = first ? t(s.broke, { part: nameOf(first) }) : s.tooWeak;
+      if (both && copied()) game.lesson = (game.least ?? Infinity) < r!.cost ? s.friendHeldYouBeat : s.friendHeld;
+      else if (both && r) game.lesson = t(s.bothPaid, costs) + (ahead > 0 ? s.dareNow : spent() ? s.cheaper : s.cannotBeat);
+      else if (both) game.lesson = (nextUp() ? '' : s.allDone) + t(s.youPaid, costs) + (!spent() ? s.cannotBeat : gear.pads ? s.tease.pads : gear.ball ? s.tease.ball : s.tease.bars);
+      else if (!v.fell) game.lesson = tried()[other] === undefined ? s.otherToo[other] : s.onlyThis[shake];
+      else game.lesson = stood(other) ? `${s.onlyThis[other]}\n${game.broke}` : game.broke;
       say(game.lesson);
     }
-    if (s === 'build') {
+    if (now === 'build') {
       levelEl.textContent = '–';
       for (const i of steps) i.className = '';
       if (!game.last?.fell) game.lesson = '';
-      else if (game.lesson && !game.lesson.includes('補一根')) game.lesson += '點兩個圓點，在閃爍的地方補一根。';
+      else if (game.lesson) game.lesson = game.broke + s.addOne;
       idleHint();
     }
     drawDeck();
@@ -315,15 +328,23 @@ const PICKS: Record<SiteId, { name: string; icon: string }> = {
   function pick(to: SiteId) {
     id = to;
     game = games[id];
-    stage?.load(SITES[id], game.now.bars, game.now.gear);
+    poster.hidden = id !== SITE_IDS[0];
+    if (stage) return stage.load(SITES[id], game.now.bars, game.now.gear);
+    drawDeck();
+    idleHint();
   }
   for (const b of picks) b.addEventListener('click', () => pick(b.dataset.site as SiteId));
 
   for (const b of shakes) {
     b.addEventListener('click', () => {
-      stage?.stop();
       shake = b.dataset.shake as Shake;
-      stage?.start(shake);
+      if (!stage) {
+        queued = shake;
+        stageEl.classList.add('is-fetching');
+        return void boot();
+      }
+      stage.stop();
+      stage.start(shake);
     });
   }
   for (const b of [back, halt]) b.addEventListener('click', () => stage?.stop());
@@ -342,7 +363,7 @@ const PICKS: Record<SiteId, { name: string; icon: string }> = {
   });
   dare.addEventListener('click', async () => {
     const url = challengeUrl(location.origin + location.pathname, id, game.now);
-    const text = `我${paid(spent())}，就讓「${titleOf(id)}」撐過 7 級地震。${beat(spent())}`;
+    const text = `${t(s.message, { me: paid(spent()), name: s.titles[id] })}${locale === 'en' ? ' ' : ''}${beat(spent())}`;
     const sent = (method: string) => track('share', { method, content_type: 'challenge', item_id: id });
     if (typeof navigator.share === 'function') {
       try {
@@ -354,7 +375,7 @@ const PICKS: Record<SiteId, { name: string; icon: string }> = {
       }
     }
     if (!(await copyText(`${text} ${url}`, { track: false }))) return;
-    flashButton(dare, '已複製連結');
+    flashButton(dare, s.copied);
     sent('copy');
   });
   undo.addEventListener('click', () => {
@@ -378,7 +399,7 @@ const PICKS: Record<SiteId, { name: string; icon: string }> = {
       if (stage?.status !== 'build') stage?.stop();
       if (on && GEAR_COST[kind] > left()) {
         sfx?.no();
-        return warn(`${b.textContent!.trim().split(/\s/)[0]}要 $${GEAR_COST[kind]}，預算不夠。先拆掉別的。`);
+        return warn(t(s.noMoneyGear, { name: s.gear[kind], n: GEAR_COST[kind] }));
       }
       if (on) sfx?.place();
       else sfx?.remove();
@@ -391,24 +412,30 @@ const PICKS: Record<SiteId, { name: string; icon: string }> = {
     sfx?.setMuted(!on);
   });
 
-  async function boot() {
+  /** Loads the 3D stage, once. */
+  const boot = () => (booting ??= start());
+
+  async function start() {
+    let first = id;
     try {
       const [mod, fx] = await Promise.all([import('./stage'), import('./sfx')]);
       sfx = fx;
+      sfx.setMuted(sound.getAttribute('aria-pressed') !== 'true');
+      first = id;
       stage = await mod.Stage.create(
         stageEl,
         $<HTMLCanvasElement>('#eq-canvas', root),
         {
           status: setStatus,
           level(i) {
-            if (i >= 0 && i < STRENGTHS.length) levelEl.textContent = NAMES[STRENGTHS[i]];
+            if (i >= 0 && i < STRENGTHS.length) levelEl.textContent = s.levels[STRENGTHS[i]];
             steps.forEach((el, k) => (el.className = k < i ? 'is-past' : k === i ? 'is-on' : ''));
           },
           place(m) {
             const build = { ...game.now, bars: [...game.now.bars, m] };
             if (costOfBuild(id, build) > MONEY) {
               sfx?.no();
-              return warn(`這根要 $${costOf(m)}，預算不夠。先拆掉別的。`);
+              return warn(t(s.noMoneyBar, { n: costOf(m) }));
             }
             sfx?.place();
             change(build);
@@ -419,7 +446,7 @@ const PICKS: Record<SiteId, { name: string; icon: string }> = {
           },
           pick(j) {
             if (j === null) idleHint();
-            else say(`再點一個藍色圓點。短的 $100，斜的 $140，長的 $${costOf(bar(joint(0, 0), joint(1, 2)))}。`);
+            else say(t(s.secondDot, { long: costOf(bar(joint(0, 0), joint(1, 2))) }));
           },
           lost: unsupported,
         },
@@ -430,9 +457,12 @@ const PICKS: Record<SiteId, { name: string; icon: string }> = {
       console.error(err);
       return unsupported();
     }
-    stageEl.classList.remove('is-loading');
+    stageEl.classList.remove('is-loading', 'is-fetching');
+    // Another one was picked while this was loading.
+    if (id !== first) stage.load(SITES[id], game.now.bars, game.now.gear);
     if (import.meta.env.DEV) Object.assign(window, { eq: { stage, bars: () => game.now.bars, set: change, pick } });
     drawDeck();
+    if (queued) stage.start(queued);
   }
 
   /** A friend's link opens on the same building, as it starts. */
@@ -452,9 +482,16 @@ const PICKS: Record<SiteId, { name: string; icon: string }> = {
   });
 
   openLink();
+  poster.hidden = id !== SITE_IDS[0];
   drawDeck();
   idleHint();
-  void boot();
+  for (const ev of ['pointerdown', 'keydown']) root.addEventListener(ev, () => void boot(), { once: true });
+  const saving = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
+  const idle = () => ('requestIdleCallback' in window ? requestIdleCallback(() => void boot(), { timeout: 2000 }) : setTimeout(boot, 200));
+  if (!saving) {
+    if (document.readyState === 'complete') idle();
+    else window.addEventListener('load', idle, { once: true });
+  }
 </script>
 
 <style is:global>
@@ -520,7 +557,7 @@ const PICKS: Record<SiteId, { name: string; icon: string }> = {
     border-radius: 11px;
     background: none;
     color: var(--dim);
-    font-size: 12px;
+    font-size: min(12px, 3.45cqi);
     font-weight: 600;
     line-height: 1.3;
     white-space: nowrap;
@@ -555,7 +592,7 @@ const PICKS: Record<SiteId, { name: string; icon: string }> = {
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 8px;
+    gap: 6px;
     padding-bottom: 5px;
   }
   .eq-cell + .eq-cell {
@@ -621,17 +658,29 @@ const PICKS: Record<SiteId, { name: string; icon: string }> = {
   .eq-stage:is(.is-loading, .is-off) > :is(.eq-canvas, .eq-sound) {
     visibility: hidden;
   }
+  .eq-poster img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .eq-stage:not(.is-loading) .eq-poster {
+    display: none;
+  }
   .eq-loading {
     position: absolute;
     inset: 0;
-    display: grid;
+    display: none;
     place-items: center;
     align-content: center;
     gap: 14px;
     font-size: 15px;
+    background: rgb(10 14 20 / 0.55);
   }
-  .eq-stage:not(.is-loading) .eq-loading {
-    display: none;
+  .eq-stage.is-fetching .eq-loading,
+  .eq-stage.is-loading .eq-poster[hidden] + .eq-loading {
+    display: grid;
   }
   .eq-spinner {
     width: 34px;
@@ -652,6 +701,8 @@ const PICKS: Record<SiteId, { name: string; icon: string }> = {
     display: grid;
     place-items: center;
     margin: 0;
+    padding: 0 24px;
+    text-align: center;
   }
   .eq .eq-sound {
     position: absolute;
@@ -683,6 +734,8 @@ const PICKS: Record<SiteId, { name: string; icon: string }> = {
     font-size: clamp(17px, 5cqi, 22px);
     font-weight: 800;
     text-align: center;
+    text-wrap: balance;
+    word-break: keep-all;
     pointer-events: none;
     animation: eq-pop 0.35s cubic-bezier(0.2, 1.5, 0.4, 1);
   }
@@ -737,7 +790,7 @@ const PICKS: Record<SiteId, { name: string; icon: string }> = {
     min-height: 54px;
     margin: 0;
     padding: 5px 14px;
-    font-size: 15px;
+    font-size: min(15px, 4.25cqi);
     line-height: 1.4;
     text-align: center;
     text-wrap: balance;
@@ -791,6 +844,10 @@ const PICKS: Record<SiteId, { name: string; icon: string }> = {
     line-height: 1.25;
     white-space: nowrap;
   }
+  /* After a run the side keys are gone and the buttons share the row by how long their words are. */
+  .eq #eq-undo[hidden] ~ .eq-go {
+    flex: 1 1 auto;
+  }
   .eq-go span {
     display: flex;
     align-items: center;
@@ -826,6 +883,12 @@ const PICKS: Record<SiteId, { name: string; icon: string }> = {
     border-top: 1px solid var(--line);
     font-size: 12px;
     color: var(--dim);
+  }
+  /* ゆらゆら and ガタガタ say it without the wave. */
+  @container (max-width: 420px) {
+    .eq-go svg:lang(ja) {
+      display: none;
+    }
   }
   @container (min-width: 560px) {
     .eq .eq-side-key {

@@ -59,7 +59,7 @@ export default defineTool({
       a: 'ブラウザの仕様で、画面かボタンを一度押すまで音は鳴りません。それでも鳴らない場合は、右上のスピーカーボタンがオフになっていないか、スマホがマナーモードになっていないか確認してください。',
     },
   ],
-  related: ['vacuum-chamber', 'cps-test', 'spin-wheel'],
+  related: ['vacuum-chamber', 'earthquake-simulator', 'spin-wheel'],
   priority: 40,
   updated: '2026-12-07',
 });

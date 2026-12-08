@@ -68,7 +68,7 @@ export default defineTool({
       a: '瀏覽器規定要先點一下畫面或按鈕才能播放聲音。請確認右上角的喇叭按鈕沒有關閉，手機也沒有切到靜音模式。如果你放的是鬧鐘，抽到後面聽不到才是對的。',
     },
   ],
-  related: ['crush-simulator', 'decibel-meter', 'reaction-test'],
+  related: ['crush-simulator', 'earthquake-simulator', 'decibel-meter'],
   priority: 40,
   updated: '2026-12-08',
 });

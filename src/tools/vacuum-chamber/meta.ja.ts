@@ -64,7 +64,7 @@ export default defineTool({
       a: 'ブラウザの仕様で、画面かボタンを一度押すまで音は鳴りません。右上のスピーカーボタンとスマホのマナーモードも確認してください。目覚まし時計の場合は、途中で聞こえなくなるのが正解です。',
     },
   ],
-  related: ['crush-simulator', 'reaction-test', 'spin-wheel'],
+  related: ['crush-simulator', 'earthquake-simulator', 'reaction-test'],
   priority: 40,
   updated: '2026-12-08',
 });

@@ -70,7 +70,7 @@ export default defineTool({
       a: '壓到底後按「再壓一次」或「換新的」，就會放上一個全新的物體，可以一直重來。',
     },
   ],
-  related: ['vacuum-chamber', 'cps-test', 'spin-wheel'],
+  related: ['vacuum-chamber', 'earthquake-simulator', 'spin-wheel'],
   priority: 40,
   updated: '2026-12-07',
 });

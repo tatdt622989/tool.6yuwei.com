@@ -64,7 +64,7 @@ export default defineTool({
       a: 'Browsers only play sound after you tap or click something. Check the speaker button at the top right and your phone’s silent switch. If you picked the alarm clock, going silent is the whole point.',
     },
   ],
-  related: ['crush-simulator', 'reaction-test', 'spin-wheel'],
+  related: ['crush-simulator', 'earthquake-simulator', 'reaction-test'],
   priority: 40,
   updated: '2026-12-08',
 });
