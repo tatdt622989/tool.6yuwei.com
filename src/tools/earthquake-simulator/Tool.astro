@@ -1,18 +1,40 @@
 ---
-// Prototype: build a house on a shaking table and see how hard a quake it stands. One house, one quake, Chinese only.
+// Prototype: brace a building on a shaking table and see how hard a quake it stands. Six buildings, Chinese only.
+import { SITE_IDS, type SiteId } from './sites';
+
+const PICKS: Record<SiteId, { name: string; icon: string }> = {
+  shop: { name: '店面屋', icon: 'M5 21V5h14v16M5 10.3h14M5 15.6h14M12 5v10.6' },
+  bridge: { name: '山谷橋', icon: 'M2 7h20M2 12h4l1.5 9h9L18 16h4M5 7v5M12 7v14M19 7v9' },
+  pyramid: { name: '倒金字塔', icon: 'M2 4h20M5 10h14M8.5 16h7M5 4v6M19 4v6M9.5 10v11M14.5 10v11' },
+  neighbors: { name: '隔壁棟', icon: 'M3 21V4h7v17M3 9.7h7M3 15.3h7M14 21V9.7h7V21M14 15.3h7' },
+  tower: { name: '細長樓', icon: 'M8 21V3h8v18M8 7.5h8M8 12h8M8 16.5h8M12 3v18' },
+  water: { name: '水塔', icon: 'M12 2.5a5 5 0 1 1 0 10 5 5 0 0 1 0-10M6.5 13h11M8 13v8M16 13v8M8 17h8' },
+};
 ---
 
 <div class="tool eq" data-tool="earthquake-simulator">
+  <div class="eq-picks" id="eq-picks" role="group" aria-label="選一個來搖">
+    {
+      SITE_IDS.map((id, i) => (
+        <button type="button" data-site={id} aria-pressed={i === 0 ? 'true' : 'false'}>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d={PICKS[id].icon} />
+          </svg>
+          <span>{PICKS[id].name}</span>
+        </button>
+      ))
+    }
+  </div>
   <div class="eq-display" aria-live="off">
     <div class="eq-cell"><span class="eq-label">震度</span><strong id="eq-level">–</strong></div>
-    <div class="eq-cell"><span class="eq-label">剩下預算</span><strong id="eq-money"></strong></div>
-    <div class="eq-cell"><span class="eq-label">最好成績</span><strong id="eq-best">–</strong></div>
+    <div class="eq-cell"><span class="eq-label">剩下</span><strong id="eq-money"></strong></div>
+    <div class="eq-cell"><span class="eq-label">最佳</span><strong id="eq-best">–</strong></div>
     <span class="eq-steps" id="eq-steps" aria-hidden="true"></span>
   </div>
 
   <div class="eq-stage is-loading" id="eq-stage">
-    <div class="eq-loading" aria-live="polite"><span class="eq-spinner" aria-hidden="true"></span>載入 3D 房子中</div>
-    <canvas class="eq-canvas" id="eq-canvas" role="img" aria-label="震動台上的三層樓房子"></canvas>
+    <div class="eq-loading" aria-live="polite"><span class="eq-spinner" aria-hidden="true"></span>載入 3D 模型中</div>
+    <canvas class="eq-canvas" id="eq-canvas" role="img" aria-label="震動台上的建築"></canvas>
     <button class="eq-sound" type="button" id="eq-sound" aria-pressed="true" aria-label="聲音" title="聲音">
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"></path>
@@ -29,29 +51,40 @@
   <div class="eq-deck">
     <button class="eq-side-key" type="button" id="eq-undo" disabled>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"></path></svg>
-      上一步
+      <span id="eq-undo-text">上一步</span>
     </button>
     <button class="eq-go" type="button" id="eq-go" data-state="build" disabled>開始搖</button>
     <button class="eq-side-key" type="button" id="eq-reset" disabled>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 5l8 6.5M6.5 10v9h11v-9"></path></svg>
-      原本的房子
+      原本的樣子
     </button>
   </div>
-  <p class="eq-note">這是簡化的模型，只能用來玩，不能判斷真的房子安不安全。</p>
+  <p class="eq-note">簡化的模型，只能用來玩，不能判斷真的房子安不安全。</p>
 </div>
 
 <script>
   import { $ } from '../../lib/client';
-  import { BUDGET, FLOORS, HOUSE, STRENGTHS, colOf, costOf, floorOf, keyOf, kindOf, lengthOf, totalCost, weakHouse, type Bar, type Strength } from './logic';
+  import { STRENGTHS, bar, colOf, costOf, floorOf, joint, keyOf, kindOf, totalCost, type Bar, type Strength } from './logic';
+  import { SITES, SITE_IDS, type SiteId } from './sites';
   import type { Stage, Status } from './stage';
   import type { Verdict } from './physics';
 
   const NAMES: Record<Strength, string> = { '4': '4 級', '5-': '5 弱', '5+': '5 強', '6-': '6 弱', '6+': '6 強', '7': '7 級' };
+  /** What is odd about each building, said before its first run. */
+  const TRAITS: Record<SiteId, string> = {
+    shop: '一樓是店面，只有兩排柱子。',
+    bridge: '三根橋墩，長短都不一樣。',
+    pyramid: '越往上越大，腳只有一點點。',
+    neighbors: '兩棟都很瘦，又靠得很近。',
+    tower: '五層樓，只有兩格寬。',
+    water: '最重的水都在最上面。',
+  };
 
   const root = $('[data-tool="earthquake-simulator"]');
   const stageEl = $('#eq-stage', root);
   const go = $<HTMLButtonElement>('#eq-go', root);
   const undo = $<HTMLButtonElement>('#eq-undo', root);
+  const undoText = $('#eq-undo-text', root);
   const reset = $<HTMLButtonElement>('#eq-reset', root);
   const hint = $('#eq-hint', root);
   const result = $('#eq-result', root);
@@ -64,16 +97,21 @@
 
   let stage: Stage | null = null;
   let sfx: typeof import('./sfx') | null = null;
-  let bars: Bar[] = weakHouse();
-  const past: Bar[][] = [];
-  let runs = 0;
-  let best = -1;
-  let last: Verdict | null = null;
-  /** What the last run taught, until the house is changed. */
-  let lesson = '';
+  /** How far the player has got with each building. */
+  const games = Object.fromEntries(SITE_IDS.map((id) => [id, { bars: SITES[id].start, past: [] as Bar[][], runs: 0, best: -1, last: null as Verdict | null, lesson: '' }])) as Record<
+    SiteId,
+    { bars: Bar[]; past: Bar[][]; runs: number; best: number; last: Verdict | null; /** What the last run taught, until something is changed. */ lesson: string }
+  >;
+  let id: SiteId = SITE_IDS[0];
+  let game = games[id];
   let flash = 0;
 
-  const left = () => BUDGET - totalCost(bars);
+  const left = () => SITES[id].budget - totalCost(game.bars);
+  const picks = [...root.querySelectorAll<HTMLButtonElement>('[data-site]')];
+  const titleOf = (s: SiteId) => picks.find((b) => b.dataset.site === s)!.textContent!.trim();
+  /** The next building that has not stood through everything yet. */
+  const nextUp = () => [...SITE_IDS.slice(SITE_IDS.indexOf(id) + 1), ...SITE_IDS.slice(0, SITE_IDS.indexOf(id))].find((s) => games[s].best < STRENGTHS.length) ?? null;
+  const won = () => stage?.status === 'done' && !game.last?.fell;
 
   function unsupported() {
     stageEl.classList.remove('is-loading');
@@ -84,10 +122,13 @@
 
   /** "1 樓左邊的柱子" */
   function nameOf(m: Bar): string {
-    const kind = { column: '柱子', beam: '橫樑', brace: '斜撐' }[kindOf(m)];
-    const mid = (colOf(m.a) + colOf(m.b)) / 2 - (HOUSE[0] + HOUSE[1]) / 2;
+    const kind = { column: id === 'bridge' ? '橋墩' : '柱子', beam: '橫樑', brace: '斜撐' }[kindOf(m)];
+    const mid = (colOf(m.a) + colOf(m.b)) / 2 - (SITES[id].lines - 1) / 2;
     const side = Math.abs(mid) < 0.3 ? '中間' : mid < 0 ? '左邊' : '右邊';
-    return `${Math.min(FLOORS, floorOf(m.a) + 1)} 樓${side}的${kind}`;
+    if (id === 'bridge') return `${side}的${kind}`;
+    const floor = Math.min(SITES[id].floors, floorOf(m.a) + 1);
+    if (id === 'neighbors' && side !== '中間') return `${side}那棟 ${floor} 樓的${kind}`;
+    return id === 'water' ? `第 ${floor} 層${side}的${kind}` : `${floor} 樓${side}的${kind}`;
   }
 
   function say(text: string, warn = false) {
@@ -96,8 +137,8 @@
   }
 
   function idleHint() {
-    if (runs === 0) say('先按「開始搖」，看這棟房子撐到幾級。');
-    else say(lesson || '點兩個圓點，接上一根鋼條；點一下鋼條就拆掉。');
+    if (game.runs === 0) say(`${TRAITS[id]}先搖一次看看。`);
+    else say(game.lesson || '點兩個圓點接一根，點鋼條就拆掉。');
   }
 
   function warn(text: string) {
@@ -113,18 +154,26 @@
   function drawDeck() {
     const status = stage?.status ?? 'build';
     money.textContent = `$${left()}`;
-    undo.disabled = !stage || status !== 'build' || !past.length;
+    // After a win this key goes back to the same building, and the big one goes on to the next.
+    undoText.textContent = won() ? '回去改' : '上一步';
+    undo.disabled = !stage || !(won() || (status === 'build' && game.past.length));
     reset.disabled = !stage || status !== 'build';
     go.disabled = !stage;
     go.dataset.state = status;
-    go.textContent = status === 'build' ? '開始搖' : status === 'shaking' ? '停下來' : last?.fell ? '回去補強' : '再蓋一次';
+    go.textContent = status === 'build' ? '開始搖' : status === 'shaking' ? '停下來' : game.last?.fell ? '回去補強' : nextUp() ? '下一個' : '再蓋一次';
+    bestEl.textContent = game.best > 0 ? NAMES[STRENGTHS[game.best - 1]] : '–';
+    for (const b of picks) {
+      b.disabled = !stage;
+      b.setAttribute('aria-pressed', String(b.dataset.site === id));
+      b.classList.toggle('is-won', games[b.dataset.site as SiteId].best === STRENGTHS.length);
+    }
   }
 
   function change(next: Bar[]) {
-    past.push(bars);
-    bars = next;
-    lesson = '';
-    stage?.setBars(bars);
+    game.past.push(game.bars);
+    game.bars = next;
+    game.lesson = '';
+    stage?.setBars(next);
     drawDeck();
     idleHint();
   }
@@ -133,47 +182,59 @@
     window.clearTimeout(flash);
     result.hidden = s !== 'done';
     if (s === 'shaking') {
-      runs++;
+      game.runs++;
       levelEl.textContent = '–';
       for (const i of steps) i.className = '';
       say('顏色越紅，那根越吃力。');
     }
     if (s === 'done' && v) {
-      last = v;
-      best = Math.max(best, v.survived);
-      if (best > 0) bestEl.textContent = NAMES[STRENGTHS[best - 1]];
+      game.last = v;
+      game.best = Math.max(game.best, v.survived);
+      const down = id === 'bridge' ? '橋垮了！' : '倒了！';
       result.dataset.win = String(!v.fell);
       const held = v.survived ? NAMES[STRENGTHS[v.survived - 1]] : '';
-      result.textContent = !v.fell ? '成功！7 級也沒倒' : held ? `倒了！撐過 ${held}` : '倒了！還沒撐過 4 級';
-      const first = v.first === null ? null : bars[v.first];
-      lesson = !v.fell ? `花了 $${totalCost(bars)}。能不能更省？` : first ? `最先斷的是 ${nameOf(first)}。` : '房子連自己的重量都撐不住。';
-      say(lesson);
+      result.textContent = !v.fell ? `成功！7 級也沒${id === 'bridge' ? '垮' : '倒'}` : held ? `${down}撐過 ${held}` : `${down}連 4 級都沒撐過`;
+      const first = v.first === null ? null : game.bars[v.first];
+      const next = nextUp();
+      game.lesson = !v.fell ? `預算還剩 $${left()}。${next ? `下一個是${titleOf(next)}。` : '全部過關！'}` : first ? `最先斷的是 ${nameOf(first)}。` : '連自己的重量都撐不住。';
+      say(game.lesson);
     }
     if (s === 'build') {
       levelEl.textContent = '–';
       for (const i of steps) i.className = '';
-      if (lesson && last?.fell) lesson += '點兩個圓點，在閃爍的地方補一根。';
+      if (!game.last?.fell) game.lesson = '';
+      else if (game.lesson && !game.lesson.includes('補一根')) game.lesson += '點兩個圓點，在閃爍的地方補一根。';
       idleHint();
     }
     drawDeck();
   }
 
+  function pick(next: SiteId) {
+    id = next;
+    game = games[id];
+    stage?.load(SITES[id], game.bars);
+  }
+  for (const b of picks) b.addEventListener('click', () => pick(b.dataset.site as SiteId));
+
   go.addEventListener('click', () => {
     if (!stage) return;
-    if (stage.status === 'build') stage.start();
+    const next = won() && nextUp();
+    if (next) pick(next);
+    else if (stage.status === 'build') stage.start();
     else stage.stop();
   });
   undo.addEventListener('click', () => {
-    const was = past.pop();
+    if (won()) return stage!.stop();
+    const was = game.past.pop();
     if (!was) return;
-    bars = was;
-    stage?.setBars(bars);
+    game.bars = was;
+    stage?.setBars(was);
     sfx?.remove();
     drawDeck();
   });
   reset.addEventListener('click', () => {
     stage?.forget();
-    change(weakHouse());
+    change(SITES[id].start);
   });
   sound.addEventListener('click', () => {
     const on = sound.getAttribute('aria-pressed') !== 'true';
@@ -200,26 +261,27 @@
               return warn(`這根要 $${costOf(m)}，預算不夠。先拆掉別的。`);
             }
             sfx?.place();
-            change([...bars, m]);
+            change([...game.bars, m]);
           },
           remove(m) {
             sfx?.remove();
-            change(bars.filter((b) => keyOf(b) !== keyOf(m)));
+            change(game.bars.filter((b) => keyOf(b) !== keyOf(m)));
           },
           pick(j) {
             if (j === null) idleHint();
-            else say(`再點一個藍色圓點。短的 $100，斜的 $140，長的 $${costOf({ a: 0, b: 13 })}。`);
+            else say(`再點一個藍色圓點。短的 $100，斜的 $140，長的 $${costOf(bar(joint(0, 0), joint(1, 2)))}。`);
           },
           lost: unsupported,
         },
-        bars,
+        SITES[id],
+        game.bars,
       );
     } catch (err) {
       console.error(err);
       return unsupported();
     }
     stageEl.classList.remove('is-loading');
-    if (import.meta.env.DEV) Object.assign(window, { eq: { stage, bars: () => bars, set: change, lengthOf } });
+    if (import.meta.env.DEV) Object.assign(window, { eq: { stage, bars: () => game.bars, set: change, pick } });
     drawDeck();
   }
 
@@ -272,19 +334,62 @@
     stroke-linecap: round;
     stroke-linejoin: round;
   }
+  .eq-picks {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 4px;
+    padding: 8px 8px 7px;
+    background: var(--well);
+    border-bottom: 1px solid var(--line);
+  }
+  .eq .eq-picks button {
+    position: relative;
+    display: grid;
+    justify-items: center;
+    gap: 3px;
+    min-width: 0;
+    padding: 7px 0 6px;
+    border: 0;
+    border-radius: 11px;
+    background: none;
+    color: var(--dim);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.3;
+    white-space: nowrap;
+  }
+  .eq-picks svg {
+    width: 28px;
+    height: 28px;
+    stroke-width: 1.6;
+  }
+  .eq .eq-picks button[aria-pressed='true'] {
+    background: #2a3646;
+    color: #fff;
+  }
+  .eq-picks .is-won::after {
+    content: '';
+    position: absolute;
+    top: 5px;
+    right: calc(50% - 24px);
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: #1d9a52 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='m4 7.2 2.1 2.1L10 5.2' fill='none' stroke='%23fff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  }
   .eq-display {
     position: relative;
     display: grid;
     grid-template-columns: 1fr 1fr 1fr;
-    height: 74px;
+    height: 49px;
     background: var(--well);
   }
   .eq-cell {
-    display: grid;
-    align-content: center;
-    justify-items: center;
-    gap: 1px;
-    padding-bottom: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding-bottom: 5px;
   }
   .eq-cell + .eq-cell {
     border-left: 1px solid var(--line);
@@ -295,9 +400,8 @@
     color: var(--dim);
   }
   .eq-cell strong {
-    font-size: 22px;
+    font-size: 20px;
     font-weight: 800;
-    line-height: 1.25;
     font-variant-numeric: tabular-nums;
   }
   #eq-level {
@@ -384,8 +488,8 @@
   }
   .eq .eq-sound {
     position: absolute;
-    top: 10px;
-    right: 10px;
+    right: 8px;
+    bottom: 8px;
     display: grid;
     place-items: center;
     width: 40px;
@@ -403,7 +507,7 @@
     position: absolute;
     inset: auto 0 14px;
     width: max-content;
-    max-width: calc(100% - 28px);
+    max-width: calc(100% - 108px);
     margin: 0 auto;
     padding: 9px 20px;
     border-radius: 14px;
@@ -434,6 +538,7 @@
     font-size: 15px;
     line-height: 1.4;
     text-align: center;
+    text-wrap: balance;
   }
   .eq-hint.is-warn {
     color: #ff9c8c;
@@ -509,6 +614,9 @@
       gap: 8px;
       width: 140px;
       font-size: 15px;
+    }
+    .eq .eq-picks button {
+      font-size: 14px;
     }
   }
   @media (prefers-reduced-motion: reduce) {

@@ -1,23 +1,12 @@
-// The rules of the game, without any 3D or physics: where the joints are, which bars may be placed, what they cost, the
-// house you start with, and how the shaking grows. Pure functions, tested in logic.test.ts.
+// The rules of the game, without any 3D or physics: where the joints are, which bars may be placed, what they cost, and
+// how the shaking grows. The buildings themselves are in sites.ts. Pure functions, tested in logic.test.ts.
 
-/** Joints stand on a grid: six lines across, the ground and three floors up. One storey and one bay are both 1 unit. */
-export const COLS = 6;
-export const FLOORS = 3;
-/** The house stands on lines 1 to 4. Lines 0 and 5 are open ground, for propping it up from outside. */
-export const HOUSE: readonly [number, number] = [1, 4];
-
-/** Joint number: line + floor × COLS. */
+/** Joint number: line + floor × ROW. One storey and one bay are both 1 unit. */
+export const ROW = 16;
 export type Joint = number;
-export const joint = (col: number, floor: number): Joint => floor * COLS + col;
-export const colOf = (j: Joint) => j % COLS;
-export const floorOf = (j: Joint) => Math.floor(j / COLS);
-/** Centre of the house is x = 0, the ground is y = 0. */
-export const jointX = (j: Joint) => colOf(j) - (COLS - 1) / 2;
-export const jointY = (j: Joint) => floorOf(j);
-export const JOINTS = COLS * (FLOORS + 1);
-/** On one of the floors (or the roof) of the house. */
-export const onSlab = (j: Joint) => floorOf(j) > 0 && colOf(j) >= HOUSE[0] && colOf(j) <= HOUSE[1];
+export const joint = (col: number, floor: number): Joint => floor * ROW + col;
+export const colOf = (j: Joint) => j % ROW;
+export const floorOf = (j: Joint) => Math.floor(j / ROW);
 
 /** A bar between two joints, the lower number first. */
 export interface Bar {
@@ -25,6 +14,49 @@ export interface Bar {
   b: Joint;
 }
 export type Kind = 'column' | 'beam' | 'brace';
+
+/** A floor, roof or road: one heavy plate from one line to another. Every joint along it is fixed to it. */
+export interface Deck {
+  floor: number;
+  from: number;
+  to: number;
+  mass: number;
+  look: 'wood' | 'office' | 'stone' | 'roof' | 'garden' | 'ring' | 'steel' | 'road';
+}
+/** Solid ground higher than the table, from one line to another. */
+export interface Rock {
+  from: number;
+  to: number;
+  floor: number;
+}
+/** What the rules need to know about a building. */
+export interface Plan {
+  /** Lines across and floors up that have joints. The building stands somewhere in the middle of them. */
+  lines: number;
+  floors: number;
+  decks: Deck[];
+  rocks: Rock[];
+}
+
+/** The middle of the table is x = 0, its top is y = 0. */
+export const lineX = (p: Plan, col: number) => col - (p.lines - 1) / 2;
+export const jointX = (p: Plan, j: Joint) => lineX(p, colOf(j));
+export const jointY = (j: Joint) => floorOf(j);
+/** How high the ground is on a line. */
+export const groundAt = (p: Plan, col: number) => Math.max(0, ...p.rocks.filter((r) => col >= r.from && col <= r.to).map((r) => r.floor));
+export const onGround = (p: Plan, j: Joint) => floorOf(j) === groundAt(p, colOf(j));
+/** The plate a joint is fixed to, or -1. */
+export const deckAt = (p: Plan, j: Joint) => p.decks.findIndex((d) => d.floor === floorOf(j) && colOf(j) >= d.from && colOf(j) <= d.to);
+
+/** How far a rock sticks out past its last line, on the side that does not run to the edge of the table. */
+export const LEDGE = 0.32;
+
+/** Every joint of a building: all of the grid that is not inside a rock. */
+export function jointsOf(p: Plan): Joint[] {
+  const out: Joint[] = [];
+  for (let f = 0; f <= p.floors; f++) for (let c = 0; c < p.lines; c++) if (f >= groundAt(p, c)) out.push(joint(c, f));
+  return out;
+}
 
 export const bar = (a: Joint, b: Joint): Bar => (a < b ? { a, b } : { a: b, b: a });
 export const keyOf = (m: Bar) => `${m.a}-${m.b}`;
@@ -38,37 +70,32 @@ export function kindOf(m: Bar): Kind {
 export const costOf = (m: Bar) => Math.round(lengthOf(m) * 10) * 10;
 export const totalCost = (bars: Bar[]) => bars.reduce((sum, m) => sum + costOf(m), 0);
 
+/** True when a bar would run through a rock on its way. */
+function throughRock(p: Plan, m: Bar): boolean {
+  const [ax, ay, bx, by] = [colOf(m.a), floorOf(m.a), colOf(m.b), floorOf(m.b)];
+  for (let t = 0.1; t < 0.95; t += 0.1) {
+    const x = ax + (bx - ax) * t;
+    const y = ay + (by - ay) * t;
+    if (p.rocks.some((r) => y < r.floor - 0.02 && x > r.from - LEDGE && x < r.to + LEDGE)) return true;
+  }
+  return false;
+}
+
 /**
  * Why a bar cannot go there, or null when it can. A bar may reach one bay and one floor, or stretch to two of one of
  * them; anything straighter would run through a joint on the way. A floor already ties its own joints together.
  */
-export function blocked(m: Bar): 'same' | 'far' | 'floor' | null {
+export function blocked(p: Plan, m: Bar): 'same' | 'far' | 'floor' | 'rock' | null {
   if (m.a === m.b) return 'same';
   const { dx, dy } = span(m);
   if (dx > 2 || dy > 2 || (dx !== 1 && dy !== 1)) return 'far';
-  if (dy === 0 && (floorOf(m.a) === 0 || (onSlab(m.a) && onSlab(m.b)))) return 'floor';
-  return null;
+  if (onGround(p, m.a) && onGround(p, m.b)) return 'floor';
+  if (dy === 0 && deckAt(p, m.a) >= 0 && deckAt(p, m.a) === deckAt(p, m.b)) return 'floor';
+  return throughRock(p, m) ? 'rock' : null;
 }
 
 /** The joints a bar from `j` can go to. */
-export function reach(j: Joint): Joint[] {
-  const out: Joint[] = [];
-  for (let k = 0; k < JOINTS; k++) if (!blocked(bar(j, k))) out.push(k);
-  return out;
-}
-
-/** The house you start with: a shop on the ground floor, so only the two outer columns there, and no bracing. */
-export function weakHouse(): Bar[] {
-  const out: Bar[] = [];
-  for (let f = 0; f < FLOORS; f++) {
-    for (let c = HOUSE[0]; c <= HOUSE[1]; c++) {
-      if (f === 0 && c !== HOUSE[0] && c !== HOUSE[1]) continue;
-      out.push(bar(joint(c, f), joint(c, f + 1)));
-    }
-  }
-  return out;
-}
-export const BUDGET = 1600;
+export const reach = (p: Plan, j: Joint): Joint[] => jointsOf(p).filter((k) => !blocked(p, bar(j, k)));
 
 // ---------- The shaking ----------
 
@@ -103,10 +130,10 @@ const WAVES: readonly [number, number, number][] = [
   [2.3, 0.26, 2.7],
 ];
 /** Where the table stands at time t, in units sideways. `g` is the pull of gravity in units per second squared. */
-export function tableX(t: number, g: number, push = pushAt(t)): number {
+export function tableX(t: number, g: number, pace = 1, push = pushAt(t)): number {
   let x = 0;
   for (const [hz, share, phase] of WAVES) {
-    const w = hz * Math.PI * 2;
+    const w = hz * pace * Math.PI * 2;
     x += ((push * share * g) / (w * w)) * Math.sin(w * t + phase);
   }
   return x;

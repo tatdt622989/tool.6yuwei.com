@@ -1,11 +1,12 @@
-// What the house is made of, to look at: the shaking table, floors that can break into three, bars that bend, joints,
-// furniture and the water tank. Everything is in storey units; the stage scales it down to the size of the studio.
+// What the buildings are made of, to look at: the shaking table, floors that can break, bars that bend, furniture, cars
+// and what stands on the roofs. Everything is in storey units; the stage scales it down to the size of the studio.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { brushedSteel, chrome, concrete, paintedMetal, type PbrSet } from '../../lib/studio3d/pbr';
 import { mulberry32 } from '../../lib/studio3d/shapes';
-import { HOUSE } from './logic';
-import { BAR_W, GROUND, SLAB, TABLE, TANK, type Thing, type Vec } from './physics';
+import type { Deck, Plan, Rock } from './logic';
+import { BAR_W, GROUND, SLAB, TABLE, deckW, piecesOf, rockEdges, tableW, type Vec } from './physics';
+import type { Thing, Top } from './sites';
 
 const std = (p: PbrSet | null, o: THREE.MeshStandardMaterialParameters = {}) =>
   new THREE.MeshStandardMaterial({ ...(p?.map ? { map: p.map } : {}), ...(p ? { roughnessMap: p.roughnessMap, normalMap: p.normalMap } : {}), ...o });
@@ -37,25 +38,28 @@ export interface TableRig {
   set(x: number): void;
 }
 
-export function buildTable(): TableRig {
-  const steel = brushedSteel(5, [2, 1]);
-  const paint = paintedMetal(9, new THREE.Color(0x3a4654), [2, 1]);
-  const yellow = paintedMetal(12, new THREE.Color(0xe9a411), [1, 1]);
-  const shiny = chrome(3);
+/** Painted once and shared by every table. */
+let metals: { steel: PbrSet; paint: PbrSet; yellow: PbrSet; shiny: PbrSet } | null = null;
+
+export function buildTable(plan: Plan): TableRig {
+  metals ??= { steel: brushedSteel(5, [2, 1]), paint: paintedMetal(9, new THREE.Color(0x3a4654), [2, 1]), yellow: paintedMetal(12, new THREE.Color(0xe9a411), [1, 1]), shiny: chrome(3) };
+  const { steel, paint, yellow, shiny } = metals;
   const dark = std(paint, { metalness: 0.5 });
+  const wide = tableW(plan);
   const still = new THREE.Group();
   const moving = new THREE.Group();
   const top = -TABLE.h;
 
-  moving.add(box(TABLE.w, TABLE.h, TABLE.d, std(steel, { metalness: 1, color: 0x9aa3ad }), 0, top / 2, 0, 0.025));
+  moving.add(box(wide, TABLE.h, TABLE.d, std(steel, { metalness: 1, color: 0x9aa3ad }), 0, top / 2, 0, 0.025));
   // A yellow warning edge along the front and back, and the bolts along the top.
-  for (const z of [1, -1]) moving.add(box(TABLE.w + 0.012, 0.07, 0.03, std(yellow, { metalness: 0.2 }), 0, top / 2, z * (TABLE.d / 2), 0.01));
+  for (const z of [1, -1]) moving.add(box(wide + 0.012, 0.07, 0.03, std(yellow, { metalness: 0.2 }), 0, top / 2, z * (TABLE.d / 2), 0.01));
+  if (plan.rocks.length) moving.add(...plan.rocks.map((rock) => makeRock(plan, rock)), makeRiver(plan));
   // The fixed bed: two rails, the beams under them, and the ram on the left that does the pushing.
   for (const z of [0.55, -0.55]) {
-    still.add(box(TABLE.w + 0.5, 0.06, 0.12, std(shiny, { metalness: 1 }), 0, top - 0.05, z, 0.015));
-    still.add(box(TABLE.w + 0.5, Math.abs(GROUND - top) - 0.08, 0.26, dark, 0, (GROUND + top - 0.08) / 2, z, 0.02));
+    still.add(box(wide + 0.5, 0.06, 0.12, std(shiny, { metalness: 1 }), 0, top - 0.05, z, 0.015));
+    still.add(box(wide + 0.5, Math.abs(GROUND - top) - 0.08, 0.26, dark, 0, (GROUND + top - 0.08) / 2, z, 0.02));
   }
-  const bodyX = -TABLE.w / 2 - 0.62;
+  const bodyX = -wide / 2 - 0.62;
   const y = top / 2 - 0.02;
   still.add(box(0.2, 0.5, 0.5, dark, bodyX - 0.3, GROUND + 0.25, 0, 0.03));
   const barrel = rod(0.13, 0.56, std(yellow, { metalness: 0.25 }), bodyX, y, 0, 28);
@@ -69,7 +73,7 @@ export function buildTable(): TableRig {
     moving: shade(moving),
     set(x) {
       const from = bodyX + 0.2;
-      const to = -TABLE.w / 2 + x + 0.02;
+      const to = -wide / 2 + x + 0.02;
       ram.position.x = (from + to) / 2;
       ram.scale.y = to - from;
       moving.position.x = x;
@@ -77,76 +81,93 @@ export function buildTable(): TableRig {
   };
 }
 
+/** A cliff in layers of earth, with grass on top. Its front stays flat enough for the bars that stand on it. */
+function makeRock(plan: Plan, rock: Rock): THREE.Group {
+  const [left, right] = rockEdges(plan, rock);
+  const [w, h, d] = [right - left, rock.floor, SLAB.d];
+  const g = new THREE.BoxGeometry(w, h, d, Math.round(w * 9), Math.round(h * 9), 10).toNonIndexed();
+  const p = g.attributes.position;
+  const col = new Float32Array(p.count * 3);
+  const wave = (x: number, y: number, z: number) => Math.sin(x * 7 + y * 11 + rock.floor) * 0.5 + Math.sin(y * 17 + z * 9 + x * 3) * 0.3 + Math.sin(z * 19 + x * 13 - y * 5) * 0.2;
+  const layers = [0x8a6a4a, 0xa27e57, 0x7a6350, 0x94785c].map((c) => new THREE.Color(c));
+  for (let i = 0; i < p.count; i++) {
+    const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)];
+    const n = 0.5 + 0.5 * wave(x, y, z);
+    if (Math.abs(x) > w / 2 - 0.001) p.setX(i, x - Math.sign(x) * n * 0.16 * (Math.sign(x) === (rock.from === 0 ? 1 : -1) ? 1 : 0.1));
+    if (Math.abs(z) > d / 2 - 0.001) p.setZ(i, z - Math.sign(z) * n * 0.09);
+  }
+  for (let i = 0; i < p.count; i += 3) {
+    const y = (p.getY(i) + p.getY(i + 1) + p.getY(i + 2)) / 3 + 0.05 * wave(p.getX(i), 0, 1);
+    const c = layers[Math.abs(Math.floor((y + 3) * 4.2)) % 4];
+    for (let k = 0; k < 3; k++) c.toArray(col, (i + k) * 3);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  const out = new THREE.Group();
+  out.position.set((left + right) / 2, h / 2, 0);
+  out.add(new THREE.Mesh(g, std(null, { vertexColors: true, roughness: 0.95, flatShading: true })), box(w, 0.07, d - 0.02, std(null, { color: 0x5f9b45, roughness: 0.95 }), 0, h / 2 - 0.034, 0, 0.03));
+  return out;
+}
+
+/** The water at the bottom of the valley. */
+function makeRiver(plan: Plan): THREE.Mesh {
+  const [left, right] = [rockEdges(plan, plan.rocks[0])[1], rockEdges(plan, plan.rocks[1])[0]];
+  return box(right - left + 0.3, 0.012, TABLE.d - 0.34, std(null, { color: 0x3f8fc0, roughness: 0.12, metalness: 0.1 }), (left + right) / 2, 0.004, 0, 0.004);
+}
+
 // ---------- Floors ----------
 
-const BAYS = HOUSE[1] - HOUSE[0];
-export const PIECE_W = SLAB.w / BAYS;
-
-/** Where the break between two bays runs, so both sides of it fit together. */
+/** Where the break between two pieces runs, so both sides of it fit together. */
 function jag(edge: number, y: number, z: number) {
   return 0.045 * Math.sin(z * 9 + edge * 4) + 0.03 * Math.sin(z * 23 + y * 31 + edge) + 0.02 * Math.sin(y * 60 + z * 41);
 }
 
-function pieceGeometry(bay: number): THREE.BufferGeometry {
-  const g = new THREE.BoxGeometry(PIECE_W, SLAB.h, SLAB.d, 2, 3, 18);
+/** Piece number `i` of a plate that is `w` wide and breaks into `n`. */
+function pieceGeometry(w: number, n: number, i: number): THREE.BufferGeometry {
+  const pw = w / n;
+  const g = new THREE.BoxGeometry(pw, SLAB.h, SLAB.d, 2, 3, 18);
   const p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i);
-    const edge = x > PIECE_W / 2 - 0.001 ? bay + 1 : x < -PIECE_W / 2 + 0.001 ? bay : 0;
-    if (edge > 0 && edge < BAYS) p.setX(i, x + jag(edge, p.getY(i), p.getZ(i)));
+  for (let k = 0; k < p.count; k++) {
+    const x = p.getX(k);
+    const edge = x > pw / 2 - 0.001 ? i + 1 : x < -pw / 2 + 0.001 ? i : 0;
+    if (edge > 0 && edge < n) p.setX(k, x + jag(edge, p.getY(k), p.getZ(k)));
   }
-  // One texture over the whole floor, so no seam shows while it is in one piece.
-  const n = g.attributes.normal;
+  // One texture over the whole plate, so no seam shows while it is in one piece.
+  const normal = g.attributes.normal;
   const uv = g.attributes.uv;
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i) + (bay - (BAYS - 1) / 2) * PIECE_W;
-    if (Math.abs(n.getY(i)) > 0.5) uv.setXY(i, x / 1.6, p.getZ(i) / 1.6);
-    else if (Math.abs(n.getZ(i)) > 0.5) uv.setXY(i, x / 1.6, p.getY(i) / 1.6);
-    else uv.setXY(i, p.getZ(i) / 1.6, p.getY(i) / 1.6);
+  for (let k = 0; k < p.count; k++) {
+    const x = p.getX(k) + (i - (n - 1) / 2) * pw;
+    if (Math.abs(normal.getY(k)) > 0.5) uv.setXY(k, x / 1.6, p.getZ(k) / 1.6);
+    else if (Math.abs(normal.getZ(k)) > 0.5) uv.setXY(k, x / 1.6, p.getY(k) / 1.6);
+    else uv.setXY(k, p.getZ(k) / 1.6, p.getY(k) / 1.6);
   }
   g.computeVertexNormals();
   return g;
 }
 
-/** Boards (or roof paint) laid on a floor, cut along the same break. */
-function coverGeometry(bay: number): THREE.BufferGeometry {
-  const g = new THREE.BoxGeometry(PIECE_W, 0.014, SLAB.d - 0.1, 2, 1, 18);
+/** What lies on a plate, cut along the same break. */
+function coverGeometry(w: number, n: number, i: number): THREE.BufferGeometry {
+  const pw = w / n;
+  const g = new THREE.BoxGeometry(pw, 0.014, SLAB.d - 0.1, 2, 1, 18);
   const p = g.attributes.position;
   const uv = g.attributes.uv;
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i);
-    const right = x > PIECE_W / 2 - 0.001;
-    const left = x < -PIECE_W / 2 + 0.001;
-    const edge = right ? bay + 1 : left ? bay : 0;
-    if (edge > 0 && edge < BAYS) p.setX(i, x + jag(edge, SLAB.h / 2, p.getZ(i)));
-    else if (right) p.setX(i, x - 0.05);
-    else if (left) p.setX(i, x + 0.05);
-    uv.setXY(i, (p.getX(i) + bay * PIECE_W) / 1.2, p.getZ(i) / 1.2);
+  for (let k = 0; k < p.count; k++) {
+    const x = p.getX(k);
+    const right = x > pw / 2 - 0.001;
+    const left = x < -pw / 2 + 0.001;
+    const edge = right ? i + 1 : left ? i : 0;
+    if (edge > 0 && edge < n) p.setX(k, x + jag(edge, SLAB.h / 2, p.getZ(k)));
+    else if (right) p.setX(k, x - 0.05);
+    else if (left) p.setX(k, x + 0.05);
+    uv.setXY(k, (p.getX(k) + i * pw) / 1.2, p.getZ(k) / (SLAB.d - 0.1) + 0.5);
   }
   return g;
 }
 
-function boards(): THREE.CanvasTexture {
+/** A painted square of floor. */
+function floorTexture(paint: (g: CanvasRenderingContext2D, rand: () => number) => void): THREE.CanvasTexture {
   const c = Object.assign(document.createElement('canvas'), { width: 512, height: 512 });
-  const g = c.getContext('2d')!;
-  const rand = mulberry32(31);
-  for (let r = 0; r < 8; r++) {
-    let x = -rand() * 200;
-    while (x < 512) {
-      const w = 170 + rand() * 130;
-      g.fillStyle = `hsl(${26 + rand() * 6} ${42 + rand() * 10}% ${44 + rand() * 12}%)`;
-      g.fillRect(x, r * 64, w - 2, 62);
-      g.strokeStyle = 'rgb(70 38 14 / 0.16)';
-      for (let k = 0; k < 7; k++) {
-        const y = r * 64 + rand() * 62;
-        g.beginPath();
-        g.moveTo(x, y);
-        g.bezierCurveTo(x + w / 3, y + rand() * 6 - 3, x + w / 1.5, y + rand() * 6 - 3, x + w, y);
-        g.stroke();
-      }
-      x += w;
-    }
-  }
+  paint(c.getContext('2d')!, mulberry32(31));
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.colorSpace = THREE.SRGBColorSpace;
@@ -154,27 +175,115 @@ function boards(): THREE.CanvasTexture {
   return t;
 }
 
+const speckle = (g: CanvasRenderingContext2D, rand: () => number, n: number, light: string, dark: string, size = 3) => {
+  for (let i = 0; i < n; i++) {
+    g.fillStyle = rand() < 0.5 ? light : dark;
+    g.fillRect(rand() * 512, rand() * 512, 1 + rand() * size, 1 + rand() * size);
+  }
+};
+
+const FLOORING: Record<Exclude<Deck['look'], 'ring'>, () => THREE.MeshStandardMaterial> = {
+  wood: () =>
+    std(null, {
+      roughness: 0.55,
+      map: floorTexture((g, rand) => {
+        for (let r = 0; r < 8; r++) {
+          let x = -rand() * 200;
+          while (x < 512) {
+            const w = 170 + rand() * 130;
+            g.fillStyle = `hsl(${26 + rand() * 6} ${42 + rand() * 10}% ${44 + rand() * 12}%)`;
+            g.fillRect(x, r * 64, w - 2, 62);
+            g.strokeStyle = 'rgb(70 38 14 / 0.16)';
+            for (let k = 0; k < 7; k++) {
+              const y = r * 64 + rand() * 62;
+              g.beginPath();
+              g.moveTo(x, y);
+              g.bezierCurveTo(x + w / 3, y + rand() * 6 - 3, x + w / 1.5, y + rand() * 6 - 3, x + w, y);
+              g.stroke();
+            }
+            x += w;
+          }
+        }
+      }),
+    }),
+  office: () => std(null, { color: 0x6f8fae, roughness: 0.95 }),
+  stone: () =>
+    std(null, {
+      roughness: 0.25,
+      map: floorTexture((g, rand) => {
+        for (let i = 0; i < 16; i++) {
+          g.fillStyle = (i + Math.floor(i / 4)) % 2 ? '#efe9dd' : '#d8cdb9';
+          g.fillRect((i % 4) * 128, Math.floor(i / 4) * 128, 127, 127);
+        }
+        speckle(g, rand, 900, 'rgb(255 255 255 / 0.3)', 'rgb(120 100 80 / 0.18)');
+      }),
+    }),
+  roof: () => std(null, { color: 0x4c8a6a, roughness: 0.8 }),
+  garden: () =>
+    std(null, {
+      roughness: 1,
+      map: floorTexture((g, rand) => {
+        g.fillStyle = '#5f9b45';
+        g.fillRect(0, 0, 512, 512);
+        speckle(g, rand, 5000, 'rgb(150 205 100 / 0.5)', 'rgb(40 90 30 / 0.5)', 5);
+      }),
+    }),
+  steel: () => std(null, { color: 0xe0a51c, roughness: 0.6, metalness: 0.2 }),
+  road: () =>
+    std(null, {
+      roughness: 0.9,
+      map: floorTexture((g, rand) => {
+        g.fillStyle = '#4a4e54';
+        g.fillRect(0, 0, 512, 512);
+        speckle(g, rand, 5000, 'rgb(255 255 255 / 0.1)', 'rgb(0 0 0 / 0.2)');
+        g.fillStyle = '#f4f2ea';
+        g.fillRect(0, 36, 512, 14);
+        g.fillRect(0, 462, 512, 14);
+        g.fillStyle = '#ffc93c';
+        g.fillRect(60, 249, 250, 14);
+      }),
+    }),
+};
+
 export interface SlabKit {
-  /** The three pieces of a floor, each centred on itself. */
-  make(roof: boolean): THREE.Group[];
+  /** The pieces of a plate, each centred on itself. */
+  make(deck: Deck): THREE.Group[];
 }
 
 export function slabKit(): SlabKit {
   const pbr = concrete(23, [1, 1]);
   const body = new THREE.MeshStandardMaterial({ color: 0xcfc8bb, roughness: 0.9, normalMap: pbr.normalMap, normalScale: new THREE.Vector2(0.5, 0.5) });
-  const wood = std(null, { map: boards(), roughness: 0.55 });
-  const roofing = std(null, { color: 0x4c8a6a, roughness: 0.8 });
-  const bodies = Array.from({ length: BAYS }, (_, b) => pieceGeometry(b));
-  const covers = Array.from({ length: BAYS }, (_, b) => coverGeometry(b));
+  const girder = std(null, { color: 0x77828d, roughness: 0.5, metalness: 0.6 });
+  const rail = std(null, { color: 0xdfe5ea, roughness: 0.4, metalness: 0.5 });
+  const floors = new Map<string, THREE.MeshStandardMaterial>();
   return {
-    make: (roof) =>
-      bodies.map((g, b) => {
+    make: (deck) => {
+      const n = piecesOf(deck);
+      const w = deckW(deck);
+      const pw = w / n;
+      const { look } = deck;
+      return Array.from({ length: n }, (_, i) => {
         const piece = new THREE.Group();
-        const top = new THREE.Mesh(covers[b], roof ? roofing : wood);
+        if (look === 'ring') {
+          // An open frame that ties the legs together.
+          for (const z of [1, -1]) piece.add(box(pw, SLAB.h * 0.8, 0.09, girder, 0, 0, z * (SLAB.d / 2 - 0.05), 0.008));
+          const end = i === 0 ? -1 : i === n - 1 ? 1 : 0;
+          if (end) piece.add(box(0.09, SLAB.h * 0.8, SLAB.d - 0.1, girder, end * (pw / 2 - 0.045), 0, 0, 0.008));
+          return shade(piece);
+        }
+        if (!floors.has(look)) floors.set(look, FLOORING[look]());
+        const top = new THREE.Mesh(coverGeometry(w, n, i), floors.get(look));
         top.position.y = SLAB.h / 2 + 0.004;
-        piece.add(new THREE.Mesh(g, body), top);
+        piece.add(new THREE.Mesh(pieceGeometry(w, n, i), look === 'steel' ? girder : body), top);
+        if (look === 'road') {
+          for (const z of [1, -1]) {
+            piece.add(box(pw - 0.02, 0.025, 0.02, rail, 0, SLAB.h / 2 + 0.15, z * (SLAB.d / 2 - 0.03), 0.005));
+            for (const x of [-0.33, 0, 0.33]) piece.add(box(0.022, 0.15, 0.02, rail, x * pw, SLAB.h / 2 + 0.075, z * (SLAB.d / 2 - 0.03), 0.004));
+          }
+        }
         return shade(piece);
-      }),
+      });
+    },
   };
 }
 
@@ -311,7 +420,7 @@ export class BarMesh {
   }
 }
 
-// ---------- Furniture and the tank ----------
+// ---------- Furniture, cars and what stands on the roofs ----------
 
 export function makeThing(th: Thing): THREE.Group {
   const [w, h, d] = th.size;
@@ -368,6 +477,57 @@ export function makeThing(th: Thing): THREE.Group {
   } else if (th.name === 'lamp') {
     g.add(rod(w * 0.42, 0.015, m(0x3b4149, 0.4, 0.6), 0, bottom + 0.008), rod(0.009, h * 0.72, m(0x3b4149, 0.4, 0.6), 0, bottom + h * 0.36, 0, 8));
     g.add(rod(w * 0.5, h * 0.3, new THREE.MeshStandardMaterial({ color: 0xffe2a8, emissive: 0xffb45a, emissiveIntensity: 0.9, roughness: 0.9 }), 0, h * 0.34, 0, 20, w * 0.3));
+  } else if (th.name === 'desk') {
+    g.add(box(w, 0.025, d, m(0xe8dcc4, 0.5), 0, h * 0.12, 0, 0.006));
+    for (const x of [1, -1]) g.add(box(0.02, h * 0.6, d * 0.9, m(0x59636d, 0.5, 0.4), x * w * 0.46, bottom + h * 0.3, 0, 0.004));
+    g.add(box(w * 0.46, h * 0.36, 0.018, m(0x1a1d22, 0.3, 0.3), 0, h * 0.32, -d * 0.18, 0.005), box(w * 0.06, h * 0.1, 0.02, m(0x3b4149, 0.4, 0.5), 0, h * 0.16, -d * 0.2, 0.003));
+    const screen = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.42, h * 0.31), new THREE.MeshBasicMaterial({ color: 0x57b894 }));
+    screen.position.set(0, h * 0.32, -d * 0.18 + 0.011);
+    g.add(screen, box(w * 0.34, 0.012, d * 0.22, m(0x9aa5b1, 0.5), 0, h * 0.16, d * 0.2, 0.003));
+  } else if (th.name === 'statue') {
+    const marble = m(0xf3efe6, 0.35);
+    g.add(box(w, h * 0.28, d, m(0x6b5d50, 0.5), 0, bottom + h * 0.14, 0, 0.01));
+    const pts = [0.3, 0.36, 0.2, 0.13, 0.16, 0.3, 0.34, 0.22, 0.1, 0.12].map((r, i) => new THREE.Vector2(r * w, (i / 9) * h * 0.62));
+    const vase = new THREE.Mesh(new THREE.LatheGeometry(new THREE.SplineCurve(pts).getPoints(40), 28), marble);
+    (vase.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide;
+    vase.position.y = bottom + h * 0.28;
+    g.add(vase, rod(w * 0.1, 0.01, marble, 0, bottom + h * 0.89, 0, 20));
+  } else if (th.name === 'tree') {
+    g.add(box(w * 0.7, h * 0.22, d * 0.7, m(0xb4683f, 0.85), 0, bottom + h * 0.11, 0, 0.01), rod(0.02, h * 0.4, m(0x6f4a2c, 0.9), 0, bottom + h * 0.38, 0, 10));
+    for (const [x, y, z, r, c] of [
+      [0, 0.28, 0, 0.42, 0x4da256],
+      [-0.2, 0.14, 0.08, 0.33, 0x3f9048],
+      [0.21, 0.13, -0.05, 0.33, 0x58ad5f],
+    ]) {
+      const leaf = new THREE.Mesh(new THREE.IcosahedronGeometry(r * w, 2), m(c, 0.9));
+      leaf.position.set(x * w, y * h, z * w);
+      g.add(leaf);
+    }
+  } else if (th.name === 'car' || th.name === 'bus' || th.name === 'truck') {
+    const glass = m(0x1f2c3a, 0.15, 0.4);
+    const tyre = m(0x1b1c1f, 0.8);
+    const r = th.name === 'car' ? h * 0.2 : h * 0.15;
+    for (const x of th.name === 'truck' ? [-0.36, -0.2, 0.34] : [-0.3, 0.3]) {
+      for (const z of [1, -1]) {
+        const wheel = rod(r, 0.05, tyre, x * w, bottom + r, z * (d / 2 - 0.026), 20);
+        wheel.rotation.x = Math.PI / 2;
+        const cap = rod(r * 0.5, 0.054, m(0xc9d0d6, 0.3, 0.8), x * w, bottom + r, z * (d / 2 - 0.026), 14);
+        cap.rotation.x = Math.PI / 2;
+        g.add(wheel, cap);
+      }
+    }
+    if (th.name === 'car') {
+      const paint = m(th.x > 1 ? 0x3d7fd0 : 0xd8362e, 0.25, 0.2);
+      g.add(box(w, h * 0.42, d * 0.94, paint, 0, bottom + h * 0.4, 0, 0.035), box(w * 0.54, h * 0.4, d * 0.82, glass, -w * 0.04, bottom + h * 0.74, 0, 0.035), box(w * 0.46, h * 0.06, d * 0.78, paint, -w * 0.04, h * 0.46, 0, 0.012));
+      for (const z of [0.3, -0.3]) g.add(box(0.012, h * 0.12, d * 0.18, m(0xfff3c9, 0.2), w / 2, bottom + h * 0.44, z * d, 0.004));
+    } else if (th.name === 'bus') {
+      g.add(box(w, h * 0.82, d * 0.94, m(0xf2b61f, 0.35, 0.1), 0, bottom + h * 0.55, 0, 0.03), box(w * 1.004, h * 0.07, d * 0.95, m(0x2f7f5b, 0.4), 0, bottom + h * 0.34, 0, 0.01));
+      for (const z of [1, -1]) for (let i = 0; i < 6; i++) g.add(box(w * 0.13, h * 0.3, 0.012, glass, (i - 2.5) * w * 0.155, bottom + h * 0.67, z * d * 0.47, 0.005));
+      g.add(box(0.012, h * 0.4, d * 0.8, glass, w / 2, bottom + h * 0.66, 0, 0.005));
+    } else {
+      g.add(box(w * 0.7, h * 0.78, d * 0.96, m(0xeef1f4, 0.5), -w * 0.15, bottom + h * 0.61, 0, 0.012), box(w * 0.7, h * 0.1, d * 0.965, m(0xd8362e, 0.5), -w * 0.15, bottom + h * 0.45, 0, 0.005));
+      g.add(box(w * 0.25, h * 0.6, d * 0.9, m(0x2f6fbd, 0.3, 0.1), w * 0.36, bottom + h * 0.46, 0, 0.025), box(0.012, h * 0.24, d * 0.74, glass, w * 0.485, bottom + h * 0.6, 0, 0.005), box(w, h * 0.08, d * 0.5, tyre, 0, bottom + h * 0.2, 0, 0.005));
+    }
   } else {
     const wood = m(0xb98350, 0.55);
     g.add(box(w, h * 0.14, d, wood, 0, h * 0.43, 0, 0.012));
@@ -378,10 +538,9 @@ export function makeThing(th: Thing): THREE.Group {
 }
 
 /** The steel water tank every Taiwanese roof has. */
-export function makeTank(): THREE.Group {
+function makeTank({ r, h }: Top): THREE.Group {
   const g = new THREE.Group();
   const steel = std(brushedSteel(41, [2, 1]), { metalness: 1, color: 0xd5dce2, roughness: 0.8 });
-  const { r, h } = TANK;
   const pts: THREE.Vector2[] = [new THREE.Vector2(0, -h / 2 + 0.07)];
   const steps = 40;
   for (let i = 0; i <= steps; i++) {
@@ -400,3 +559,24 @@ export function makeTank(): THREE.Group {
   }
   return shade(g);
 }
+
+/** The round tank of a water tower, with a walkway round its waist. */
+function makeBall({ r }: Top): THREE.Group {
+  const g = new THREE.Group();
+  const white = std(null, { color: 0xf1f4f6, roughness: 0.35, metalness: 0.1 });
+  const blue = std(null, { color: 0x2c86c9, roughness: 0.35, metalness: 0.1 });
+  g.add(new THREE.Mesh(new THREE.SphereGeometry(r, 48, 32), white));
+  g.add(new THREE.Mesh(new THREE.SphereGeometry(r * 1.004, 48, 12, 0, Math.PI * 2, Math.PI * 0.4, Math.PI * 0.2), blue));
+  g.add(rod(r * 0.14, 0.05, blue, 0, r + 0.01, 0, 24), rod(r * 0.36, r * 0.16, blue, 0, -r * 0.93, 0, 32, r * 0.42));
+  return shade(g);
+}
+
+/** A red and white aerial. */
+function makeMast({ r, h }: Top): THREE.Group {
+  const g = new THREE.Group();
+  for (let i = 0; i < 5; i++) g.add(rod(r * (0.5 - i * 0.07), h / 5, std(null, { color: i % 2 ? 0xf4f4f2 : 0xd8362e, roughness: 0.4 }), 0, -h / 2 + (i + 0.5) * (h / 5), 0, 12));
+  g.add(rod(r, 0.03, std(null, { color: 0x77828d, metalness: 0.8, roughness: 0.5 }), 0, -h / 2 + 0.015, 0, 16));
+  return shade(g);
+}
+
+export const makeTop = (top: Top) => ({ tank: makeTank, ball: makeBall, mast: makeMast })[top.look](top);

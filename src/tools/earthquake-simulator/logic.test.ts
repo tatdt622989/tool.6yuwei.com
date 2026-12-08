@@ -1,9 +1,11 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { BUDGET, JOINTS, QUAKE_END, STRENGTHS, bar, blocked, costOf, joint, keyOf, kindOf, levelAt, pushAt, reach, totalCost, weakHouse, type Bar } from './logic';
+import { QUAKE_END, STRENGTHS, bar, blocked, costOf, jointsOf, joint, keyOf, kindOf, levelAt, onGround, pushAt, reach, totalCost, type Bar } from './logic';
 import { House } from './physics';
+import { SITES, SITE_IDS, type Site, type SiteId } from './sites';
 
 const link = (c1: number, f1: number, c2: number, f2: number) => bar(joint(c1, f1), joint(c2, f2));
+const { shop, bridge, neighbors } = SITES;
 
 describe('bars', () => {
   it('names and prices them by direction and length', () => {
@@ -13,20 +15,36 @@ describe('bars', () => {
     expect([kindOf(link(0, 1, 1, 1)), costOf(link(0, 1, 1, 1))]).toEqual(['beam', 100]);
   });
   it('turns down bars that are too long, run through a joint or lie in a floor', () => {
-    expect(blocked(link(0, 0, 3, 1))).toBe('far');
-    expect(blocked(link(1, 0, 1, 2))).toBe('far');
-    expect(blocked(link(1, 0, 3, 2))).toBe('far');
-    expect(blocked(link(1, 1, 2, 1))).toBe('floor');
-    expect(blocked(link(0, 0, 1, 0))).toBe('floor');
-    expect(blocked(link(2, 2, 2, 2))).toBe('same');
+    expect(blocked(shop, link(0, 0, 3, 1))).toBe('far');
+    expect(blocked(shop, link(1, 0, 1, 2))).toBe('far');
+    expect(blocked(shop, link(1, 0, 3, 2))).toBe('far');
+    expect(blocked(shop, link(1, 1, 2, 1))).toBe('floor');
+    expect(blocked(shop, link(0, 0, 1, 0))).toBe('floor');
+    expect(blocked(shop, link(2, 2, 2, 2))).toBe('same');
   });
+  it('may join two buildings, floor to floor', () => {
+    expect(blocked(neighbors, link(1, 2, 2, 2))).toBe('floor');
+    expect(blocked(neighbors, link(2, 2, 3, 2))).toBeNull();
+  });
+  it('stays out of the rocks', () => {
+    expect(jointsOf(bridge)).not.toContain(joint(0, 1));
+    expect(onGround(bridge, joint(0, 2))).toBe(true);
+    expect(blocked(bridge, link(2, 1, 1, 2))).toBe('rock');
+    expect(blocked(bridge, link(1, 2, 2, 3))).toBeNull();
+  });
+});
+
+describe.each(SITE_IDS)('%s', (id: SiteId) => {
+  const site = SITES[id];
   it('reaches both ways', () => {
-    for (let j = 0; j < JOINTS; j++) for (const k of reach(j)) expect(reach(k)).toContain(j);
+    for (const j of jointsOf(site)) for (const k of reach(site, j)) expect(reach(site, k)).toContain(j);
   });
-  it('starts with money left over', () => {
-    expect(totalCost(weakHouse())).toBe(1000);
-    expect(new Set(weakHouse().map(keyOf)).size).toBe(10);
-    expect(BUDGET).toBe(1600);
+  it('starts with bars that are allowed, each one once, and $400 to $600 to spend', () => {
+    expect(site.start.filter((m) => blocked(site, m))).toEqual([]);
+    expect(new Set(site.start.map(keyOf)).size).toBe(site.start.length);
+    const left = site.budget - totalCost(site.start);
+    expect(left).toBeGreaterThanOrEqual(400);
+    expect(left).toBeLessThanOrEqual(600);
   });
 });
 
@@ -40,34 +58,45 @@ describe('the quake', () => {
   });
 });
 
-describe('the house', () => {
+describe('on the table', () => {
   beforeAll(() => RAPIER.init());
-  const run = (bars: Bar[]) => {
-    const h = new House(RAPIER, bars);
+  const run = (site: Site, extra: Bar[] = [], bars = [...site.start, ...extra]) => {
+    const h = new House(RAPIER, site, bars);
     while (!h.over) h.step();
     const v = h.verdict;
     h.dispose();
-    return v;
+    return { fell: v.fell, level: v.survived ? STRENGTHS[v.survived - 1] : null, first: v.first === null ? null : bars[v.first] };
   };
-  const weak = weakHouse();
-  const ground = [link(1, 0, 2, 1), link(4, 0, 3, 1)];
-  const upper = [link(2, 1, 3, 2), link(2, 2, 3, 3)];
 
-  it('goes at the open ground floor when nothing is added', () => {
-    const v = run(weak);
-    expect([v.fell, STRENGTHS[v.survived - 1]]).toEqual([true, '5-']);
-    expect(weak[v.first!].a).toBeLessThan(joint(0, 1));
+  it.each([
+    ['shop', '5-'],
+    ['bridge', '5-'],
+    ['pyramid', '5+'],
+    ['neighbors', '5+'],
+    ['tower', '5+'],
+    ['water', '5-'],
+  ] as const)('%s comes down by itself after %s', (id, level) => expect(run(SITES[id])).toMatchObject({ fell: true, level }));
+
+  const answers: Record<SiteId, Bar[]> = {
+    shop: [link(1, 0, 2, 1), link(4, 0, 3, 1), link(2, 1, 3, 2), link(2, 2, 3, 3)],
+    bridge: [link(0, 2, 1, 3), link(1, 2, 0, 3), link(0, 2, 0, 3)],
+    pyramid: [link(0, 0, 1, 2), link(5, 0, 4, 2)],
+    neighbors: [link(3, 2, 2, 3), link(2, 1, 3, 2), link(2, 2, 3, 3)],
+    tower: [link(0, 0, 1, 1), link(4, 0, 3, 1), link(2, 0, 2, 1), link(2, 1, 2, 2)],
+    water: [link(2, 3, 1, 4), link(2, 3, 3, 4), link(2, 0, 2, 1)],
+  };
+  it.each(SITE_IDS)('%s can be saved within the budget', (id) => {
+    const site = SITES[id];
+    expect(totalCost([...site.start, ...answers[id]])).toBeLessThanOrEqual(site.budget);
+    expect(run(site, answers[id])).toMatchObject({ fell: false, level: '7' });
   });
-  it('moves the weak spot upstairs when only the ground floor is braced', () => {
-    const v = run([...weak, ...ground]);
-    expect([v.fell, STRENGTHS[v.survived - 1]]).toEqual([true, '5+']);
-    expect([...weak, ...ground][v.first!].a).toBeGreaterThanOrEqual(joint(0, 1));
+
+  it('moves the weak spot upstairs when only the ground floor of the shop is braced', () => {
+    const v = run(shop, answers.shop.slice(0, 2));
+    expect([v.fell, v.level]).toEqual([true, '5+']);
+    expect(v.first!.a).toBeGreaterThanOrEqual(joint(0, 1));
   });
-  it('can be saved within the budget', () => {
-    const bars = [...weak, ...ground, ...upper];
-    expect(totalCost(bars)).toBeLessThanOrEqual(BUDGET);
-    expect(run(bars)).toMatchObject({ fell: false, survived: STRENGTHS.length });
-  });
-  it('does the same every time', () => expect(run([...weak, ...upper])).toEqual(run([...weak, ...upper])));
-  it('drops at once without any bars', () => expect(run([])).toMatchObject({ fell: true, survived: 0, first: null }));
+  it('breaks the shortest pier of the bridge first', () => expect(run(bridge).first).toEqual(link(1, 2, 1, 3)));
+  it('does the same every time', () => expect(run(shop, answers.shop.slice(2))).toEqual(run(shop, answers.shop.slice(2))));
+  it('drops at once without any bars', () => expect(run(shop, [], [])).toMatchObject({ fell: true, level: null, first: null }));
 });

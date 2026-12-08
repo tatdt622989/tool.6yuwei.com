@@ -4,7 +4,8 @@
 // So nothing about a collapse is scripted: it starts wherever the first bar goes.
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { RigidBody, World } from '@dimforge/rapier3d-compat';
-import { CALM, COLS, FLOORS, HOUSE, QUAKE_END, STRENGTHS, floorOf, jointX, jointY, kindOf, lengthOf, levelAt, onSlab, pushAt, tableX, type Bar, type Joint, type Kind } from './logic';
+import { CALM, LEDGE, QUAKE_END, STRENGTHS, deckAt, jointX, jointY, kindOf, lengthOf, levelAt, lineX, onGround, pushAt, tableX, type Bar, type Deck, type Joint, type Kind, type Plan, type Rock } from './logic';
+import type { Site, Top } from './sites';
 
 type Rapier = typeof RAPIER;
 export type Vec = [number, number, number];
@@ -15,11 +16,19 @@ export const G = 6;
 const HZ = 240;
 export const DT = 1 / HZ;
 
-export const SLAB = { w: HOUSE[1] - HOUSE[0] + 0.24, h: 0.11, d: 1.12, mass: 10 };
+/** Every plate (floor, roof, road) is this thick and deep, and sticks out a little past its last joints. */
+export const SLAB = { h: 0.11, d: 1.12, lip: 0.24 };
+export const deckW = (d: Deck) => d.to - d.from + SLAB.lip;
+export const deckX = (p: Plan, d: Deck) => (lineX(p, d.from) + lineX(p, d.to)) / 2;
+/** How many pieces a plate breaks into. */
+export const piecesOf = (d: Deck) => Math.max(2, d.to - d.from);
 /** The bars stand just in front of and just behind the floors. */
 export const FRAME_Z = SLAB.d / 2 + 0.045;
 export const BAR_W = 0.075;
-export const TABLE = { w: COLS - 1 + 0.7, h: 0.16, d: 1.75 };
+export const TABLE = { h: 0.16, d: 1.75 };
+export const tableW = (p: Plan) => p.lines - 1 + 0.7;
+/** Left and right edge of a rock: it runs to the edge of the table, or a ledge past its last line. */
+export const rockEdges = (p: Plan, r: Rock): [number, number] => [r.from === 0 ? -tableW(p) / 2 : lineX(p, r.from) - LEDGE, r.to === p.lines - 1 ? tableW(p) / 2 : lineX(p, r.to) + LEDGE];
 /** The studio floor, under the table and its rails. */
 export const GROUND = -0.5;
 
@@ -54,7 +63,7 @@ const size = (a: Vec) => Math.sqrt(dot(a, a));
 /** Something a bar can be fixed to: the table, a floor (or a piece of one), or a joint outside the house. */
 export interface Anchor {
   kind: 'table' | 'slab' | 'hub';
-  /** Floor number for slabs, joint for hubs. */
+  /** Which plate (its place in the plan) for slabs, the joint for hubs. */
   id: number;
   rb: RigidBody;
   p: Vec;
@@ -63,8 +72,9 @@ export interface Anchor {
   w: Vec;
   f: Vec;
   t: Vec;
-  /** For a slab: the bay it covers (-1 while it is still whole). */
+  /** For a slab: which piece of the plate this is (-1 while it is still whole), and how wide. */
   bay: number;
+  wide: number;
 }
 
 interface End {
@@ -100,47 +110,22 @@ export interface Beam {
   db: Vec;
 }
 
-/** A loose body to draw: a piece of bar, furniture, the tank. */
+/** A loose body to draw: a piece of bar, furniture, something off the roof. */
 export interface Loose {
   rb: RigidBody;
-  kind: 'stick' | 'thing' | 'tank';
+  kind: 'stick' | 'thing' | 'top';
   size: Vec;
-  /** For sticks: the bar it came from. For things: its place in THINGS. */
+  /** For sticks: the bar it came from. For things and tops: its place in the building's list. */
   from: number;
   floor: number;
   crushed: boolean;
 }
 
-export interface Thing {
-  name: 'sofa' | 'fridge' | 'table' | 'bed' | 'shelf' | 'plant' | 'tv' | 'lamp' | 'counter' | 'stool';
-  floor: number;
-  x: number;
-  z: number;
-  size: Vec;
-}
-/** What stands on the floors. Sizes are whole width, height and depth. */
-export const THINGS: Thing[] = [
-  // Ground floor: a shop.
-  { name: 'counter', floor: 0, x: -0.55, z: -0.1, size: [0.62, 0.3, 0.26] },
-  { name: 'stool', floor: 0, x: 0.2, z: 0.15, size: [0.14, 0.18, 0.14] },
-  { name: 'fridge', floor: 0, x: 0.82, z: -0.28, size: [0.28, 0.58, 0.26] },
-  // First floor up: a living room.
-  { name: 'tv', floor: 1, x: -1.12, z: -0.2, size: [0.32, 0.34, 0.14] },
-  { name: 'sofa', floor: 1, x: 0.0, z: -0.12, size: [0.62, 0.28, 0.3] },
-  { name: 'plant', floor: 1, x: 0.72, z: 0.12, size: [0.15, 0.36, 0.15] },
-  { name: 'shelf', floor: 1, x: 1.18, z: -0.3, size: [0.3, 0.6, 0.15] },
-  // Top floor: a bedroom.
-  { name: 'bed', floor: 2, x: -0.8, z: -0.1, size: [0.72, 0.2, 0.46] },
-  { name: 'lamp', floor: 2, x: -0.12, z: -0.22, size: [0.13, 0.42, 0.13] },
-  { name: 'table', floor: 2, x: 0.7, z: -0.05, size: [0.46, 0.25, 0.3] },
-];
-export const TANK = { r: 0.23, h: 0.46, x: 0.9, mass: 1.6 };
-
 export interface Events {
   snap?(e: Beam, at: Vec): void;
   buckle?(e: Beam): void;
   /** A floor, or a piece of one, landed: how hard (units per second lost in one step). */
-  thud?(at: Vec, hard: number): void;
+  thud?(at: Vec, hard: number, wide: number): void;
   crack?(slab: number, at: Vec): void;
 }
 
@@ -167,15 +152,17 @@ export class House {
   beams: Beam[] = [];
   loose: Loose[] = [];
   t = 0;
-  /** When the house came down, or null. */
+  /** When it came down, or null. */
   fellAt: number | null = null;
   first: number | null = null;
   private left = 0;
-  private tankJoint: RAPIER.ImpulseJoint | null = null;
+  /** What holds each top to its plate, while it holds. */
+  private bolts: { deck: number; joint: RAPIER.ImpulseJoint }[] = [];
   private seed = 7;
 
   constructor(
     private R: Rapier,
+    readonly site: Site,
     readonly bars: Bar[],
     private on: Events = {},
   ) {
@@ -186,13 +173,18 @@ export class House {
 
     const table = this.world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(0, 0, 0));
     this.world.createCollider(
-      R.ColliderDesc.cuboid(TABLE.w / 2, TABLE.h / 2, TABLE.d / 2).setTranslation(0, -TABLE.h / 2, 0).setFriction(0.9).setCollisionGroups(groups(FLOOR, 0xffff)),
+      R.ColliderDesc.cuboid(tableW(site) / 2, TABLE.h / 2, TABLE.d / 2).setTranslation(0, -TABLE.h / 2, 0).setFriction(0.9).setCollisionGroups(groups(FLOOR, 0xffff)),
       table,
     );
+    for (const rock of site.rocks) {
+      const [left, right] = rockEdges(site, rock);
+      const shape = R.ColliderDesc.cuboid((right - left) / 2, rock.floor / 2, SLAB.d / 2);
+      this.world.createCollider(shape.setTranslation((left + right) / 2, rock.floor / 2, 0).setFriction(0.9).setCollisionGroups(groups(FLOOR, 0xffff)), table);
+    }
     this.table = this.anchor('table', 0, table);
 
-    for (let f = 1; f <= FLOORS; f++) this.slabs.push(this.anchor('slab', f, this.slabBody(f)));
-    for (const m of bars) for (const j of [m.a, m.b]) if (floorOf(j) > 0 && !onSlab(j) && !this.hubs.has(j)) this.hubs.set(j, this.anchor('hub', j, this.hubBody(j)));
+    site.decks.forEach((d, i) => this.slabs.push(this.anchor('slab', i, this.slabBody(d), -1, deckW(d))));
+    for (const m of bars) for (const j of [m.a, m.b]) if (!onGround(site, j) && deckAt(site, j) < 0 && !this.hubs.has(j)) this.hubs.set(j, this.anchor('hub', j, this.hubBody(j)));
     bars.forEach((m, i) => {
       for (const side of [1, -1] as const) this.beams.push(this.beam(m, i, side));
     });
@@ -206,26 +198,26 @@ export class House {
     return this.seed / 2147483647;
   }
 
-  private anchor(kind: Anchor['kind'], id: number, rb: RigidBody, bay = -1): Anchor {
+  private anchor(kind: Anchor['kind'], id: number, rb: RigidBody, bay = -1, wide = 0): Anchor {
     const p = rb.translation();
     const q = rb.rotation();
-    return { kind, id, rb, bay, p: [p.x, p.y, p.z], q: [q.x, q.y, q.z, q.w], v: [0, 0, 0], w: [0, 0, 0], f: [0, 0, 0], t: [0, 0, 0] };
+    return { kind, id, rb, bay, wide, p: [p.x, p.y, p.z], q: [q.x, q.y, q.z, q.w], v: [0, 0, 0], w: [0, 0, 0], f: [0, 0, 0], t: [0, 0, 0] };
   }
 
-  /** Height of a slab's middle: its top is level with the joints above it. */
-  private slabBody(f: number) {
+  /** The top of a plate is level with its joints. */
+  private slabBody(d: Deck) {
     const { R, world } = this;
-    const rb = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(0, f - SLAB.h / 2, 0).setCanSleep(false));
-    const bays = HOUSE[1] - HOUSE[0];
-    for (let b = 0; b < bays; b++) {
-      world.createCollider(this.slabShape(bays).setTranslation((b - (bays - 1) / 2) * (SLAB.w / bays), 0, 0), rb);
-    }
+    const rb = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(deckX(this.site, d), d.floor - SLAB.h / 2, 0).setCanSleep(false));
+    const n = piecesOf(d);
+    for (let b = 0; b < n; b++) world.createCollider(this.slabShape(d).setTranslation((b - (n - 1) / 2) * (deckW(d) / n), 0, 0), rb);
     return rb;
   }
 
-  private slabShape(bays: number) {
-    return this.R.ColliderDesc.cuboid(SLAB.w / bays / 2, SLAB.h / 2, SLAB.d / 2)
-      .setMass(SLAB.mass / bays)
+  /** One piece of a plate. */
+  private slabShape(d: Deck) {
+    const n = piecesOf(d);
+    return this.R.ColliderDesc.cuboid(deckW(d) / n / 2, SLAB.h / 2, SLAB.d / 2)
+      .setMass(d.mass / n)
       .setFriction(0.75)
       .setRestitution(0.02)
       .setCollisionGroups(groups(BIG, 0xffff));
@@ -233,19 +225,20 @@ export class House {
 
   private hubBody(j: Joint) {
     const { R, world } = this;
-    const rb = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(jointX(j), jointY(j), 0).enabledTranslations(true, true, false).lockRotations().setCanSleep(false));
+    const rb = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(jointX(this.site, j), jointY(j), 0).enabledTranslations(true, true, false).lockRotations().setCanSleep(false));
     world.createCollider(R.ColliderDesc.ball(0.05).setMass(1.4).setCollisionGroups(groups(STICK, FLOOR)), rb);
     return rb;
   }
 
   private anchorOf(j: Joint): Anchor {
-    if (floorOf(j) === 0) return this.table;
-    return onSlab(j) ? this.slabs[floorOf(j) - 1] : this.hubs.get(j)!;
+    if (onGround(this.site, j)) return this.table;
+    const d = deckAt(this.site, j);
+    return d >= 0 ? this.slabs[d] : this.hubs.get(j)!;
   }
 
   private beam(m: Bar, i: number, side: 1 | -1): Beam {
-    const pa: Vec = [jointX(m.a), jointY(m.a), FRAME_Z * side];
-    const pb: Vec = [jointX(m.b), jointY(m.b), FRAME_Z * side];
+    const pa: Vec = [jointX(this.site, m.a), jointY(m.a), FRAME_Z * side];
+    const pb: Vec = [jointX(this.site, m.b), jointY(m.b), FRAME_Z * side];
     const length = lengthOf(m);
     const dir: Vec = [(pb[0] - pa[0]) / length, (pb[1] - pa[1]) / length, 0];
     const end = (j: Joint, p: Vec): End => {
@@ -259,18 +252,33 @@ export class House {
 
   private furnish() {
     const { R, world } = this;
-    THINGS.forEach((th, i) => {
+    this.site.things.forEach((th, i) => {
       const [w, h, d] = th.size;
       const rb = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(th.x, th.floor + h / 2 + 0.001, th.z).setAngularDamping(0.4));
       world.createCollider(R.ColliderDesc.cuboid(w / 2, h / 2, d / 2).setDensity(1.6).setFriction(0.55).setRestitution(0.1).setCollisionGroups(groups(SMALL, 0xffff)), rb);
       this.loose.push({ rb, kind: 'thing', size: th.size, from: i, floor: th.floor, crushed: false });
     });
-    const y = FLOORS + TANK.h / 2;
-    const tank = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(TANK.x, y, 0));
-    world.createCollider(R.ColliderDesc.cylinder(TANK.h / 2, TANK.r).setMass(TANK.mass).setFriction(0.5).setRestitution(0.1).setCollisionGroups(groups(BIG, 0xffff)), tank);
-    this.loose.push({ rb: tank, kind: 'tank', size: [TANK.r * 2, TANK.h, TANK.r * 2], from: 0, floor: FLOORS, crushed: false });
-    const joint = R.JointData.fixed({ x: TANK.x, y: y - (FLOORS - SLAB.h / 2), z: 0 }, { x: 0, y: 0, z: 0, w: 1 }, { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0, w: 1 });
-    this.tankJoint = world.createImpulseJoint(joint, this.slabs[FLOORS - 1].rb, tank, true);
+    this.site.tops.forEach((top, i) => this.bolt(top, i));
+  }
+
+  private bolt(top: Top, i: number) {
+    const { R, world, site } = this;
+    const deck = site.decks[top.deck];
+    const y = deck.floor + top.h / 2;
+    const rb = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(top.x, y, 0).setAngularDamping(top.look === 'ball' ? 0.2 : 0));
+    const shape = top.look === 'ball' ? R.ColliderDesc.ball(top.r) : R.ColliderDesc.cylinder(top.h / 2, top.r);
+    world.createCollider(shape.setMass(top.mass).setFriction(0.5).setRestitution(0.1).setCollisionGroups(groups(BIG, 0xffff)), rb);
+    this.loose.push({ rb, kind: 'top', size: [top.r * 2, top.h, top.r * 2], from: i, floor: deck.floor, crushed: false });
+    const none = { x: 0, y: 0, z: 0, w: 1 };
+    const joint = R.JointData.fixed({ x: top.x - deckX(site, deck), y: (top.h + SLAB.h) / 2, z: 0 }, none, { x: 0, y: 0, z: 0 }, none);
+    this.bolts.push({ deck: top.deck, joint: world.createImpulseJoint(joint, this.slabs[top.deck].rb, rb, true) });
+  }
+
+  private unbolt(deck: number) {
+    this.bolts = this.bolts.filter((b) => {
+      if (b.deck === deck) this.world.removeImpulseJoint(b.joint, true);
+      return b.deck !== deck;
+    });
   }
 
   private anchors(): Anchor[] {
@@ -308,7 +316,7 @@ export class House {
 
   step() {
     const t = this.t + DT;
-    const x = tableX(t, G, this.push(t));
+    const x = tableX(t, G, this.site.pace, this.push(t));
     this.table.v = [(x - this.table.p[0]) / DT, 0, 0];
     this.table.rb.setNextKinematicTranslation({ x, y: 0, z: 0 });
 
@@ -468,19 +476,17 @@ export class House {
   private landing(s: Anchor, before: number) {
     const hard = s.v[1] - before;
     if (before > -0.5 || hard < 0.35) return;
-    this.on.thud?.(s.p, hard);
+    this.on.thud?.(s.p, hard, s.wide);
     if (s.bay < 0 && hard > 0.9) this.cracks.push(s);
   }
   private cracks: Anchor[] = [];
 
   private crack(s: Anchor) {
     const { R, world } = this;
-    const bays = HOUSE[1] - HOUSE[0];
-    const w = SLAB.w / bays;
-    if (s.id === FLOORS && this.tankJoint) {
-      world.removeImpulseJoint(this.tankJoint, true);
-      this.tankJoint = null;
-    }
+    const deck = this.site.decks[s.id];
+    const bays = piecesOf(deck);
+    const w = s.wide / bays;
+    this.unbolt(s.id);
     const parts = Array.from({ length: bays }, (_, b) => {
       const off: Vec = [(b - (bays - 1) / 2) * w, 0, 0];
       const r = turn(s.q, off);
@@ -490,10 +496,10 @@ export class House {
           .setTranslation(s.p[0] + r[0], s.p[1] + r[1], s.p[2] + r[2])
           .setRotation({ x: s.q[0], y: s.q[1], z: s.q[2], w: s.q[3] })
           .setLinvel(s.v[0] + spin[0], s.v[1] + spin[1], s.v[2] + spin[2])
-          .setAngvel({ x: s.w[0] + (this.rand() - 0.5) * 0.4, y: s.w[1] + (this.rand() - 0.5) * 0.3, z: s.w[2] + (b - 1) * -0.5 + (this.rand() - 0.5) * 0.8 }),
+          .setAngvel({ x: s.w[0] + (this.rand() - 0.5) * 0.4, y: s.w[1] + (this.rand() - 0.5) * 0.3, z: s.w[2] + (b - (bays - 1) / 2) * -0.5 + (this.rand() - 0.5) * 0.8 }),
       );
-      world.createCollider(this.slabShape(bays), rb);
-      const a = this.anchor('slab', s.id, rb, b);
+      world.createCollider(this.slabShape(deck), rb);
+      const a = this.anchor('slab', s.id, rb, b, w);
       a.v = [s.v[0], s.v[1], s.v[2]];
       a.w = [...s.w];
       return a;
@@ -516,13 +522,17 @@ export class House {
     let down = false;
     for (const s of this.slabs) {
       const tilt = 1 - 2 * (s.q[0] * s.q[0] + s.q[2] * s.q[2]);
-      if (s.p[1] < s.id - SLAB.h / 2 - 0.3 || tilt < 0.9) down = true;
-      if (s.id === FLOORS && this.tankJoint && tilt < 0.9) {
-        this.world.removeImpulseJoint(this.tankJoint, true);
-        this.tankJoint = null;
-      }
+      const drop = this.site.decks[s.id].floor - SLAB.h / 2 - s.p[1];
+      // A long plate is down as soon as one end of it is.
+      const end = (Math.abs(2 * (s.q[0] * s.q[1] + s.q[2] * s.q[3])) * s.wide) / 2;
+      if (drop > 0.3 || tilt < 0.965 || (s.bay < 0 && drop + end > 0.6)) down = true;
+      if (tilt < 0.9) this.unbolt(s.id);
     }
-    if (down) this.fellAt ??= this.t;
+    if (down && this.fellAt === null) {
+      this.fellAt = this.t;
+      // A round tank comes off at once, and rolls.
+      for (const top of this.site.tops) if (top.look === 'ball') this.unbolt(top.deck);
+    }
     if (this.fellAt === null) return;
     // Furniture under a floor that has come down is gone.
     for (const l of this.loose) {
@@ -532,9 +542,9 @@ export class House {
       // How tall it stands right now, upright or tipped over.
       const tall = Math.abs(2 * (x * y + z * w)) * l.size[0] + Math.abs(1 - 2 * (x * x + z * z)) * l.size[1] + Math.abs(2 * (y * z - x * w)) * l.size[2];
       for (const s of this.slabs) {
-        if (s.id !== l.floor + 1) continue;
+        if (this.site.decks[s.id].floor !== l.floor + 1) continue;
         const gap = s.p[1] - SLAB.h / 2 - (p.y - tall / 2);
-        const over = Math.abs(p.x - s.p[0]) < (s.bay < 0 ? SLAB.w : SLAB.w / 3) / 2 + 0.05 && Math.abs(p.z - s.p[2]) < SLAB.d / 2;
+        const over = Math.abs(p.x - s.p[0]) < s.wide / 2 + 0.05 && Math.abs(p.z - s.p[2]) < SLAB.d / 2;
         if (over && gap > -0.2 && gap < tall * 0.94) {
           l.crushed = true;
           this.world.removeRigidBody(l.rb);

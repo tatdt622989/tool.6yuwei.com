@@ -1,4 +1,4 @@
-// The 3D stage: the house on the shaking table, placing and taking out bars, and the run. Loaded on demand with three.js
+// The 3D stage: a building on the shaking table, placing and taking out bars, and the run. Loaded on demand with three.js
 // and the physics engine. The page owns the buttons and the money; this module reports through the hooks.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -6,9 +6,10 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { softDot } from '../../lib/studio3d/pbr';
 import { mulberry32 } from '../../lib/studio3d/shapes';
 import { Post, STUDIO, cyclorama, isHighEnd, studioEnvironment, studioLights } from '../../lib/studio3d/studio';
-import { FLOORS, HOUSE, JOINTS, PUSH, bar, blocked, floorOf, jointX, jointY, keyOf, lengthOf, levelAt, onSlab, pushAt, reach, type Bar, type Joint } from './logic';
-import { BarMesh, PIECE_W, buildTable, makeTank, makeThing, slabKit, type TableRig } from './models';
-import { BAR_W, FRAME_Z, GROUND, House, SLAB, THINGS, type Vec, type Verdict } from './physics';
+import { PUSH, bar, blocked, colOf, deckAt, jointX, jointY, jointsOf, keyOf, lengthOf, levelAt, onGround, pushAt, reach, type Bar, type Joint } from './logic';
+import { BarMesh, buildTable, makeThing, makeTop, slabKit, type TableRig } from './models';
+import { BAR_W, FRAME_Z, GROUND, House, SLAB, deckW, deckX, piecesOf, type Vec, type Verdict } from './physics';
+import type { Site } from './sites';
 import * as sfx from './sfx';
 
 export type Status = 'build' | 'shaking' | 'done';
@@ -25,10 +26,23 @@ export interface StageHooks {
   lost(): void;
 }
 
-/** One storey in studio units. */
-const S = 0.46;
-const LOOK = new THREE.Vector3(0, 1.36 * S, 0);
-const DOWN = 0.75 * S;
+/** How a building fits the studio: one storey in studio units, the height to look at, and half of what must be in view. */
+interface Fit {
+  S: number;
+  look: THREE.Vector3;
+  down: number;
+  wide: number;
+  tall: number;
+}
+function fitOf(site: Site): Fit {
+  const crown = Math.max(0.1, ...site.tops.map((t) => site.decks[t.deck].floor + t.h - site.floors), ...site.things.map((t) => t.floor + t.size[1] - site.floors));
+  const [top, bottom] = [site.floors + crown + 0.22, -0.96];
+  const tall = (top - bottom) / 2;
+  const wide = (site.lines - 1) / 2 + 0.24;
+  // Everything is about the size of the first house, so the lamps and the walls suit it.
+  const S = 0.46 * Math.min(1, 2.32 / tall, 2.74 / wide);
+  return { S, look: new THREE.Vector3(0, ((top + bottom) / 2) * S, 0), down: ((top + bottom) / 2) * 0.55 * S, wide, tall };
+}
 /** Camera angles: [around from the front, down from straight above]. */
 const VIEW = { build: [0, 1.5], run: [0.5, 1.37] } as const;
 
@@ -64,16 +78,24 @@ export class Stage {
   /** Drawn over the finished picture, so its colours stay exactly as given. */
   private overlay = new THREE.Scene();
   private marks = new THREE.Group();
-  private table: TableRig;
+  private site!: Site;
+  private fit!: Fit;
+  private joints: Joint[] = [];
+  /** Everything that belongs to this building only. */
+  private set = new THREE.Group();
+  private kit = slabKit();
+  private table!: TableRig;
   private barMesh = new BarMesh(140);
   private slabs: THREE.Group[][] = [];
-  private things: THREE.Group[];
-  private tank: THREE.Group;
+  private things: THREE.Group[] = [];
+  private tops: THREE.Group[] = [];
   private sticks: THREE.Mesh[] = [];
   private stickGeo = new THREE.BoxGeometry(1, 1, 1);
   private stickMat = new THREE.MeshStandardMaterial({ color: 0xc8452f, metalness: 0.35, roughness: 0.45 });
   private plates: THREE.InstancedMesh;
-  private dots: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>[] = [];
+  private dots = new Map<Joint, THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>>();
+  private ring = ringTexture();
+  private square = new THREE.PlaneGeometry(0.36, 0.36);
   private ghost: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
   private puffs: Puff[] = [];
   private dustTex = softDot();
@@ -102,15 +124,16 @@ export class Stage {
   private swing: { from: THREE.Spherical; to: THREE.Spherical; t: number } | null = null;
   private disposed = false;
 
-  static async create(host: HTMLElement, canvas: HTMLCanvasElement, hooks: StageHooks, bars: Bar[]) {
+  static async create(host: HTMLElement, canvas: HTMLCanvasElement, hooks: StageHooks, site: Site, bars: Bar[]) {
     await RAPIER.init();
-    return new Stage(host, canvas, hooks, bars);
+    return new Stage(host, canvas, hooks, site, bars);
   }
 
   private constructor(
     private host: HTMLElement,
     private canvas: HTMLCanvasElement,
     private hooks: StageHooks,
+    site: Site,
     bars: Bar[],
   ) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -127,48 +150,25 @@ export class Stage {
     const front = new THREE.DirectionalLight(0xfff2e2, 1.15);
     front.position.set(-1.5, 1.6, 6);
     this.scene.add(front);
-    this.cyc = cyclorama(GROUND * S);
+    this.cyc = cyclorama(0);
     this.scene.add(this.cyc.mesh, this.root);
-    this.root.scale.setScalar(S);
 
-    this.table = buildTable();
-    this.root.add(this.table.still, this.table.moving, this.barMesh.mesh);
-    const kit = slabKit();
-    for (let f = 1; f <= FLOORS; f++) {
-      const parts = kit.make(f === FLOORS);
-      this.slabs.push(parts);
-      this.root.add(...parts);
-    }
-    this.things = THINGS.map(makeThing);
-    this.tank = makeTank();
-    this.root.add(...this.things, this.tank);
-
+    this.root.add(this.set, this.barMesh.mesh);
     // A steel plate where bars meet, front and back.
-    this.plates = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.075, 0.075, 0.03, 20).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x5c6773, metalness: 0.8, roughness: 0.4 }), JOINTS * 2);
+    this.plates = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.075, 0.075, 0.03, 20).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x5c6773, metalness: 0.8, roughness: 0.4 }), 160);
     this.plates.frustumCulled = false;
     this.root.add(this.plates);
 
     this.overlay.add(this.marks);
-    this.marks.scale.setScalar(S);
-    const ring = ringTexture();
-    const square = new THREE.PlaneGeometry(0.36, 0.36);
-    const mark = (geo: THREE.BufferGeometry, o: THREE.MeshBasicMaterialParameters) => new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ transparent: true, depthTest: false, toneMapped: false, ...o }));
-    for (let j = 0; j < JOINTS; j++) {
-      const dot = mark(square, { map: ring });
-      dot.position.set(jointX(j), jointY(j), FRAME_Z + 0.08);
-      dot.renderOrder = 2;
-      this.dots.push(dot);
-    }
     this.ghost = mark(new THREE.PlaneGeometry(1, BAR_W), { color: 0x45c4ff });
     this.ghost.renderOrder = 1;
     this.ghost.visible = false;
-    this.marks.add(this.ghost, ...this.dots);
+    this.marks.add(this.ghost);
 
     this.post = new Post(this.renderer, this.scene, this.camera, this.high);
     this.controls = new OrbitControls(this.camera, canvas);
     Object.assign(this.controls, { enablePan: false, enableZoom: false, enableDamping: true, minPolarAngle: 0.5, maxPolarAngle: 1.55, minAzimuthAngle: -1.3, maxAzimuthAngle: 1.3 });
     this.controls.addEventListener('start', () => (this.swing = null));
-    this.controls.target.copy(LOOK);
 
     canvas.addEventListener('pointerdown', this.onDown);
     canvas.addEventListener('pointermove', this.onMove);
@@ -188,8 +188,7 @@ export class Stage {
       }),
     ];
     for (const o of this.observers) o.observe(host);
-    this.setBars(bars);
-    this.resize();
+    this.load(site, bars);
     this.post.warm(this.scene, this.camera);
     this.loop();
   }
@@ -198,7 +197,47 @@ export class Stage {
     return this.statusNow;
   }
 
-  /** The player's house, standing still and ready to be changed. */
+  /** Puts another building on the table. */
+  load(site: Site, bars: Bar[]) {
+    this.site = site;
+    this.fit = fitOf(site);
+    this.joints = jointsOf(site);
+    const { S } = this.fit;
+    this.root.scale.setScalar(S);
+    this.marks.scale.setScalar(S);
+    this.cyc.mesh.position.y = GROUND * S;
+
+    this.set.traverse((o) => o instanceof THREE.Mesh && o.geometry.dispose());
+    this.set.clear();
+    this.table = buildTable(site);
+    this.slabs = site.decks.map((d) => this.kit.make(d));
+    this.things = site.things.map(makeThing);
+    this.tops = site.tops.map(makeTop);
+    this.set.add(this.table.still, this.table.moving, ...this.slabs.flat(), ...this.things, ...this.tops);
+
+    for (const d of this.dots.values()) {
+      d.removeFromParent();
+      d.material.dispose();
+    }
+    this.dots.clear();
+    for (const j of this.joints) {
+      const dot = mark(this.square, { map: this.ring });
+      dot.position.set(jointX(site, j), jointY(j), FRAME_Z + 0.08);
+      dot.renderOrder = 2;
+      this.dots.set(j, dot);
+      this.marks.add(dot);
+    }
+    this.forget();
+    this.choose(null);
+    this.hover = null;
+    for (const p of this.puffs.splice(0)) p.s.removeFromParent();
+    this.setBars(bars);
+    sfx.rumble(0);
+    this.setStatus('build', null);
+    this.resize();
+  }
+
+  /** The player's building, standing still and ready to be changed. */
   setBars(bars: Bar[]) {
     this.bars = bars;
     this.rebuild();
@@ -206,17 +245,17 @@ export class Stage {
 
   private rebuild() {
     this.house?.dispose();
-    this.house = new House(RAPIER, this.bars, {
+    this.house = new House(RAPIER, this.site, this.bars, {
       snap: (_, at) => {
         sfx.snap();
         this.shakeAmp = Math.max(this.shakeAmp, 0.012);
         this.dust(at, 2, 0.12);
       },
       buckle: () => sfx.creak(1),
-      thud: (at, hard) => {
+      thud: (at, hard, wide) => {
         sfx.thud(hard);
         this.shakeAmp = Math.max(this.shakeAmp, Math.min(0.05, 0.016 * hard));
-        for (let i = 0; i < 7; i++) this.dust([at[0] + (i / 6 - 0.5) * SLAB.w * (i % 2 ? 1 : 0.9), at[1] - 0.03, (i % 2 ? 1 : -1) * 0.5], 1, 0.3 + 0.12 * hard);
+        for (let i = 0; i < 7; i++) this.dust([at[0] + (i / 6 - 0.5) * wide * (i % 2 ? 1 : 0.9), at[1] - 0.03, (i % 2 ? 1 : -1) * 0.5], 1, 0.3 + 0.12 * hard);
       },
       crack: (_, at) => this.dust(at, 6, 0.35),
     });
@@ -274,15 +313,15 @@ export class Stage {
     const r = this.canvas.getBoundingClientRect();
     const ray = new THREE.Raycaster();
     ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2), this.camera);
-    const hit = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), -FRAME_Z * S), new THREE.Vector3());
-    return hit && { x: hit.x / S, y: hit.y / S };
+    const hit = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), -FRAME_Z * this.fit.S), new THREE.Vector3());
+    return hit && { x: hit.x / this.fit.S, y: hit.y / this.fit.S };
   }
 
-  private jointNear(p: { x: number; y: number }, within = 0.3): Joint | null {
+  private jointNear(p: { x: number; y: number }, within = this.fit.S < 0.4 ? 0.36 : 0.3): Joint | null {
     let best: Joint | null = null;
     let d = within;
-    for (let j = 0; j < JOINTS; j++) {
-      const k = Math.hypot(p.x - jointX(j), p.y - jointY(j));
+    for (const j of this.joints) {
+      const k = Math.hypot(p.x - jointX(this.site, j), p.y - jointY(j));
       if (k < d) [best, d] = [j, k];
     }
     return best;
@@ -292,7 +331,7 @@ export class Stage {
     let best: Bar | null = null;
     let d = 0.17;
     for (const m of this.bars) {
-      const [ax, ay, bx, by] = [jointX(m.a), jointY(m.a), jointX(m.b), jointY(m.b)];
+      const [ax, ay, bx, by] = [jointX(this.site, m.a), jointY(m.a), jointX(this.site, m.b), jointY(m.b)];
       const L2 = lengthOf(m) ** 2;
       const t = Math.max(0, Math.min(1, ((p.x - ax) * (bx - ax) + (p.y - ay) * (by - ay)) / L2));
       const k = Math.hypot(p.x - ax - t * (bx - ax), p.y - ay - t * (by - ay));
@@ -311,7 +350,7 @@ export class Stage {
     if (this.picked === null) return;
     const m = bar(this.picked, j);
     this.choose(null);
-    if (blocked(m)) {
+    if (blocked(this.site, m)) {
       sfx.no();
       // Out of reach: start from the joint that was tapped instead.
       if (m.a !== m.b) this.choose(j);
@@ -346,13 +385,13 @@ export class Stage {
       this.drag = true;
       if (this.picked !== down.joint) this.choose(down.joint);
     }
-    this.hover = this.jointNear(p, this.drag ? 0.42 : 0.3);
+    this.hover = this.drag ? this.jointNear(p, 0.42) : this.jointNear(p);
     const over = this.hover !== null || (!this.drag && this.barNear(p) !== null);
     this.canvas.style.cursor = over ? 'pointer' : 'default';
     if (this.picked === null || (!this.drag && e.pointerType !== 'mouse')) return;
-    const ok = this.hover !== null && !blocked(bar(this.picked, this.hover));
-    const [ax, ay] = [jointX(this.picked), jointY(this.picked)];
-    const [bx, by] = ok ? [jointX(this.hover!), jointY(this.hover!)] : [p.x, p.y];
+    const ok = this.hover !== null && !blocked(this.site, bar(this.picked, this.hover));
+    const [ax, ay] = [jointX(this.site, this.picked), jointY(this.picked)];
+    const [bx, by] = ok ? [jointX(this.site, this.hover!), jointY(this.hover!)] : [p.x, p.y];
     this.ghost.visible = true;
     this.ghost.position.set((ax + bx) / 2, (ay + by) / 2, FRAME_Z + 0.07);
     this.ghost.rotation.z = Math.atan2(by - ay, bx - ax);
@@ -370,7 +409,7 @@ export class Stage {
       this.drag = false;
       const j = this.jointNear(p, 0.42);
       if (j === null || j === this.picked) return this.choose(null);
-      const ok = this.picked !== null && !blocked(bar(this.picked, j));
+      const ok = this.picked !== null && !blocked(this.site, bar(this.picked, j));
       this.join(j);
       if (!ok) this.choose(null);
       return;
@@ -397,17 +436,17 @@ export class Stage {
   // ----- Camera -----
 
   private distance(view: keyof typeof VIEW) {
-    // Wide enough for the outer joints (the table may run out of the picture), tall enough for the tank.
+    // Wide enough for the outer joints (the table may run out of the picture), tall enough for what is on the roof.
     const half = Math.tan(((this.camera.fov / 2) * Math.PI) / 180);
-    const wide = (view === 'build' ? 2.74 : 2.6) * S;
-    const tall = 2.32 * S;
-    return Math.min(7.2, Math.max(tall / half, wide / (half * (this.camera.aspect || 1))) + FRAME_Z * S);
+    const { S, tall } = this.fit;
+    const wide = (this.fit.wide - (view === 'build' ? 0 : 0.14)) * S;
+    return Math.min(7.2, Math.max((tall * S) / half, wide / (half * (this.camera.aspect || 1))) + FRAME_Z * S);
   }
 
   private look(view: keyof typeof VIEW) {
     const [theta, phi] = VIEW[view];
-    this.controls.target.copy(LOOK);
-    const from = new THREE.Spherical().setFromVector3(this.camera.position.clone().sub(LOOK));
+    this.controls.target.copy(this.fit.look);
+    const from = new THREE.Spherical().setFromVector3(this.camera.position.clone().sub(this.fit.look));
     this.swing = { from, to: new THREE.Spherical(this.distance(view), phi, theta), t: 0 };
   }
 
@@ -425,7 +464,8 @@ export class Stage {
     const view = this.statusNow === 'build' ? 'build' : 'run';
     const [theta, phi] = VIEW[view];
     this.controls.maxDistance = STUDIO.side - STUDIO.cove;
-    this.camera.position.setFromSpherical(new THREE.Spherical(this.distance(view), phi, theta)).add(LOOK);
+    this.controls.target.copy(this.fit.look);
+    this.camera.position.setFromSpherical(new THREE.Spherical(this.distance(view), phi, theta)).add(this.fit.look);
     this.controls.enabled = this.statusNow !== 'build';
     this.controls.update();
   }
@@ -521,11 +561,12 @@ export class Stage {
     const q = new THREE.Quaternion();
     const off = new THREE.Vector3();
     for (const a of h.slabs) {
-      const parts = this.slabs[a.id - 1];
+      const parts = this.slabs[a.id];
+      const w = deckW(this.site.decks[a.id]) / parts.length;
       q.set(...a.q);
       parts.forEach((m, b) => {
         if (a.bay >= 0 && a.bay !== b) return;
-        off.set(a.bay >= 0 ? 0 : (b - (parts.length - 1) / 2) * PIECE_W, 0, 0).applyQuaternion(q);
+        off.set(a.bay >= 0 ? 0 : (b - (parts.length - 1) / 2) * w, 0, 0).applyQuaternion(q);
         m.position.set(a.p[0] + off.x, a.p[1] + off.y, a.p[2] + off.z);
         m.quaternion.copy(q);
       });
@@ -533,7 +574,7 @@ export class Stage {
 
     let stick = 0;
     for (const l of h.loose) {
-      const m = l.kind === 'thing' ? this.things[l.from] : l.kind === 'tank' ? this.tank : this.stickAt(stick++);
+      const m = l.kind === 'thing' ? this.things[l.from] : l.kind === 'top' ? this.tops[l.from] : this.stickAt(stick++);
       m.visible = !l.crushed;
       if (l.crushed) continue;
       const p = l.rb.translation();
@@ -558,7 +599,7 @@ export class Stage {
       const L = Math.hypot(e.pb[0] - e.pa[0], e.pb[1] - e.pa[1], e.pb[2] - e.pa[2]) || 1;
       const chord: Vec = [(e.pb[0] - e.pa[0]) / L, (e.pb[1] - e.pa[1]) / L, (e.pb[2] - e.pa[2]) / L];
       // Crossing bars pass each other instead of running through one another.
-      const lift = pinned ? 0.045 * e.side * (jointX(h.bars[e.bar].a) < jointX(h.bars[e.bar].b) ? 1 : 2) : 0;
+      const lift = pinned ? 0.045 * e.side * (colOf(h.bars[e.bar].a) < colOf(h.bars[e.bar].b) ? 1 : 2) : 0;
       const a: Vec = [e.pa[0], e.pa[1], e.pa[2] + lift];
       const b: Vec = [e.pb[0], e.pb[1], e.pb[2] + lift];
       this.barMesh.add(a, b, pinned ? chord : e.da, pinned ? chord : e.db, e.bow * (e.bar % 2 ? 1 : -1), c, pinned ? BAR_W * 0.78 : BAR_W);
@@ -585,15 +626,26 @@ export class Stage {
     const one = new THREE.Vector3(1, 1, 1);
     const v = new THREE.Vector3();
     let n = 0;
-    for (let j = 0; j < JOINTS; j++) {
-      const f = floorOf(j);
-      const a = f === 0 ? h.table : onSlab(j) ? h.slabs.find((s) => s.id === f && (s.bay < 0 || s.bay === Math.min(2, Math.floor((jointX(j) + SLAB.w / 2) / PIECE_W)))) : h.hubs.get(j);
+    for (const j of this.joints) {
+      const ground = onGround(this.site, j);
+      const id = ground ? -1 : deckAt(this.site, j);
+      // Where the joint sits on its plate, and on which piece once that has broken.
+      let x = jointX(this.site, j);
+      let a = ground ? h.table : h.hubs.get(j);
+      if (id >= 0) {
+        const deck = this.site.decks[id];
+        const count = piecesOf(deck);
+        const w = deckW(deck) / count;
+        x -= deckX(this.site, deck);
+        const piece = Math.min(count - 1, Math.floor(x / w + count / 2));
+        a = h.slabs.find((s) => s.id === id && (s.bay < 0 || s.bay === piece));
+        if (a && a.bay >= 0) x -= (piece - (count - 1) / 2) * w;
+      }
       if (!a) continue;
       q.set(...a.q);
       for (const side of [1, -1]) {
-        const bay = a.kind === 'slab' && a.bay >= 0 ? (a.bay - 1) * PIECE_W : 0;
         if (a.kind === 'hub') v.set(0, 0, FRAME_Z * side);
-        else v.set(jointX(j) - bay, f === 0 ? 0.02 : SLAB.h / 2, (FRAME_Z - 0.03) * side);
+        else v.set(x, ground ? jointY(j) + 0.02 : SLAB.h / 2, (FRAME_Z - 0.03) * side);
         v.applyQuaternion(q);
         m.compose(v.add(off3.set(...a.p)), q, one);
         this.plates.setMatrixAt(n++, m);
@@ -605,14 +657,15 @@ export class Stage {
 
   private drawDots() {
     const build = this.statusNow === 'build';
-    const targets = this.picked === null ? null : new Set(reach(this.picked));
+    const targets = this.picked === null ? null : new Set(reach(this.site, this.picked));
+    const under = (c: number) => this.site.decks.some((d) => c >= d.from && c <= d.to);
     this.dots.forEach((d, j) => {
       const mat = d.material;
       d.visible = build;
       if (!build) return;
       const on = j === this.picked;
       const can = targets?.has(j) ?? false;
-      const outside = !onSlab(j) && (floorOf(j) > 0 || jointX(j) < jointX(HOUSE[0]) || jointX(j) > jointX(HOUSE[1]));
+      const outside = onGround(this.site, j) ? !under(colOf(j)) : deckAt(this.site, j) < 0;
       mat.color.set(on ? 0xffc21a : can ? 0x35bdff : 0xffffff);
       mat.opacity = on || can ? 1 : targets ? 0.12 : outside ? 0.4 : 0.8;
       const s = on ? 1.35 : can ? 1.12 + 0.1 * Math.sin(this.t * 5) : 1;
@@ -632,15 +685,19 @@ export class Stage {
       w.t = Math.min(1, w.t + dt / 0.9);
       const k = w.t * w.t * (3 - 2 * w.t);
       const at = (a: number, b: number) => a + (b - a) * k;
-      this.camera.position.setFromSpherical(new THREE.Spherical(at(w.from.radius, w.to.radius), at(w.from.phi, w.to.phi), at(w.from.theta, w.to.theta))).add(LOOK);
-      this.camera.lookAt(LOOK);
+      this.camera.position.setFromSpherical(new THREE.Spherical(at(w.from.radius, w.to.radius), at(w.from.phi, w.to.phi), at(w.from.theta, w.to.theta))).add(this.fit.look);
+      this.camera.lookAt(this.fit.look);
       if (w.t >= 1) this.swing = null;
     } else {
-      // Once the house is down, look down at what is left of it.
-      const drop = (this.statusNow !== 'build' && this.house.fellAt !== null ? DOWN : LOOK.y) - this.controls.target.y;
-      const move = drop * (1 - Math.exp(-dt * 1.6));
-      this.controls.target.y += move;
-      this.camera.position.y += move;
+      // Once it is coming down, follow it: to the side it falls to, and down to what is left of it.
+      const h = this.house;
+      const fell = this.statusNow !== 'build' && h.fellAt !== null && h.t > h.fellAt + 0.55;
+      const side = fell ? h.slabs.reduce((sum, a) => sum + a.p[0], 0) / h.slabs.length : 0;
+      const k = 1 - Math.exp(-dt * 1.8);
+      const to = move3.set(Math.max(-1.6, Math.min(1.6, side * 0.7)) * this.fit.S, fell ? this.fit.down : this.fit.look.y, 0);
+      to.sub(this.controls.target).setZ(0).multiplyScalar(k);
+      this.controls.target.add(to);
+      this.camera.position.add(to);
       this.controls.update();
     }
     this.sync();
@@ -677,6 +734,8 @@ export class Stage {
   }
 }
 
+const mark = (geo: THREE.BufferGeometry, o: THREE.MeshBasicMaterialParameters) => new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ transparent: true, depthTest: false, toneMapped: false, ...o }));
+
 /** A soft-edged ring with a dark rim, so it shows on light and dark. */
 function ringTexture(): THREE.CanvasTexture {
   const c = Object.assign(document.createElement('canvas'), { width: 128, height: 128 });
@@ -698,4 +757,5 @@ function ringTexture(): THREE.CanvasTexture {
 }
 
 const off3 = new THREE.Vector3();
+const move3 = new THREE.Vector3();
 const rand = mulberry32(5);
