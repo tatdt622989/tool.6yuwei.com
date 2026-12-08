@@ -1,6 +1,6 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { QUAKE_END, STRENGTHS, bar, blocked, costOf, jointsOf, joint, keyOf, kindOf, levelAt, onGround, pushAt, reach, totalCost, type Bar } from './logic';
+import { GEAR_COST, MONEY, NO_GEAR, QUAKE_END, STRENGTHS, bar, blocked, costOf, joint, jointsOf, keyOf, kindOf, levelAt, levels, onGround, pushAt, reach, totalCost, type Bar, type Gear } from './logic';
 import { House } from './physics';
 import { SITES, SITE_IDS, type Site, type SiteId } from './sites';
 
@@ -31,6 +31,11 @@ describe('bars', () => {
     expect(onGround(bridge, joint(0, 2))).toBe(true);
     expect(blocked(bridge, link(2, 1, 1, 2))).toBe('rock');
     expect(blocked(bridge, link(1, 2, 2, 3))).toBeNull();
+    expect(levels(bridge).map((l) => [l.from, l.to, l.floor])).toEqual([
+      [0, 1, 2],
+      [2, 4, 0],
+      [5, 6, 1],
+    ]);
   });
 });
 
@@ -39,12 +44,9 @@ describe.each(SITE_IDS)('%s', (id: SiteId) => {
   it('reaches both ways', () => {
     for (const j of jointsOf(site)) for (const k of reach(site, j)) expect(reach(site, k)).toContain(j);
   });
-  it('starts with bars that are allowed, each one once, and $400 to $600 to spend', () => {
+  it('starts with bars that are allowed, each one once', () => {
     expect(site.start.filter((m) => blocked(site, m))).toEqual([]);
     expect(new Set(site.start.map(keyOf)).size).toBe(site.start.length);
-    const left = site.budget - totalCost(site.start);
-    expect(left).toBeGreaterThanOrEqual(400);
-    expect(left).toBeLessThanOrEqual(600);
   });
 });
 
@@ -60,8 +62,8 @@ describe('the quake', () => {
 
 describe('on the table', () => {
   beforeAll(() => RAPIER.init());
-  const run = (site: Site, extra: Bar[] = [], bars = [...site.start, ...extra]) => {
-    const h = new House(RAPIER, site, bars);
+  const run = (site: Site, extra: Bar[] = [], gear: Gear = NO_GEAR, bars = [...site.start, ...extra]) => {
+    const h = new House(RAPIER, site, bars, {}, gear);
     while (!h.over) h.step();
     const v = h.verdict;
     h.dispose();
@@ -87,9 +89,25 @@ describe('on the table', () => {
   };
   it.each(SITE_IDS)('%s can be saved within the budget', (id) => {
     const site = SITES[id];
-    expect(totalCost([...site.start, ...answers[id]])).toBeLessThanOrEqual(site.budget);
+    expect(totalCost(answers[id])).toBeLessThanOrEqual(MONEY);
     expect(run(site, answers[id])).toMatchObject({ fell: false, level: '7' });
   });
+
+  const pads: Gear = { pads: true, ball: false };
+  const ball: Gear = { pads: false, ball: true };
+  const rank = (v: { fell: boolean; level: string | null }) => (v.fell ? STRENGTHS.indexOf(v.level as never) : STRENGTHS.length);
+  it.each(SITE_IDS)('%s does better on pads', (id) => expect(rank(run(SITES[id], [], pads))).toBeGreaterThan(rank(run(SITES[id])) + 1));
+  it.each(['pyramid', 'neighbors', 'tower'] as const)('%s needs nothing but the pads', (id) => expect(run(SITES[id], [], pads).fell).toBe(false));
+  it.each([
+    ['shop', link(2, 0, 2, 1)],
+    ['bridge', link(0, 2, 0, 3)],
+    ['water', link(2, 3, 2, 4)],
+  ] as const)('%s needs one more bar with the pads', (id, extra) => {
+    expect(GEAR_COST.pads + costOf(extra)).toBeLessThanOrEqual(MONEY);
+    expect(run(SITES[id], [], pads).fell).toBe(true);
+    expect(run(SITES[id], [extra], pads).fell).toBe(false);
+  });
+  it.each(SITE_IDS.filter((id) => SITES[id].damper))('%s does better with the ball', (id) => expect(rank(run(SITES[id], [], ball))).toBeGreaterThan(rank(run(SITES[id]))));
 
   it('moves the weak spot upstairs when only the ground floor of the shop is braced', () => {
     const v = run(shop, answers.shop.slice(0, 2));
@@ -98,5 +116,5 @@ describe('on the table', () => {
   });
   it('breaks the shortest pier of the bridge first', () => expect(run(bridge).first).toEqual(link(1, 2, 1, 3)));
   it('does the same every time', () => expect(run(shop, answers.shop.slice(2))).toEqual(run(shop, answers.shop.slice(2))));
-  it('drops at once without any bars', () => expect(run(shop, [], [])).toMatchObject({ fell: true, level: null, first: null }));
+  it('drops at once without any bars', () => expect(run(shop, [], NO_GEAR, [])).toMatchObject({ fell: true, level: null, first: null }));
 });

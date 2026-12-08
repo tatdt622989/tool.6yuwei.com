@@ -70,6 +70,29 @@ export function kindOf(m: Bar): Kind {
 export const costOf = (m: Bar) => Math.round(lengthOf(m) * 10) * 10;
 export const totalCost = (bars: Bar[]) => bars.reduce((sum, m) => sum + costOf(m), 0);
 
+/** What can be bought besides bars: sliding pads under every foot, and a heavy ball hung from the top. */
+export interface Gear {
+  pads: boolean;
+  ball: boolean;
+}
+export const NO_GEAR: Gear = { pads: false, ball: false };
+export const GEAR_COST: Record<keyof Gear, number> = { pads: 500, ball: 200 };
+/** What there is to spend on top of what a building starts with. */
+export const MONEY = 600;
+export const gearCost = (g: Gear) => (g.pads ? GEAR_COST.pads : 0) + (g.ball ? GEAR_COST.ball : 0);
+
+/** Stretches of ground at one height, from one line to another: with pads, each carries its own plate. */
+export function levels(p: Plan): Rock[] {
+  const out: Rock[] = [];
+  for (let c = 0; c < p.lines; c++) {
+    const floor = groundAt(p, c);
+    const last = out.at(-1);
+    if (last && last.floor === floor) last.to = c;
+    else out.push({ from: c, to: c, floor });
+  }
+  return out;
+}
+
 /** True when a bar would run through a rock on its way. */
 function throughRock(p: Plan, m: Bar): boolean {
   const [ax, ay, bx, by] = [colOf(m.a), floorOf(m.a), colOf(m.b), floorOf(m.b)];

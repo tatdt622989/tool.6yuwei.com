@@ -28,7 +28,7 @@ const PICKS: Record<SiteId, { name: string; icon: string }> = {
   <div class="eq-display" aria-live="off">
     <div class="eq-cell"><span class="eq-label">震度</span><strong id="eq-level">–</strong></div>
     <div class="eq-cell"><span class="eq-label">剩下</span><strong id="eq-money"></strong></div>
-    <div class="eq-cell"><span class="eq-label">最佳</span><strong id="eq-best">–</strong></div>
+    <div class="eq-cell"><span class="eq-label" id="eq-best-label">最佳</span><strong id="eq-best">–</strong></div>
     <span class="eq-steps" id="eq-steps" aria-hidden="true"></span>
   </div>
 
@@ -44,6 +44,17 @@ const PICKS: Record<SiteId, { name: string; icon: string }> = {
     </button>
     <div class="eq-result" id="eq-result" aria-live="polite" hidden></div>
     <p class="eq-unsupported" id="eq-unsupported" hidden>這個瀏覽器無法顯示 3D 畫面。</p>
+  </div>
+
+  <div class="eq-gear" role="group" aria-label="裝備">
+    <button type="button" data-gear="pads" aria-pressed="false" disabled>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M6 9h12M6 13h12M6 17h12M3 21h18M6 5v16M18 5v16"></path></svg>
+      隔震墊 <b>$500</b>
+    </button>
+    <button type="button" data-gear="ball" aria-pressed="false" disabled>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h18M8.5 3v7M15.5 3v7"></path><circle cx="12" cy="15" r="6"></circle></svg>
+      大鐵球 <b>$200</b>
+    </button>
   </div>
 
   <p class="eq-hint" id="eq-hint" aria-live="polite"></p>
@@ -64,7 +75,7 @@ const PICKS: Record<SiteId, { name: string; icon: string }> = {
 
 <script>
   import { $ } from '../../lib/client';
-  import { STRENGTHS, bar, colOf, costOf, floorOf, joint, keyOf, kindOf, totalCost, type Bar, type Strength } from './logic';
+  import { GEAR_COST, MONEY, NO_GEAR, STRENGTHS, bar, colOf, costOf, floorOf, gearCost, joint, keyOf, kindOf, totalCost, type Bar, type Gear, type Strength } from './logic';
   import { SITES, SITE_IDS, type SiteId } from './sites';
   import type { Stage, Status } from './stage';
   import type { Verdict } from './physics';
@@ -97,16 +108,31 @@ const PICKS: Record<SiteId, { name: string; icon: string }> = {
 
   let stage: Stage | null = null;
   let sfx: typeof import('./sfx') | null = null;
+  interface Build {
+    bars: Bar[];
+    gear: Gear;
+  }
   /** How far the player has got with each building. */
-  const games = Object.fromEntries(SITE_IDS.map((id) => [id, { bars: SITES[id].start, past: [] as Bar[][], runs: 0, best: -1, last: null as Verdict | null, lesson: '' }])) as Record<
-    SiteId,
-    { bars: Bar[]; past: Bar[][]; runs: number; best: number; last: Verdict | null; /** What the last run taught, until something is changed. */ lesson: string }
-  >;
+  interface Game {
+    now: Build;
+    past: Build[];
+    runs: number;
+    /** Levels stood through, and the least it took to stand through all of them. */
+    best: number;
+    least: number | null;
+    last: Verdict | null;
+    /** What the last run taught, until something is changed. */
+    lesson: string;
+  }
+  const fresh = (s: SiteId): Build => ({ bars: SITES[s].start, gear: NO_GEAR });
+  const games = Object.fromEntries(SITE_IDS.map((s): [SiteId, Game] => [s, { now: fresh(s), past: [], runs: 0, best: -1, least: null, last: null, lesson: '' }])) as Record<SiteId, Game>;
   let id: SiteId = SITE_IDS[0];
   let game = games[id];
   let flash = 0;
 
-  const left = () => SITES[id].budget - totalCost(game.bars);
+  const spent = () => totalCost(game.now.bars) - totalCost(SITES[id].start) + gearCost(game.now.gear);
+  const left = () => MONEY - spent();
+  const gears = [...root.querySelectorAll<HTMLButtonElement>('[data-gear]')];
   const picks = [...root.querySelectorAll<HTMLButtonElement>('[data-site]')];
   const titleOf = (s: SiteId) => picks.find((b) => b.dataset.site === s)!.textContent!.trim();
   /** The next building that has not stood through everything yet. */
@@ -117,7 +143,7 @@ const PICKS: Record<SiteId, { name: string; icon: string }> = {
     stageEl.classList.remove('is-loading');
     stageEl.classList.add('is-off');
     $('#eq-unsupported', root).hidden = false;
-    for (const b of [go, undo, reset]) b.disabled = true;
+    for (const b of [go, undo, reset, ...gears]) b.disabled = true;
   }
 
   /** "1 樓左邊的柱子" */
@@ -161,7 +187,13 @@ const PICKS: Record<SiteId, { name: string; icon: string }> = {
     go.disabled = !stage;
     go.dataset.state = status;
     go.textContent = status === 'build' ? '開始搖' : status === 'shaking' ? '停下來' : game.last?.fell ? '回去補強' : nextUp() ? '下一個' : '再蓋一次';
-    bestEl.textContent = game.best > 0 ? NAMES[STRENGTHS[game.best - 1]] : '–';
+    $('#eq-best-label', root).textContent = game.least === null ? '最佳' : '最省';
+    bestEl.textContent = game.least !== null ? `$${game.least}` : game.best > 0 ? NAMES[STRENGTHS[game.best - 1]] : '–';
+    for (const b of gears) {
+      const kind = b.dataset.gear as keyof Gear;
+      b.disabled = !stage || (kind === 'ball' && !SITES[id].damper);
+      b.setAttribute('aria-pressed', String(game.now.gear[kind]));
+    }
     for (const b of picks) {
       b.disabled = !stage;
       b.setAttribute('aria-pressed', String(b.dataset.site === id));
@@ -169,11 +201,11 @@ const PICKS: Record<SiteId, { name: string; icon: string }> = {
     }
   }
 
-  function change(next: Bar[]) {
-    game.past.push(game.bars);
-    game.bars = next;
+  function change(next: Partial<Build>) {
+    game.past.push(game.now);
+    game.now = { ...game.now, ...next };
     game.lesson = '';
-    stage?.setBars(next);
+    stage?.setBuild(game.now.bars, game.now.gear);
     drawDeck();
     idleHint();
   }
@@ -194,9 +226,11 @@ const PICKS: Record<SiteId, { name: string; icon: string }> = {
       result.dataset.win = String(!v.fell);
       const held = v.survived ? NAMES[STRENGTHS[v.survived - 1]] : '';
       result.textContent = !v.fell ? `成功！7 級也沒${id === 'bridge' ? '垮' : '倒'}` : held ? `${down}撐過 ${held}` : `${down}連 4 級都沒撐過`;
-      const first = v.first === null ? null : game.bars[v.first];
-      const next = nextUp();
-      game.lesson = !v.fell ? `預算還剩 $${left()}。${next ? `下一個是${titleOf(next)}。` : '全部過關！'}` : first ? `最先斷的是 ${nameOf(first)}。` : '連自己的重量都撐不住。';
+      const first = v.first === null ? null : game.now.bars[v.first];
+      if (!v.fell) game.least = Math.min(game.least ?? Infinity, spent());
+      const { gear } = game.now;
+      const dare = gear.pads ? '不裝隔震墊也能過嗎？' : gear.ball ? '不吊鐵球也能過嗎？' : '能更省嗎？';
+      game.lesson = !v.fell ? `${nextUp() ? '' : '全部過關！'}花了 $${spent()}。${dare}` : first ? `最先斷的是 ${nameOf(first)}。` : '連自己的重量都撐不住。';
       say(game.lesson);
     }
     if (s === 'build') {
@@ -212,7 +246,7 @@ const PICKS: Record<SiteId, { name: string; icon: string }> = {
   function pick(next: SiteId) {
     id = next;
     game = games[id];
-    stage?.load(SITES[id], game.bars);
+    stage?.load(SITES[id], game.now.bars, game.now.gear);
   }
   for (const b of picks) b.addEventListener('click', () => pick(b.dataset.site as SiteId));
 
@@ -227,15 +261,30 @@ const PICKS: Record<SiteId, { name: string; icon: string }> = {
     if (won()) return stage!.stop();
     const was = game.past.pop();
     if (!was) return;
-    game.bars = was;
-    stage?.setBars(was);
+    game.now = was;
+    stage?.setBuild(was.bars, was.gear);
     sfx?.remove();
     drawDeck();
   });
   reset.addEventListener('click', () => {
     stage?.forget();
-    change(SITES[id].start);
+    change(fresh(id));
   });
+  // Works after a run too: back to the building, and on it goes.
+  for (const b of gears) {
+    b.addEventListener('click', () => {
+      const kind = b.dataset.gear as keyof Gear;
+      const on = !game.now.gear[kind];
+      if (stage?.status !== 'build') stage?.stop();
+      if (on && GEAR_COST[kind] > left()) {
+        sfx?.no();
+        return warn(`${b.textContent!.trim().split(/\s/)[0]}要 $${GEAR_COST[kind]}，預算不夠。先拆掉別的。`);
+      }
+      if (on) sfx?.place();
+      else sfx?.remove();
+      change({ gear: { ...game.now.gear, [kind]: on } });
+    });
+  }
   sound.addEventListener('click', () => {
     const on = sound.getAttribute('aria-pressed') !== 'true';
     sound.setAttribute('aria-pressed', String(on));
@@ -261,11 +310,11 @@ const PICKS: Record<SiteId, { name: string; icon: string }> = {
               return warn(`這根要 $${costOf(m)}，預算不夠。先拆掉別的。`);
             }
             sfx?.place();
-            change([...game.bars, m]);
+            change({ bars: [...game.now.bars, m] });
           },
           remove(m) {
             sfx?.remove();
-            change(game.bars.filter((b) => keyOf(b) !== keyOf(m)));
+            change({ bars: game.now.bars.filter((b) => keyOf(b) !== keyOf(m)) });
           },
           pick(j) {
             if (j === null) idleHint();
@@ -274,14 +323,14 @@ const PICKS: Record<SiteId, { name: string; icon: string }> = {
           lost: unsupported,
         },
         SITES[id],
-        game.bars,
+        game.now.bars,
       );
     } catch (err) {
       console.error(err);
       return unsupported();
     }
     stageEl.classList.remove('is-loading');
-    if (import.meta.env.DEV) Object.assign(window, { eq: { stage, bars: () => game.bars, set: change, pick } });
+    if (import.meta.env.DEV) Object.assign(window, { eq: { stage, bars: () => game.now.bars, set: change, pick } });
     drawDeck();
   }
 
@@ -528,13 +577,48 @@ const PICKS: Record<SiteId, { name: string; icon: string }> = {
       scale: 0.7;
     }
   }
+  .eq-gear {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    padding: 10px 14px 2px;
+    border-top: 1px solid rgb(255 255 255 / 0.12);
+  }
+  .eq .eq-gear button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-height: 44px;
+    padding: 0 6px;
+    border: 1.5px solid rgb(255 255 255 / 0.16);
+    border-radius: 12px;
+    background: none;
+    font-size: 15px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .eq-gear b {
+    font-weight: 600;
+    color: var(--dim);
+  }
+  .eq .eq-gear button[aria-pressed='true'] {
+    border-color: #3d9bff;
+    background: rgb(61 155 255 / 0.2);
+  }
+  .eq-gear button[aria-pressed='true'] b {
+    color: #9fd0ff;
+  }
+  .eq-gear button:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
   .eq-hint {
     display: grid;
     place-items: center;
-    min-height: 54px;
+    min-height: 50px;
     margin: 0;
-    padding: 6px 14px;
-    border-top: 1px solid rgb(255 255 255 / 0.12);
+    padding: 5px 14px;
     font-size: 15px;
     line-height: 1.4;
     text-align: center;

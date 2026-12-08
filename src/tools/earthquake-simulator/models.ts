@@ -4,8 +4,8 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { brushedSteel, chrome, concrete, paintedMetal, type PbrSet } from '../../lib/studio3d/pbr';
 import { mulberry32 } from '../../lib/studio3d/shapes';
-import type { Deck, Plan, Rock } from './logic';
-import { BAR_W, GROUND, SLAB, TABLE, deckW, piecesOf, rockEdges, tableW, type Vec } from './physics';
+import { groundAt, levels, lineX, type Deck, type Plan, type Rock } from './logic';
+import { BALL, BAR_W, GROUND, PADS, SLAB, TABLE, deckW, piecesOf, plateEdges, rockEdges, tableW, type Vec } from './physics';
 import type { Thing, Top } from './sites';
 
 const std = (p: PbrSet | null, o: THREE.MeshStandardMaterialParameters = {}) =>
@@ -113,6 +113,90 @@ function makeRock(plan: Plan, rock: Rock): THREE.Group {
 function makeRiver(plan: Plan): THREE.Mesh {
   const [left, right] = [rockEdges(plan, plan.rocks[0])[1], rockEdges(plan, plan.rocks[1])[0]];
   return box(right - left + 0.3, 0.012, TABLE.d - 0.34, std(null, { color: 0x3f8fc0, roughness: 0.12, metalness: 0.1 }), (left + right) / 2, 0.004, 0, 0.004);
+}
+
+// ---------- Pads under the feet, and the ball ----------
+
+export interface PadRig {
+  group: THREE.Group;
+  /** The plates are at `base`, the table at `table`, and the gap between them is `gap` high. */
+  set(base: number, table: number, gap: number): void;
+}
+
+const SHIMS = 4;
+/** A plate on every stretch of ground, on stacks of rubber and steel that lean as the table slides underneath. */
+export function buildPads(plan: Plan): PadRig {
+  const group = new THREE.Group();
+  const plates = new THREE.Group();
+  const steel = std(null, { color: 0x2f7fd0, roughness: 0.45, metalness: 0.25 });
+  for (const l of levels(plan)) {
+    const [left, right] = plateEdges(plan, l);
+    plates.add(box(right - left, PADS.plate, SLAB.d + 0.14, steel, (left + right) / 2, l.floor - PADS.plate / 2, 0, 0.012));
+  }
+  const spots = Array.from({ length: plan.lines }, (_, c) => [0.5, -0.5].map((z) => ({ x: lineX(plan, c), y: groundAt(plan, c), z }))).flat();
+  const disc = new THREE.CylinderGeometry(0.13, 0.13, 1, 24);
+  const rubber = new THREE.InstancedMesh(disc, std(null, { color: 0x24262a, roughness: 0.85 }), spots.length);
+  const shim = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.145, 0.145, 1, 24), std(null, { color: 0xc9d0d6, roughness: 0.35, metalness: 0.7 }), spots.length * SHIMS);
+  rubber.frustumCulled = shim.frustumCulled = false;
+  group.add(plates, rubber, shim);
+  shade(group);
+  const m = new THREE.Matrix4();
+  return {
+    group,
+    set(base, table, gap) {
+      plates.position.x = base;
+      const h = Math.max(0.001, gap - PADS.plate);
+      const lean = base - table;
+      spots.forEach((s, i) => {
+        // Leaning over without getting any lower: every slice moves sideways in proportion to its height.
+        rubber.setMatrixAt(i, m.set(1, lean, 0, s.x + table + lean / 2, 0, h, 0, s.y - gap + h / 2, 0, 0, 1, s.z, 0, 0, 0, 1));
+        for (let k = 0; k < SHIMS; k++) {
+          const t = (k + 1) / (SHIMS + 1);
+          shim.setMatrixAt(i * SHIMS + k, m.makeScale(1, h * 0.05, 1).setPosition(s.x + table + lean * t, s.y - gap + h * t, s.z));
+        }
+      });
+      rubber.instanceMatrix.needsUpdate = shim.instanceMatrix.needsUpdate = true;
+    },
+  };
+}
+
+export interface BallRig {
+  ball: THREE.Group;
+  ropes: THREE.Group;
+  /** Strings the ropes from a point under the roof to the ball. */
+  hang(from: Vec, to: Vec): void;
+}
+
+/** A golden ball of stacked steel plates, like the one at the top of Taipei 101. */
+export function buildBall(): BallRig {
+  const { r } = BALL;
+  const ball = new THREE.Group();
+  const gold = std(null, { color: 0xe2a92e, roughness: 0.32, metalness: 0.75 });
+  const n = 9;
+  for (let i = 0; i < n; i++) {
+    const y = ((i + 0.5) / n) * 2 - 1;
+    ball.add(rod(r * Math.sqrt(1 - y * y), (2 * r) / n - 0.008, gold, 0, y * r, 0, 36));
+  }
+  ball.add(rod(r * 0.3, r * 1.96, std(null, { color: 0x8d6414, roughness: 0.5, metalness: 0.6 }), 0, 0, 0, 20));
+  const ropes = new THREE.Group();
+  const cable = std(null, { color: 0x3b4149, roughness: 0.5, metalness: 0.6 });
+  const ends = [-1, 1].flatMap((x) => [-1, 1].map((z) => ({ x: x * r * 0.75, z: z * r * 0.75 })));
+  for (const _ of ends) ropes.add(rod(0.011, 1, cable, 0, 0, 0, 8));
+  const [a, b, up] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(0, 1, 0)];
+  return {
+    ball: shade(ball),
+    ropes: shade(ropes),
+    hang(from, to) {
+      ends.forEach((e, i) => {
+        a.set(from[0] + e.x, from[1], from[2] + e.z);
+        b.set(to[0] + e.x, to[1], to[2] + e.z);
+        const rope = ropes.children[i];
+        rope.position.lerpVectors(a, b, 0.5);
+        rope.scale.y = a.distanceTo(b);
+        rope.quaternion.setFromUnitVectors(up, a.sub(b).normalize());
+      });
+    },
+  };
 }
 
 // ---------- Floors ----------

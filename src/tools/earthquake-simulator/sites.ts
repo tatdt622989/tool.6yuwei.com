@@ -1,5 +1,5 @@
 // The buildings you can put on the shaking table, easiest first. Each is weak in its own way, and starts with just enough
-// bars to stand. Weights, shaking speed and money were tuned together by running thousands of designs.
+// bars to stand. Weights and shaking speed were tuned together by running thousands of designs.
 import { bar, joint, type Bar, type Plan } from './logic';
 
 export const SITE_IDS = ['shop', 'bridge', 'pyramid', 'neighbors', 'tower', 'water'] as const;
@@ -23,14 +23,22 @@ export interface Top {
   h: number;
   mass: number;
 }
+/** Where the heavy ball hangs, how it is tuned to the building (swings per second), and its weight. */
+export interface Damper {
+  deck: number;
+  x: number;
+  hz: number;
+  mass: number;
+}
 export interface Site extends Plan {
   id: SiteId;
   start: Bar[];
-  budget: number;
   /** How fast its quake shakes, next to the first house: some buildings fear a slower one. */
   pace: number;
   things: Thing[];
   tops: Top[];
+  /** None on the bridge: its heavy road would not notice a ball. */
+  damper: Damper | null;
 }
 
 /** Columns on the given lines, from one floor up to another. */
@@ -66,7 +74,6 @@ const SITE_LIST: Site[] = [
     pace: 1,
     decks: [1, 2, 3].map((floor) => ({ floor, from: 1, to: 4, mass: 10, look: floor === 3 ? 'roof' : 'wood' })),
     start: [...columns([1, 4], 0, 1), ...columns([1, 2, 3, 4], 1, 3)],
-    budget: 1600,
     things: [
       t('counter', 0, -0.55, -0.1, 0.62, 0.3, 0.26),
       t('stool', 0, 0.2, 0.15, 0.14, 0.18, 0.14),
@@ -75,11 +82,12 @@ const SITE_LIST: Site[] = [
       sofa(1, 0),
       plant(1, 0.72),
       shelf(1, 1.18),
-      bed(2, -0.8),
-      lamp(2, -0.12),
-      table(2, 0.7),
+      bed(2, -0.95),
+      table(2, 0.75),
+      lamp(2, 1.25),
     ],
     tops: [{ look: 'tank', deck: 2, x: 0.9, r: 0.23, h: 0.46, mass: 1.6 }],
+    damper: { deck: 2, x: 0, hz: 0.8, mass: 8 },
   },
   {
     // Five stiff storeys on a narrow foot: the whole of it tips over.
@@ -90,12 +98,12 @@ const SITE_LIST: Site[] = [
     pace: 1,
     decks: [1, 2, 3, 4, 5].map((floor) => ({ floor, from: 1, to: 3, mass: 9.8, look: floor === 5 ? 'roof' : 'wood' })),
     start: [...columns([1, 3], 0, 5), ...up(0, 5).flatMap((f) => bars([1, f, 2, f + 1], [3, f, 2, f + 1]))],
-    budget: 3000,
     things: [sofa(0, -0.4), plant(0, 0.5), fridge(1, 0.7), table(1, -0.35), bed(2, -0.4), lamp(2, 0.6), tv(3, -0.6), sofa(3, 0.35), shelf(4, 0.65), bed(4, -0.35)],
     tops: [
       { look: 'tank', deck: 4, x: 0.6, r: 0.23, h: 0.46, mass: 1.4 },
       { look: 'mast', deck: 4, x: -0.55, r: 0.06, h: 0.62, mass: 0.2 },
     ],
+    damper: { deck: 4, x: 0, hz: 0.6, mass: 7 },
   },
   {
     // Braced everywhere but at the top, where the weight is.
@@ -106,9 +114,9 @@ const SITE_LIST: Site[] = [
     pace: 1,
     decks: [...[1, 2, 3].map((floor) => ({ floor, from: 1, to: 3, mass: 5, look: 'ring' as const })), { floor: 4, from: 1, to: 3, mass: 14, look: 'steel' }],
     start: [...columns([1, 3], 0, 4), ...up(0, 3).flatMap((f) => bars([1, f, 2, f + 1], [3, f, 2, f + 1]))],
-    budget: 2140,
     things: [],
     tops: [{ look: 'ball', deck: 3, x: 0, r: 0.78, h: 1.56, mass: 12 }],
+    damper: { deck: 3, x: 0, hz: 0.8, mass: 6 },
   },
   {
     // A road over a valley, on piers of three different heights: the shortest is the stiffest, so it takes the most.
@@ -122,9 +130,9 @@ const SITE_LIST: Site[] = [
     pace: 0.7,
     decks: [{ floor: 3, from: 0, to: 6, mass: 39, look: 'road' }],
     start: [...columns([1], 2, 3), ...columns([3], 0, 3), ...columns([5], 1, 3)],
-    budget: 1000,
     things: [t('bus', 3, -1.35, 0.2, 1.0, 0.4, 0.34), t('car', 3, 0.1, -0.24, 0.52, 0.24, 0.26), t('truck', 3, 1.5, 0.2, 0.86, 0.42, 0.32), t('car', 3, 2.5, -0.24, 0.52, 0.24, 0.26)],
     tops: [],
+    damper: null,
   },
   {
     // Every floor is wider than the one below, and all of it stands on one bay, so it tips over.
@@ -139,9 +147,9 @@ const SITE_LIST: Site[] = [
       { floor: 3, from: 0, to: 5, mass: 16.8, look: 'garden' },
     ],
     start: [...columns([2, 3], 0, 2), ...columns([1, 2, 3, 4], 2, 3), ...bars([2, 0, 3, 1], [3, 0, 2, 1], [2, 1, 3, 2], [3, 1, 2, 2], [1, 2, 2, 3], [4, 2, 3, 3])],
-    budget: 2140,
-    things: [plant(0, 0.1), t('statue', 1, 0, -0.05, 0.24, 0.6, 0.24), table(2, -0.9), t('statue', 2, 0, -0.05, 0.24, 0.6, 0.24), sofa(2, 0.95), tree(3, -2.1), tree(3, -1.1, -0.2), tree(3, 0.2, 0.1), tree(3, 1.2, -0.15), tree(3, 2.1)],
+    things: [plant(0, 0.1), t('statue', 1, 0, -0.05, 0.24, 0.6, 0.24), t('statue', 2, -1.32, -0.05, 0.24, 0.6, 0.24), table(2, -0.86), sofa(2, 0.95), tree(3, -2.1), tree(3, -1.1, -0.2), tree(3, 0.2, 0.1), tree(3, 1.2, -0.15), tree(3, 2.1)],
     tops: [],
+    damper: { deck: 2, x: 0, hz: 0.5, mass: 4 },
   },
   {
     // Two thin row houses. The taller one falls onto its neighbour, unless they hold on to each other.
@@ -155,9 +163,9 @@ const SITE_LIST: Site[] = [
       ...[1, 2, 3].map((floor) => ({ floor, from: 3, to: 4, mass: 6.875, look: floor === 3 ? ('garden' as const) : ('office' as const) })),
     ],
     start: [...columns([1, 2], 0, 4), ...columns([3, 4], 0, 3), ...bars([1, 0, 2, 1], [2, 1, 1, 2], [1, 2, 2, 3], [2, 3, 1, 4], [4, 0, 3, 1], [3, 1, 4, 2], [4, 2, 3, 3])],
-    budget: 2900,
-    things: [plant(0, -1), sofa(1, -1), table(2, -1.1), lamp(2, -0.65), bed(3, -0.95), fridge(0, 1.2), desk(1, 0.95), tv(2, 0.75), plant(2, 1.35), tree(3, 1.2)],
+    things: [plant(0, -1), sofa(1, -1), bed(2, -0.95), table(3, -1), fridge(0, 1.2), desk(1, 0.95), tv(2, 0.75), plant(2, 1.35), tree(3, 1.2)],
     tops: [{ look: 'tank', deck: 3, x: -0.9, r: 0.23, h: 0.46, mass: 1.2 }],
+    damper: { deck: 3, x: -1, hz: 0.5, mass: 4 },
   },
 ];
 export const SITES = Object.fromEntries(SITE_LIST.map((s) => [s.id, s])) as Record<SiteId, Site>;

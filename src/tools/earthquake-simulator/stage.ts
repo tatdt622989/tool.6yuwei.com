@@ -6,9 +6,9 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { softDot } from '../../lib/studio3d/pbr';
 import { mulberry32 } from '../../lib/studio3d/shapes';
 import { Post, STUDIO, cyclorama, isHighEnd, studioEnvironment, studioLights } from '../../lib/studio3d/studio';
-import { PUSH, bar, blocked, colOf, deckAt, jointX, jointY, jointsOf, keyOf, lengthOf, levelAt, onGround, pushAt, reach, type Bar, type Joint } from './logic';
-import { BarMesh, buildTable, makeThing, makeTop, slabKit, type TableRig } from './models';
-import { BAR_W, FRAME_Z, GROUND, House, SLAB, deckW, deckX, piecesOf, type Vec, type Verdict } from './physics';
+import { NO_GEAR, PUSH, bar, blocked, colOf, deckAt, jointX, jointY, jointsOf, keyOf, lengthOf, levelAt, onGround, pushAt, reach, type Bar, type Gear, type Joint } from './logic';
+import { BarMesh, buildBall, buildPads, buildTable, makeThing, makeTop, slabKit, type PadRig, type TableRig } from './models';
+import { BAR_W, FRAME_Z, GROUND, House, PADS, SLAB, deckW, deckX, piecesOf, type Vec, type Verdict } from './physics';
 import type { Site } from './sites';
 import * as sfx from './sfx';
 
@@ -85,6 +85,11 @@ export class Stage {
   private set = new THREE.Group();
   private kit = slabKit();
   private table!: TableRig;
+  private pads!: PadRig;
+  private ball = buildBall();
+  private gear: Gear = NO_GEAR;
+  /** How far the table has sunk to make room for the pads. */
+  private sunk = 0;
   private barMesh = new BarMesh(140);
   private slabs: THREE.Group[][] = [];
   private things: THREE.Group[] = [];
@@ -153,7 +158,7 @@ export class Stage {
     this.cyc = cyclorama(0);
     this.scene.add(this.cyc.mesh, this.root);
 
-    this.root.add(this.set, this.barMesh.mesh);
+    this.root.add(this.set, this.barMesh.mesh, this.ball.ball, this.ball.ropes);
     // A steel plate where bars meet, front and back.
     this.plates = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.075, 0.075, 0.03, 20).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x5c6773, metalness: 0.8, roughness: 0.4 }), 160);
     this.plates.frustumCulled = false;
@@ -198,22 +203,23 @@ export class Stage {
   }
 
   /** Puts another building on the table. */
-  load(site: Site, bars: Bar[]) {
+  load(site: Site, bars: Bar[], gear = NO_GEAR) {
     this.site = site;
     this.fit = fitOf(site);
     this.joints = jointsOf(site);
     const { S } = this.fit;
     this.root.scale.setScalar(S);
     this.marks.scale.setScalar(S);
-    this.cyc.mesh.position.y = GROUND * S;
 
     this.set.traverse((o) => o instanceof THREE.Mesh && o.geometry.dispose());
     this.set.clear();
     this.table = buildTable(site);
+    this.pads = buildPads(site);
+    this.sunk = gear.pads ? PADS.h : 0;
     this.slabs = site.decks.map((d) => this.kit.make(d));
     this.things = site.things.map(makeThing);
     this.tops = site.tops.map(makeTop);
-    this.set.add(this.table.still, this.table.moving, ...this.slabs.flat(), ...this.things, ...this.tops);
+    this.set.add(this.table.still, this.table.moving, this.pads.group, ...this.slabs.flat(), ...this.things, ...this.tops);
 
     for (const d of this.dots.values()) {
       d.removeFromParent();
@@ -231,34 +237,36 @@ export class Stage {
     this.choose(null);
     this.hover = null;
     for (const p of this.puffs.splice(0)) p.s.removeFromParent();
-    this.setBars(bars);
+    this.setBuild(bars, gear);
     sfx.rumble(0);
     this.setStatus('build', null);
     this.resize();
   }
 
   /** The player's building, standing still and ready to be changed. */
-  setBars(bars: Bar[]) {
+  setBuild(bars: Bar[], gear: Gear) {
     this.bars = bars;
+    this.gear = gear;
     this.rebuild();
   }
 
   private rebuild() {
     this.house?.dispose();
-    this.house = new House(RAPIER, this.site, this.bars, {
-      snap: (_, at) => {
+    const on = {
+      snap: (_: unknown, at: Vec) => {
         sfx.snap();
         this.shakeAmp = Math.max(this.shakeAmp, 0.012);
         this.dust(at, 2, 0.12);
       },
       buckle: () => sfx.creak(1),
-      thud: (at, hard, wide) => {
+      thud: (at: Vec, hard: number, wide: number) => {
         sfx.thud(hard);
         this.shakeAmp = Math.max(this.shakeAmp, Math.min(0.05, 0.016 * hard));
         for (let i = 0; i < 7; i++) this.dust([at[0] + (i / 6 - 0.5) * wide * (i % 2 ? 1 : 0.9), at[1] - 0.03, (i % 2 ? 1 : -1) * 0.5], 1, 0.3 + 0.12 * hard);
       },
-      crack: (_, at) => this.dust(at, 6, 0.35),
-    });
+      crack: (_: unknown, at: Vec) => this.dust(at, 6, 0.35),
+    };
+    this.house = new House(RAPIER, this.site, this.bars, on, this.gear);
     for (const m of this.sticks) m.visible = false;
     this.creaks.clear();
     this.pace = 1;
@@ -494,6 +502,8 @@ export class Stage {
 
   step(dt: number) {
     this.t += dt;
+    const sink = this.gear.pads ? PADS.h : 0;
+    this.sunk = this.statusNow === 'build' ? this.sunk + (sink - this.sunk) * (1 - Math.exp(-dt * 12)) : sink;
     if (this.statusNow === 'build') return;
     const h = this.house;
     // The moment it starts to come down plays slowly.
@@ -557,6 +567,17 @@ export class Stage {
     const h = this.house;
     const build = this.statusNow === 'build';
     this.table.set(h.table.p[0]);
+    this.table.still.position.y = this.table.moving.position.y = -this.sunk;
+    this.cyc.mesh.position.y = (GROUND - this.sunk) * this.fit.S;
+    this.pads.group.visible = this.sunk > 0.07;
+    if (this.pads.group.visible) this.pads.set(h.base?.p[0] ?? 0, h.table.p[0], this.sunk);
+    this.ball.ball.visible = this.ball.ropes.visible = h.ball !== null;
+    if (h.ball) {
+      const at: Vec = [h.ball.x, h.ball.y, h.ball.from[2]];
+      this.ball.ball.position.set(...at);
+      this.ball.ball.rotation.set(0, 0, 0);
+      this.ball.hang(h.ball.from, at);
+    }
 
     const q = new THREE.Quaternion();
     const off = new THREE.Vector3();
@@ -574,7 +595,7 @@ export class Stage {
 
     let stick = 0;
     for (const l of h.loose) {
-      const m = l.kind === 'thing' ? this.things[l.from] : l.kind === 'top' ? this.tops[l.from] : this.stickAt(stick++);
+      const m = l.kind === 'thing' ? this.things[l.from] : l.kind === 'top' ? this.tops[l.from] : l.kind === 'ball' ? this.ball.ball : this.stickAt(stick++);
       m.visible = !l.crushed;
       if (l.crushed) continue;
       const p = l.rb.translation();
@@ -628,10 +649,11 @@ export class Stage {
     let n = 0;
     for (const j of this.joints) {
       const ground = onGround(this.site, j);
+      const floor = h.base ?? h.table;
       const id = ground ? -1 : deckAt(this.site, j);
       // Where the joint sits on its plate, and on which piece once that has broken.
       let x = jointX(this.site, j);
-      let a = ground ? h.table : h.hubs.get(j);
+      let a = ground ? floor : h.hubs.get(j);
       if (id >= 0) {
         const deck = this.site.decks[id];
         const count = piecesOf(deck);
