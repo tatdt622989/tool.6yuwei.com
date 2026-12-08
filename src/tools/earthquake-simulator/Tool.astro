@@ -1,0 +1,520 @@
+---
+// Prototype: build a house on a shaking table and see how hard a quake it stands. One house, one quake, Chinese only.
+---
+
+<div class="tool eq" data-tool="earthquake-simulator">
+  <div class="eq-display" aria-live="off">
+    <div class="eq-cell"><span class="eq-label">震度</span><strong id="eq-level">–</strong></div>
+    <div class="eq-cell"><span class="eq-label">剩下預算</span><strong id="eq-money"></strong></div>
+    <div class="eq-cell"><span class="eq-label">最好成績</span><strong id="eq-best">–</strong></div>
+    <span class="eq-steps" id="eq-steps" aria-hidden="true"></span>
+  </div>
+
+  <div class="eq-stage is-loading" id="eq-stage">
+    <div class="eq-loading" aria-live="polite"><span class="eq-spinner" aria-hidden="true"></span>載入 3D 房子中</div>
+    <canvas class="eq-canvas" id="eq-canvas" role="img" aria-label="震動台上的三層樓房子"></canvas>
+    <button class="eq-sound" type="button" id="eq-sound" aria-pressed="true" aria-label="聲音" title="聲音">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"></path>
+        <path class="on" d="M16.5 9a4.5 4.5 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"></path>
+        <path class="off" d="M17 9.5l5 5m0-5l-5 5"></path>
+      </svg>
+    </button>
+    <div class="eq-result" id="eq-result" aria-live="polite" hidden></div>
+    <p class="eq-unsupported" id="eq-unsupported" hidden>這個瀏覽器無法顯示 3D 畫面。</p>
+  </div>
+
+  <p class="eq-hint" id="eq-hint" aria-live="polite"></p>
+
+  <div class="eq-deck">
+    <button class="eq-side-key" type="button" id="eq-undo" disabled>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"></path></svg>
+      上一步
+    </button>
+    <button class="eq-go" type="button" id="eq-go" data-state="build" disabled>開始搖</button>
+    <button class="eq-side-key" type="button" id="eq-reset" disabled>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 5l8 6.5M6.5 10v9h11v-9"></path></svg>
+      原本的房子
+    </button>
+  </div>
+  <p class="eq-note">這是簡化的模型，只能用來玩，不能判斷真的房子安不安全。</p>
+</div>
+
+<script>
+  import { $ } from '../../lib/client';
+  import { BUDGET, FLOORS, HOUSE, STRENGTHS, colOf, costOf, floorOf, keyOf, kindOf, lengthOf, totalCost, weakHouse, type Bar, type Strength } from './logic';
+  import type { Stage, Status } from './stage';
+  import type { Verdict } from './physics';
+
+  const NAMES: Record<Strength, string> = { '4': '4 級', '5-': '5 弱', '5+': '5 強', '6-': '6 弱', '6+': '6 強', '7': '7 級' };
+
+  const root = $('[data-tool="earthquake-simulator"]');
+  const stageEl = $('#eq-stage', root);
+  const go = $<HTMLButtonElement>('#eq-go', root);
+  const undo = $<HTMLButtonElement>('#eq-undo', root);
+  const reset = $<HTMLButtonElement>('#eq-reset', root);
+  const hint = $('#eq-hint', root);
+  const result = $('#eq-result', root);
+  const levelEl = $('#eq-level', root);
+  const money = $('#eq-money', root);
+  const bestEl = $('#eq-best', root);
+  const sound = $<HTMLButtonElement>('#eq-sound', root);
+  const steps = STRENGTHS.map(() => document.createElement('i'));
+  $('#eq-steps', root).replaceChildren(...steps);
+
+  let stage: Stage | null = null;
+  let sfx: typeof import('./sfx') | null = null;
+  let bars: Bar[] = weakHouse();
+  const past: Bar[][] = [];
+  let runs = 0;
+  let best = -1;
+  let last: Verdict | null = null;
+  /** What the last run taught, until the house is changed. */
+  let lesson = '';
+  let flash = 0;
+
+  const left = () => BUDGET - totalCost(bars);
+
+  function unsupported() {
+    stageEl.classList.remove('is-loading');
+    stageEl.classList.add('is-off');
+    $('#eq-unsupported', root).hidden = false;
+    for (const b of [go, undo, reset]) b.disabled = true;
+  }
+
+  /** "1 樓左邊的柱子" */
+  function nameOf(m: Bar): string {
+    const kind = { column: '柱子', beam: '橫樑', brace: '斜撐' }[kindOf(m)];
+    const mid = (colOf(m.a) + colOf(m.b)) / 2 - (HOUSE[0] + HOUSE[1]) / 2;
+    const side = Math.abs(mid) < 0.3 ? '中間' : mid < 0 ? '左邊' : '右邊';
+    return `${Math.min(FLOORS, floorOf(m.a) + 1)} 樓${side}的${kind}`;
+  }
+
+  function say(text: string, warn = false) {
+    hint.textContent = text;
+    hint.classList.toggle('is-warn', warn);
+  }
+
+  function idleHint() {
+    if (runs === 0) say('先按「開始搖」，看這棟房子撐到幾級。');
+    else say(lesson || '點兩個圓點，接上一根鋼條；點一下鋼條就拆掉。');
+  }
+
+  function warn(text: string) {
+    say(text, true);
+    window.clearTimeout(flash);
+    flash = window.setTimeout(idleHint, 2200);
+    money.parentElement!.classList.remove('is-no');
+    void money.offsetWidth;
+    money.parentElement!.classList.add('is-no');
+  }
+  money.addEventListener('animationend', () => money.parentElement!.classList.remove('is-no'));
+
+  function drawDeck() {
+    const status = stage?.status ?? 'build';
+    money.textContent = `$${left()}`;
+    undo.disabled = !stage || status !== 'build' || !past.length;
+    reset.disabled = !stage || status !== 'build';
+    go.disabled = !stage;
+    go.dataset.state = status;
+    go.textContent = status === 'build' ? '開始搖' : status === 'shaking' ? '停下來' : last?.fell ? '回去補強' : '再蓋一次';
+  }
+
+  function change(next: Bar[]) {
+    past.push(bars);
+    bars = next;
+    lesson = '';
+    stage?.setBars(bars);
+    drawDeck();
+    idleHint();
+  }
+
+  function setStatus(s: Status, v: Verdict | null) {
+    window.clearTimeout(flash);
+    result.hidden = s !== 'done';
+    if (s === 'shaking') {
+      runs++;
+      levelEl.textContent = '–';
+      for (const i of steps) i.className = '';
+      say('顏色越紅，那根越吃力。');
+    }
+    if (s === 'done' && v) {
+      last = v;
+      best = Math.max(best, v.survived);
+      if (best > 0) bestEl.textContent = NAMES[STRENGTHS[best - 1]];
+      result.dataset.win = String(!v.fell);
+      const held = v.survived ? NAMES[STRENGTHS[v.survived - 1]] : '';
+      result.textContent = !v.fell ? '成功！7 級也沒倒' : held ? `倒了！撐過 ${held}` : '倒了！還沒撐過 4 級';
+      const first = v.first === null ? null : bars[v.first];
+      lesson = !v.fell ? `花了 $${totalCost(bars)}。能不能更省？` : first ? `最先斷的是 ${nameOf(first)}。` : '房子連自己的重量都撐不住。';
+      say(lesson);
+    }
+    if (s === 'build') {
+      levelEl.textContent = '–';
+      for (const i of steps) i.className = '';
+      if (lesson && last?.fell) lesson += '點兩個圓點，在閃爍的地方補一根。';
+      idleHint();
+    }
+    drawDeck();
+  }
+
+  go.addEventListener('click', () => {
+    if (!stage) return;
+    if (stage.status === 'build') stage.start();
+    else stage.stop();
+  });
+  undo.addEventListener('click', () => {
+    const was = past.pop();
+    if (!was) return;
+    bars = was;
+    stage?.setBars(bars);
+    sfx?.remove();
+    drawDeck();
+  });
+  reset.addEventListener('click', () => {
+    stage?.forget();
+    change(weakHouse());
+  });
+  sound.addEventListener('click', () => {
+    const on = sound.getAttribute('aria-pressed') !== 'true';
+    sound.setAttribute('aria-pressed', String(on));
+    sfx?.setMuted(!on);
+  });
+
+  async function boot() {
+    try {
+      const [mod, fx] = await Promise.all([import('./stage'), import('./sfx')]);
+      sfx = fx;
+      stage = await mod.Stage.create(
+        stageEl,
+        $<HTMLCanvasElement>('#eq-canvas', root),
+        {
+          status: setStatus,
+          level(i) {
+            if (i >= 0 && i < STRENGTHS.length) levelEl.textContent = NAMES[STRENGTHS[i]];
+            steps.forEach((el, k) => (el.className = k < i ? 'is-past' : k === i ? 'is-on' : ''));
+          },
+          place(m) {
+            if (costOf(m) > left()) {
+              sfx?.no();
+              return warn(`這根要 $${costOf(m)}，預算不夠。先拆掉別的。`);
+            }
+            sfx?.place();
+            change([...bars, m]);
+          },
+          remove(m) {
+            sfx?.remove();
+            change(bars.filter((b) => keyOf(b) !== keyOf(m)));
+          },
+          pick(j) {
+            if (j === null) idleHint();
+            else say(`再點一個藍色圓點。短的 $100，斜的 $140，長的 $${costOf({ a: 0, b: 13 })}。`);
+          },
+          lost: unsupported,
+        },
+        bars,
+      );
+    } catch (err) {
+      console.error(err);
+      return unsupported();
+    }
+    stageEl.classList.remove('is-loading');
+    if (import.meta.env.DEV) Object.assign(window, { eq: { stage, bars: () => bars, set: change, lengthOf } });
+    drawDeck();
+  }
+
+  drawDeck();
+  idleHint();
+  void boot();
+</script>
+
+<style is:global>
+  section.tool-card:has(> .eq) {
+    padding: 0;
+    border-color: #0a0e14;
+    background: #10151d;
+    border-radius: 20px;
+    overflow: clip;
+    box-shadow: 0 24px 60px -28px rgb(8 14 26 / 0.55);
+  }
+  .eq {
+    --ink: #f1f5f9;
+    --dim: #98a6b8;
+    --line: rgb(255 255 255 / 0.08);
+    --well: #0a0e14;
+    --hot: #ff8a3c;
+    container-type: inline-size;
+    gap: 0;
+    color: var(--ink);
+    background: linear-gradient(#17202c, #10151d 260px);
+    color-scheme: dark;
+  }
+  .eq [hidden] {
+    display: none !important;
+  }
+  .eq button {
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .eq button:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 2px;
+  }
+  .eq svg {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .eq-display {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    height: 74px;
+    background: var(--well);
+  }
+  .eq-cell {
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    gap: 1px;
+    padding-bottom: 4px;
+  }
+  .eq-cell + .eq-cell {
+    border-left: 1px solid var(--line);
+  }
+  .eq-label {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--dim);
+  }
+  .eq-cell strong {
+    font-size: 22px;
+    font-weight: 800;
+    line-height: 1.25;
+    font-variant-numeric: tabular-nums;
+  }
+  #eq-level {
+    color: var(--hot);
+  }
+  .eq-cell.is-no strong {
+    color: #ff6a55;
+    animation: eq-no 0.4s 2;
+  }
+  @keyframes eq-no {
+    25% {
+      translate: -5px 0;
+    }
+    75% {
+      translate: 5px 0;
+    }
+  }
+  .eq-steps {
+    position: absolute;
+    inset: auto 0 0;
+    display: flex;
+    gap: 3px;
+    height: 5px;
+  }
+  .eq-steps i {
+    flex: 1;
+    background: rgb(255 255 255 / 0.1);
+  }
+  .eq-steps .is-past {
+    background: #2fbf6a;
+  }
+  .eq-steps .is-on {
+    background: var(--hot);
+  }
+  .eq-stage {
+    position: relative;
+    height: clamp(350px, 64cqi, 540px);
+    background: radial-gradient(70% 60% at 50% 40%, #232d3a 0%, #0d1117 75%);
+    overflow: hidden;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .eq-canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    cursor: grab;
+    touch-action: pan-y !important;
+  }
+  .eq-stage:is(.is-loading, .is-off) > :is(.eq-canvas, .eq-sound) {
+    visibility: hidden;
+  }
+  .eq-loading {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    align-content: center;
+    gap: 14px;
+    font-size: 15px;
+  }
+  .eq-stage:not(.is-loading) .eq-loading {
+    display: none;
+  }
+  .eq-spinner {
+    width: 34px;
+    height: 34px;
+    border: 3px solid rgb(255 255 255 / 0.16);
+    border-top-color: var(--hot);
+    border-radius: 50%;
+    animation: eq-spin 0.9s linear infinite;
+  }
+  @keyframes eq-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  .eq-unsupported {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    margin: 0;
+  }
+  .eq .eq-sound {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: 0;
+    border-radius: 20px;
+    background: rgb(10 14 20 / 0.6);
+  }
+  .eq-sound[aria-pressed='true'] .off,
+  .eq-sound[aria-pressed='false'] .on {
+    display: none;
+  }
+  .eq-result {
+    position: absolute;
+    inset: auto 0 14px;
+    width: max-content;
+    max-width: calc(100% - 28px);
+    margin: 0 auto;
+    padding: 9px 20px;
+    border-radius: 14px;
+    background: #c9341f;
+    color: #fff;
+    font-size: clamp(17px, 5cqi, 22px);
+    font-weight: 800;
+    text-align: center;
+    pointer-events: none;
+    animation: eq-pop 0.35s cubic-bezier(0.2, 1.5, 0.4, 1);
+  }
+  .eq-result[data-win='true'] {
+    background: #1d9a52;
+  }
+  @keyframes eq-pop {
+    from {
+      opacity: 0;
+      scale: 0.7;
+    }
+  }
+  .eq-hint {
+    display: grid;
+    place-items: center;
+    min-height: 54px;
+    margin: 0;
+    padding: 6px 14px;
+    border-top: 1px solid rgb(255 255 255 / 0.12);
+    font-size: 15px;
+    line-height: 1.4;
+    text-align: center;
+  }
+  .eq-hint.is-warn {
+    color: #ff9c8c;
+  }
+  .eq-deck {
+    display: flex;
+    gap: 10px;
+    padding: 0 14px 16px;
+  }
+  .eq .eq-side-key {
+    display: inline-flex;
+    flex: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    width: 78px;
+    min-height: 60px;
+    padding: 0 4px;
+    border: 0;
+    border-radius: 15px;
+    background: #202a37;
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.08),
+      0 3px 0 #080b10;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .eq .eq-go {
+    --top: #ff8a3c;
+    --bottom: #e85a1a;
+    --edge: #8f3410;
+    flex: 1;
+    min-height: 60px;
+    border: 0;
+    border-radius: 15px;
+    background: linear-gradient(var(--top), var(--bottom));
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.35),
+      0 4px 0 var(--edge);
+    color: #fff;
+    font-size: 20px;
+    font-weight: 800;
+  }
+  .eq .eq-go[data-state='shaking'] {
+    --top: #55657a;
+    --bottom: #3b4859;
+    --edge: #1c2430;
+  }
+  .eq .eq-go[data-state='done'] {
+    --top: #3d9bff;
+    --bottom: #1a6fe0;
+    --edge: #0c3f87;
+  }
+  .eq-deck button:active:not(:disabled) {
+    translate: 0 3px;
+  }
+  .eq-deck button:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+  .eq-note {
+    margin: 0;
+    padding: 12px 14px 16px;
+    border-top: 1px solid var(--line);
+    font-size: 12px;
+    color: var(--dim);
+  }
+  @container (min-width: 560px) {
+    .eq .eq-side-key {
+      flex-direction: row;
+      gap: 8px;
+      width: 140px;
+      font-size: 15px;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .eq-result,
+    .eq-cell.is-no strong {
+      animation: none;
+    }
+  }
+</style>

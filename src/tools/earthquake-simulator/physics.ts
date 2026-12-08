@@ -1,0 +1,562 @@
+// The house on the shaking table. Floors, furniture and everything that has come loose are rigid bodies in Rapier. A bar
+// that still holds is not a body but a beam: it pushes and pulls on what its two ends are fixed to, bends with it, gives
+// way for good when bent too far, buckles when squeezed too hard, and snaps. Only then does it turn into loose pieces.
+// So nothing about a collapse is scripted: it starts wherever the first bar goes.
+import type RAPIER from '@dimforge/rapier3d-compat';
+import type { RigidBody, World } from '@dimforge/rapier3d-compat';
+import { CALM, COLS, FLOORS, HOUSE, QUAKE_END, STRENGTHS, floorOf, jointX, jointY, kindOf, lengthOf, levelAt, onSlab, pushAt, tableX, type Bar, type Joint, type Kind } from './logic';
+
+type Rapier = typeof RAPIER;
+export type Vec = [number, number, number];
+export type Quat = [number, number, number, number];
+
+/** Units per second squared. A storey is 1 unit, so this is about two thirds of a real storey's pace: heavy, but not slow. */
+export const G = 6;
+const HZ = 240;
+export const DT = 1 / HZ;
+
+export const SLAB = { w: HOUSE[1] - HOUSE[0] + 0.24, h: 0.11, d: 1.12, mass: 10 };
+/** The bars stand just in front of and just behind the floors. */
+export const FRAME_Z = SLAB.d / 2 + 0.045;
+export const BAR_W = 0.075;
+export const TABLE = { w: COLS - 1 + 0.7, h: 0.16, d: 1.75 };
+/** The studio floor, under the table and its rails. */
+export const GROUND = -0.5;
+
+/** Stiffness and strength of one bar (there are two of each: front and back). */
+const K = {
+  axial: 8000,
+  bend: { column: 24, beam: 1.2, brace: 1.2 } as Record<Kind, number>,
+  /** Sideways towards the viewer the house is held by beams that are not drawn. */
+  depth: 150,
+  /** Bent past this (radians) a bar stays bent; past `fold` in all, it snaps. */
+  yield: { column: 0.018, beam: 0.2, brace: 0.2 } as Record<Kind, number>,
+  fold: { column: 0.62, beam: 1.2, brace: 1.2 } as Record<Kind, number>,
+  pull: 190,
+  /** Squeeze a 1 unit long bar can take; a longer one takes less, with the square of its length. */
+  squeeze: 290,
+  crush: 230,
+};
+
+// ---------- Small vector helpers (plain arrays, reused) ----------
+
+const turn = (q: Quat, v: Vec): Vec => {
+  const [x, y, z, w] = q;
+  const tx = 2 * (y * v[2] - z * v[1]);
+  const ty = 2 * (z * v[0] - x * v[2]);
+  const tz = 2 * (x * v[1] - y * v[0]);
+  return [v[0] + w * tx + y * tz - z * ty, v[1] + w * ty + z * tx - x * tz, v[2] + w * tz + x * ty - y * tx];
+};
+const cross = (a: Vec, b: Vec): Vec => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const dot = (a: Vec, b: Vec) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const size = (a: Vec) => Math.sqrt(dot(a, a));
+
+/** Something a bar can be fixed to: the table, a floor (or a piece of one), or a joint outside the house. */
+export interface Anchor {
+  kind: 'table' | 'slab' | 'hub';
+  /** Floor number for slabs, joint for hubs. */
+  id: number;
+  rb: RigidBody;
+  p: Vec;
+  q: Quat;
+  v: Vec;
+  w: Vec;
+  f: Vec;
+  t: Vec;
+  /** For a slab: the bay it covers (-1 while it is still whole). */
+  bay: number;
+}
+
+interface End {
+  at: Anchor;
+  /** Where on the anchor, and which way the unbent bar leaves it (always from a towards b), in the anchor's own axes. */
+  r: Vec;
+  dir: Vec;
+}
+
+/** One bar, front or back. */
+export interface Beam {
+  bar: number;
+  kind: Kind;
+  side: 1 | -1;
+  length: number;
+  ends: [End, End];
+  strength: number;
+  /** 0 at rest, 1 when about to go. */
+  load: number;
+  /** The highest load in this run, up to the moment the first bar broke. */
+  worst: number;
+  buckled: boolean;
+  /** How much shorter it has been squeezed for good. */
+  short: number;
+  /** How far the middle has bowed out (units), for drawing. */
+  bow: number;
+  damage: number;
+  broken: boolean;
+  /** Ends and end directions in the world, for drawing. */
+  pa: Vec;
+  pb: Vec;
+  da: Vec;
+  db: Vec;
+}
+
+/** A loose body to draw: a piece of bar, furniture, the tank. */
+export interface Loose {
+  rb: RigidBody;
+  kind: 'stick' | 'thing' | 'tank';
+  size: Vec;
+  /** For sticks: the bar it came from. For things: its place in THINGS. */
+  from: number;
+  floor: number;
+  crushed: boolean;
+}
+
+export interface Thing {
+  name: 'sofa' | 'fridge' | 'table' | 'bed' | 'shelf' | 'plant' | 'tv' | 'lamp' | 'counter' | 'stool';
+  floor: number;
+  x: number;
+  z: number;
+  size: Vec;
+}
+/** What stands on the floors. Sizes are whole width, height and depth. */
+export const THINGS: Thing[] = [
+  // Ground floor: a shop.
+  { name: 'counter', floor: 0, x: -0.55, z: -0.1, size: [0.62, 0.3, 0.26] },
+  { name: 'stool', floor: 0, x: 0.2, z: 0.15, size: [0.14, 0.18, 0.14] },
+  { name: 'fridge', floor: 0, x: 0.82, z: -0.28, size: [0.28, 0.58, 0.26] },
+  // First floor up: a living room.
+  { name: 'tv', floor: 1, x: -1.12, z: -0.2, size: [0.32, 0.34, 0.14] },
+  { name: 'sofa', floor: 1, x: 0.0, z: -0.12, size: [0.62, 0.28, 0.3] },
+  { name: 'plant', floor: 1, x: 0.72, z: 0.12, size: [0.15, 0.36, 0.15] },
+  { name: 'shelf', floor: 1, x: 1.18, z: -0.3, size: [0.3, 0.6, 0.15] },
+  // Top floor: a bedroom.
+  { name: 'bed', floor: 2, x: -0.8, z: -0.1, size: [0.72, 0.2, 0.46] },
+  { name: 'lamp', floor: 2, x: -0.12, z: -0.22, size: [0.13, 0.42, 0.13] },
+  { name: 'table', floor: 2, x: 0.7, z: -0.05, size: [0.46, 0.25, 0.3] },
+];
+export const TANK = { r: 0.23, h: 0.46, x: 0.9, mass: 1.6 };
+
+export interface Events {
+  snap?(e: Beam, at: Vec): void;
+  buckle?(e: Beam): void;
+  /** A floor, or a piece of one, landed: how hard (units per second lost in one step). */
+  thud?(at: Vec, hard: number): void;
+  crack?(slab: number, at: Vec): void;
+}
+
+// Who bumps into whom: bits are [is | hits].
+const FLOOR = 1;
+const BIG = 2;
+const STICK = 4;
+const SMALL = 8;
+const groups = (is: number, hits: number) => (is << 16) | hits;
+
+export interface Verdict {
+  /** How many levels the house stood through, 0 to STRENGTHS.length. */
+  survived: number;
+  fell: boolean;
+  /** The bar that went first, if any did. */
+  first: number | null;
+}
+
+export class House {
+  readonly world: World;
+  readonly table: Anchor;
+  slabs: Anchor[] = [];
+  hubs = new Map<Joint, Anchor>();
+  beams: Beam[] = [];
+  loose: Loose[] = [];
+  t = 0;
+  /** When the house came down, or null. */
+  fellAt: number | null = null;
+  first: number | null = null;
+  private left = 0;
+  private tankJoint: RAPIER.ImpulseJoint | null = null;
+  private seed = 7;
+
+  constructor(
+    private R: Rapier,
+    readonly bars: Bar[],
+    private on: Events = {},
+  ) {
+    this.world = new R.World({ x: 0, y: -G, z: 0 });
+    this.world.timestep = DT;
+    const ground = this.world.createRigidBody(R.RigidBodyDesc.fixed());
+    this.world.createCollider(R.ColliderDesc.cuboid(20, 1, 20).setTranslation(0, GROUND - 1, 0).setFriction(0.8).setCollisionGroups(groups(FLOOR, 0xffff)), ground);
+
+    const table = this.world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(0, 0, 0));
+    this.world.createCollider(
+      R.ColliderDesc.cuboid(TABLE.w / 2, TABLE.h / 2, TABLE.d / 2).setTranslation(0, -TABLE.h / 2, 0).setFriction(0.9).setCollisionGroups(groups(FLOOR, 0xffff)),
+      table,
+    );
+    this.table = this.anchor('table', 0, table);
+
+    for (let f = 1; f <= FLOORS; f++) this.slabs.push(this.anchor('slab', f, this.slabBody(f)));
+    for (const m of bars) for (const j of [m.a, m.b]) if (floorOf(j) > 0 && !onSlab(j) && !this.hubs.has(j)) this.hubs.set(j, this.anchor('hub', j, this.hubBody(j)));
+    bars.forEach((m, i) => {
+      for (const side of [1, -1] as const) this.beams.push(this.beam(m, i, side));
+    });
+    this.furnish();
+    this.read();
+  }
+
+  private rand() {
+    // A fixed sequence, so the same house always falls the same way.
+    this.seed = (this.seed * 16807) % 2147483647;
+    return this.seed / 2147483647;
+  }
+
+  private anchor(kind: Anchor['kind'], id: number, rb: RigidBody, bay = -1): Anchor {
+    const p = rb.translation();
+    const q = rb.rotation();
+    return { kind, id, rb, bay, p: [p.x, p.y, p.z], q: [q.x, q.y, q.z, q.w], v: [0, 0, 0], w: [0, 0, 0], f: [0, 0, 0], t: [0, 0, 0] };
+  }
+
+  /** Height of a slab's middle: its top is level with the joints above it. */
+  private slabBody(f: number) {
+    const { R, world } = this;
+    const rb = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(0, f - SLAB.h / 2, 0).setCanSleep(false));
+    const bays = HOUSE[1] - HOUSE[0];
+    for (let b = 0; b < bays; b++) {
+      world.createCollider(this.slabShape(bays).setTranslation((b - (bays - 1) / 2) * (SLAB.w / bays), 0, 0), rb);
+    }
+    return rb;
+  }
+
+  private slabShape(bays: number) {
+    return this.R.ColliderDesc.cuboid(SLAB.w / bays / 2, SLAB.h / 2, SLAB.d / 2)
+      .setMass(SLAB.mass / bays)
+      .setFriction(0.75)
+      .setRestitution(0.02)
+      .setCollisionGroups(groups(BIG, 0xffff));
+  }
+
+  private hubBody(j: Joint) {
+    const { R, world } = this;
+    const rb = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(jointX(j), jointY(j), 0).enabledTranslations(true, true, false).lockRotations().setCanSleep(false));
+    world.createCollider(R.ColliderDesc.ball(0.05).setMass(1.4).setCollisionGroups(groups(STICK, FLOOR)), rb);
+    return rb;
+  }
+
+  private anchorOf(j: Joint): Anchor {
+    if (floorOf(j) === 0) return this.table;
+    return onSlab(j) ? this.slabs[floorOf(j) - 1] : this.hubs.get(j)!;
+  }
+
+  private beam(m: Bar, i: number, side: 1 | -1): Beam {
+    const pa: Vec = [jointX(m.a), jointY(m.a), FRAME_Z * side];
+    const pb: Vec = [jointX(m.b), jointY(m.b), FRAME_Z * side];
+    const length = lengthOf(m);
+    const dir: Vec = [(pb[0] - pa[0]) / length, (pb[1] - pa[1]) / length, 0];
+    const end = (j: Joint, p: Vec): End => {
+      const at = this.anchorOf(j);
+      return { at, r: [p[0] - at.p[0], p[1] - at.p[1], p[2] - at.p[2]], dir: [...dir] };
+    };
+    // Front and back are never quite equally strong, so a collapse twists a little instead of dropping flat.
+    const strength = 1 + 0.05 * Math.sin(i * 12.9 + side * 2.1);
+    return { bar: i, kind: kindOf(m), side, length, ends: [end(m.a, pa), end(m.b, pb)], strength, load: 0, worst: 0, buckled: false, short: 0, bow: 0, damage: 0, broken: false, pa, pb, da: [...dir], db: [...dir] };
+  }
+
+  private furnish() {
+    const { R, world } = this;
+    THINGS.forEach((th, i) => {
+      const [w, h, d] = th.size;
+      const rb = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(th.x, th.floor + h / 2 + 0.001, th.z).setAngularDamping(0.4));
+      world.createCollider(R.ColliderDesc.cuboid(w / 2, h / 2, d / 2).setDensity(1.6).setFriction(0.55).setRestitution(0.1).setCollisionGroups(groups(SMALL, 0xffff)), rb);
+      this.loose.push({ rb, kind: 'thing', size: th.size, from: i, floor: th.floor, crushed: false });
+    });
+    const y = FLOORS + TANK.h / 2;
+    const tank = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(TANK.x, y, 0));
+    world.createCollider(R.ColliderDesc.cylinder(TANK.h / 2, TANK.r).setMass(TANK.mass).setFriction(0.5).setRestitution(0.1).setCollisionGroups(groups(BIG, 0xffff)), tank);
+    this.loose.push({ rb: tank, kind: 'tank', size: [TANK.r * 2, TANK.h, TANK.r * 2], from: 0, floor: FLOORS, crushed: false });
+    const joint = R.JointData.fixed({ x: TANK.x, y: y - (FLOORS - SLAB.h / 2), z: 0 }, { x: 0, y: 0, z: 0, w: 1 }, { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0, w: 1 });
+    this.tankJoint = world.createImpulseJoint(joint, this.slabs[FLOORS - 1].rb, tank, true);
+  }
+
+  private anchors(): Anchor[] {
+    return [this.table, ...this.slabs, ...this.hubs.values()];
+  }
+
+  private read() {
+    for (const a of this.anchors()) {
+      const p = a.rb.translation();
+      const q = a.rb.rotation();
+      a.p = [p.x, p.y, p.z];
+      a.q = [q.x, q.y, q.z, q.w];
+      if (a.kind === 'table') continue;
+      const v = a.rb.linvel();
+      const w = a.rb.angvel();
+      a.v = [v.x, v.y, v.z];
+      a.w = [w.x, w.y, w.z];
+    }
+  }
+
+  /** Moves everything on by `dt` seconds, in fixed steps, so the same house does the same on every screen. */
+  advance(dt: number) {
+    this.left += dt;
+    while (this.left >= DT) {
+      this.left -= DT;
+      this.step();
+    }
+  }
+
+  /** Once it is down the table slows to a stop instead of shaking the rubble to the end. */
+  private push(t: number) {
+    const p = pushAt(t);
+    return this.fellAt === null ? p : pushAt(Math.min(t, this.fellAt)) * Math.max(0, 1 - Math.max(0, t - this.fellAt - 0.6) / 1.6);
+  }
+
+  step() {
+    const t = this.t + DT;
+    const x = tableX(t, G, this.push(t));
+    this.table.v = [(x - this.table.p[0]) / DT, 0, 0];
+    this.table.rb.setNextKinematicTranslation({ x, y: 0, z: 0 });
+
+    for (const a of this.anchors()) a.f = [0, 0, 0], (a.t = [0, 0, 0]);
+    const gone: Beam[] = [];
+    for (const e of this.beams) if (!e.broken && this.pull(e)) gone.push(e);
+    for (const a of this.anchors()) {
+      if (a.kind === 'table') continue;
+      a.rb.resetForces(true);
+      a.rb.resetTorques(true);
+      a.rb.addForce({ x: a.f[0], y: a.f[1], z: a.f[2] }, true);
+      a.rb.addTorque({ x: a.t[0], y: a.t[1], z: a.t[2] }, true);
+    }
+    const before = this.slabs.map((s) => s.v[1]);
+    this.world.step();
+    this.t = t;
+    this.read();
+    this.slabs.forEach((s, i) => this.landing(s, before[i]));
+    for (const e of gone) this.snap(e);
+    this.judge();
+  }
+
+  /** Works out what one bar does to its two ends. True when it has had enough. */
+  private pull(e: Beam): boolean {
+    const [A, B] = e.ends;
+    const ra = turn(A.at.q, A.r);
+    const rb = turn(B.at.q, B.r);
+    const pa = (e.pa = [A.at.p[0] + ra[0], A.at.p[1] + ra[1], A.at.p[2] + ra[2]]);
+    const pb = (e.pb = [B.at.p[0] + rb[0], B.at.p[1] + rb[1], B.at.p[2] + rb[2]]);
+    const wa = cross(A.at.w, ra);
+    const wb = cross(B.at.w, rb);
+    const dv: Vec = [B.at.v[0] + wb[0] - A.at.v[0] - wa[0], B.at.v[1] + wb[1] - A.at.v[1] - wa[1], B.at.v[2] + wb[2] - A.at.v[2] - wa[2]];
+    const d: Vec = [pb[0] - pa[0], pb[1] - pa[1], pb[2] - pa[2]];
+    const L = size(d) || 1e-6;
+    const c: Vec = [d[0] / L, d[1] / L, d[2] / L];
+
+    // Along the bar: a stiff spring in both directions, until a squeeze bows it out sideways. From then on it holds much
+    // less, stays as short as it has been pushed, and only pulls again once it is stretched out straight.
+    const stretch = L - e.length;
+    const rate = dot(dv, c);
+    const stiff = K.axial / e.length;
+    const full = Math.min(K.crush, K.squeeze / (e.length * e.length)) * e.strength;
+    const limit = e.buckled ? full * Math.max(0.08, 0.4 - (1.6 * e.short) / e.length) : full;
+    let F = stiff * ((e.buckled && stretch < 0 ? Math.min(0, stretch + e.short) : stretch) + 0.0016 * rate);
+    if (e.buckled && stretch < 0) F = Math.min(0, F);
+    if (F < -limit) {
+      if (!e.buckled) {
+        e.buckled = true;
+        this.on.buckle?.(e);
+      }
+      F = -limit;
+      e.short = Math.max(e.short, -stretch - limit / stiff);
+      e.damage += Math.max(0, -rate * DT) / e.length / 0.45;
+    }
+    e.bow = e.buckled ? 0.62 * Math.sqrt(Math.max(0, e.length * e.length - L * L)) : 0;
+    const pullLimit = K.pull * e.strength;
+    let load = F > 0 ? F / pullLimit : e.buckled ? Math.max(0.75, -F / limit) : -F / limit;
+
+    // Across the bar: how far each end has turned away from the line between the two ends.
+    const ea = (e.da = turn(A.at.q, A.dir));
+    const eb = (e.db = turn(B.at.q, B.dir));
+    const pa1 = cross(ea, c);
+    const pb1 = cross(eb, c);
+    const wc = cross(c, dv);
+    const k = K.bend[e.kind] / e.length;
+    const damp = 0.011;
+    const Ma: Vec = [0, 0, 0];
+    const Mb: Vec = [0, 0, 0];
+    for (let i = 0; i < 3; i++) {
+      const bend = i === 2 ? k : K.depth / e.length;
+      const a = pa1[i] + (i === 2 ? damp : 0.004) * (wc[i] / L - A.at.w[i]);
+      const b = pb1[i] + (i === 2 ? damp : 0.004) * (wc[i] / L - B.at.w[i]);
+      Ma[i] = bend * (4 * a + 2 * b);
+      Mb[i] = bend * (4 * b + 2 * a);
+    }
+    const M: Vec = [Ma[0] + Mb[0], Ma[1] + Mb[1], Ma[2] + Mb[2]];
+    const shear = cross(M, c);
+
+    const fa: Vec = [F * c[0] + shear[0] / L, F * c[1] + shear[1] / L, F * c[2] + shear[2] / L];
+    const ta = cross(ra, fa);
+    const tb = cross(rb, fa);
+    for (let i = 0; i < 3; i++) {
+      A.at.f[i] += fa[i];
+      B.at.f[i] -= fa[i];
+      A.at.t[i] += ta[i] + Ma[i];
+      B.at.t[i] += -tb[i] + Mb[i];
+    }
+
+    // Bent too far: the steel gives, and stays that way.
+    const most = K.yield[e.kind] * e.strength;
+    for (const [end, phi] of [
+      [A, pa1[2]],
+      [B, pb1[2]],
+    ] as const) {
+      const over = Math.abs(phi) - most;
+      load = Math.max(load, (Math.abs(phi) / most) * 0.7);
+      if (over <= 0) continue;
+      const s = Math.sign(phi) * over;
+      const [x, y] = end.dir;
+      end.dir = [x * Math.cos(s) - y * Math.sin(s), x * Math.sin(s) + y * Math.cos(s), end.dir[2]];
+      e.damage += over / K.fold[e.kind];
+    }
+    const lean = Math.max(Math.abs(pa1[0]), Math.abs(pb1[0]), Math.abs(pa1[1]), Math.abs(pb1[1]));
+    load = Math.max(load, e.damage > 0 ? 0.7 + 0.3 * Math.min(1, e.damage) : 0);
+    e.load += (Math.min(1, load) - e.load) * 0.12;
+    // Once the first bar has gone everything else is overloaded too, which teaches nothing.
+    if (this.first === null && this.fellAt === null) e.worst = Math.max(e.worst, e.load);
+    return F > pullLimit || e.damage >= 1 || lean > 0.4 || stretch < -0.35 * e.length;
+  }
+
+  /** A bar breaks: it comes off both ends and drops as two pieces. */
+  private snap(e: Beam) {
+    if (e.broken) return;
+    e.broken = true;
+    e.load = 1;
+    if (this.first === null) e.worst = 1;
+    this.first ??= e.bar;
+    const { R, world } = this;
+    const { pa, pb } = e;
+    const at: Vec = [(pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2, (pa[2] + pb[2]) / 2];
+    this.on.snap?.(e, at);
+    const cut = 0.38 + 0.24 * this.rand();
+    const L = Math.hypot(pb[0] - pa[0], pb[1] - pa[1], pb[2] - pa[2]) || 1;
+    // The pieces are as long as the bar was, even when its ends have been pushed together.
+    for (const [end, p, share, s] of [
+      [e.ends[0], pa, cut, 1],
+      [e.ends[1], pb, 1 - cut, -1],
+    ] as const) {
+      const len = e.length * share - 0.03;
+      const kick = e.bow > 0.02 ? Math.atan2(e.bow, L * share) : 0;
+      const ux = (pb[0] - pa[0]) / L;
+      const uy = (pb[1] - pa[1]) / L;
+      const tilt = Math.atan2(uy * s, ux * s) + kick * s * (e.side * 0.5);
+      const dir: Vec = [Math.cos(tilt), Math.sin(tilt), 0];
+      const half = (tilt - Math.PI / 2) / 2;
+      const v = end.at.v;
+      const rb = world.createRigidBody(
+        R.RigidBodyDesc.dynamic()
+          .setTranslation(p[0] + (dir[0] * len) / 2, p[1] + (dir[1] * len) / 2, p[2] + 0.02 * e.side)
+          .setRotation({ x: 0, y: 0, z: Math.sin(half), w: Math.cos(half) })
+          .setLinvel(v[0] * 0.8 + (this.rand() - 0.5) * 0.5, v[1] * 0.5 + this.rand() * 0.4, e.side * (0.35 + 0.8 * this.rand()))
+          .setAngvel({ x: (this.rand() - 0.5) * 5, y: (this.rand() - 0.5) * 4, z: (this.rand() - 0.5) * 5 })
+          .setAngularDamping(0.5),
+      );
+      world.createCollider(R.ColliderDesc.cuboid(BAR_W / 2, len / 2, BAR_W / 2).setDensity(5).setFriction(0.6).setRestitution(0.15).setCollisionGroups(groups(STICK, FLOOR | BIG | SMALL)), rb);
+      this.loose.push({ rb, kind: 'stick', size: [BAR_W, len, BAR_W], from: e.bar, floor: 0, crushed: false });
+    }
+    // A joint outside the house with nothing left on it drops.
+    for (const [j, hub] of this.hubs) {
+      if (this.beams.some((b) => !b.broken && b.ends.some((x) => x.at === hub))) continue;
+      world.removeRigidBody(hub.rb);
+      this.hubs.delete(j);
+    }
+  }
+
+  /** A floor that stops dead has hit something: say so, and break it if it hit hard. */
+  private landing(s: Anchor, before: number) {
+    const hard = s.v[1] - before;
+    if (before > -0.5 || hard < 0.35) return;
+    this.on.thud?.(s.p, hard);
+    if (s.bay < 0 && hard > 0.9) this.cracks.push(s);
+  }
+  private cracks: Anchor[] = [];
+
+  private crack(s: Anchor) {
+    const { R, world } = this;
+    const bays = HOUSE[1] - HOUSE[0];
+    const w = SLAB.w / bays;
+    if (s.id === FLOORS && this.tankJoint) {
+      world.removeImpulseJoint(this.tankJoint, true);
+      this.tankJoint = null;
+    }
+    const parts = Array.from({ length: bays }, (_, b) => {
+      const off: Vec = [(b - (bays - 1) / 2) * w, 0, 0];
+      const r = turn(s.q, off);
+      const spin = cross(s.w, r);
+      const rb = world.createRigidBody(
+        R.RigidBodyDesc.dynamic()
+          .setTranslation(s.p[0] + r[0], s.p[1] + r[1], s.p[2] + r[2])
+          .setRotation({ x: s.q[0], y: s.q[1], z: s.q[2], w: s.q[3] })
+          .setLinvel(s.v[0] + spin[0], s.v[1] + spin[1], s.v[2] + spin[2])
+          .setAngvel({ x: s.w[0] + (this.rand() - 0.5) * 0.4, y: s.w[1] + (this.rand() - 0.5) * 0.3, z: s.w[2] + (b - 1) * -0.5 + (this.rand() - 0.5) * 0.8 }),
+      );
+      world.createCollider(this.slabShape(bays), rb);
+      const a = this.anchor('slab', s.id, rb, b);
+      a.v = [s.v[0], s.v[1], s.v[2]];
+      a.w = [...s.w];
+      return a;
+    });
+    for (const e of this.beams) {
+      for (const end of e.ends) {
+        if (end.at !== s) continue;
+        const b = Math.max(0, Math.min(bays - 1, Math.floor(end.r[0] / w + bays / 2)));
+        end.at = parts[b];
+        end.r = [end.r[0] - (b - (bays - 1) / 2) * w, end.r[1], end.r[2]];
+      }
+    }
+    world.removeRigidBody(s.rb);
+    this.slabs.splice(this.slabs.indexOf(s), 1, ...parts);
+    this.on.crack?.(s.id, s.p);
+  }
+
+  private judge() {
+    for (const s of this.cracks.splice(0)) if (this.slabs.includes(s)) this.crack(s);
+    let down = false;
+    for (const s of this.slabs) {
+      const tilt = 1 - 2 * (s.q[0] * s.q[0] + s.q[2] * s.q[2]);
+      if (s.p[1] < s.id - SLAB.h / 2 - 0.3 || tilt < 0.9) down = true;
+      if (s.id === FLOORS && this.tankJoint && tilt < 0.9) {
+        this.world.removeImpulseJoint(this.tankJoint, true);
+        this.tankJoint = null;
+      }
+    }
+    if (down) this.fellAt ??= this.t;
+    if (this.fellAt === null) return;
+    // Furniture under a floor that has come down is gone.
+    for (const l of this.loose) {
+      if (l.kind !== 'thing' || l.crushed) continue;
+      const p = l.rb.translation();
+      const { x, y, z, w } = l.rb.rotation();
+      // How tall it stands right now, upright or tipped over.
+      const tall = Math.abs(2 * (x * y + z * w)) * l.size[0] + Math.abs(1 - 2 * (x * x + z * z)) * l.size[1] + Math.abs(2 * (y * z - x * w)) * l.size[2];
+      for (const s of this.slabs) {
+        if (s.id !== l.floor + 1) continue;
+        const gap = s.p[1] - SLAB.h / 2 - (p.y - tall / 2);
+        const over = Math.abs(p.x - s.p[0]) < (s.bay < 0 ? SLAB.w : SLAB.w / 3) / 2 + 0.05 && Math.abs(p.z - s.p[2]) < SLAB.d / 2;
+        if (over && gap > -0.2 && gap < tall * 0.94) {
+          l.crushed = true;
+          this.world.removeRigidBody(l.rb);
+          break;
+        }
+      }
+    }
+  }
+
+  /** The run is over: the shaking has stopped, or the rubble has. */
+  get over(): boolean {
+    return this.fellAt !== null ? this.t > this.fellAt + 3.2 : this.t > QUAKE_END + CALM;
+  }
+
+  get verdict(): Verdict {
+    const fell = this.fellAt !== null;
+    const level = levelAt(this.fellAt ?? this.t);
+    // Coming down after the last level still counts as not getting through it.
+    return { fell, first: this.first, survived: Math.max(0, Math.min(STRENGTHS.length - (fell ? 1 : 0), level)) };
+  }
+
+  dispose() {
+    this.world.free();
+  }
+}
