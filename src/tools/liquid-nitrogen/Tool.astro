@@ -1,0 +1,1277 @@
+---
+// Liquid nitrogen in 3D, all in the browser. The page with its thumbnails comes first; three.js and the machine load once
+// the page has settled (or at the first touch, with data saver on).
+import type { ImageMetadata } from 'astro';
+import { i18nAttrs, pickStrings, type ToolProps } from '../../i18n/tool';
+import i18n from './i18n';
+import { THINGS } from './logic';
+
+type Props = ToolProps;
+const { locale = 'zh-TW' } = Astro.props;
+const s = pickStrings(i18n, locale);
+/** Pictures of the real 3D models, made with the dev server's ?thumbs mode (see dev.ts). */
+const thumbs = import.meta.glob<ImageMetadata>('./thumbs/*.webp', { eager: true, import: 'default' });
+const thumb = (id: string) => thumbs[`./thumbs/${id}.webp`]?.src;
+/** The machine, shown until the 3D stage has loaded (one for phones, one for wide screens). */
+const poster = thumb('poster');
+const posterWide = thumb('poster-wide');
+const MODES = ['single', 'duel'] as const;
+const TESTS = ['hit', 'drop', 'warm'] as const;
+const ICONS = {
+  hit: 'M14.5 3.5l6 6-3 3-6-6zM11.5 6.5l-8 8 3 3 8-8M8.5 11.5l4 4',
+  drop: 'M12 3v12m-5-5 5 5 5-5M5 20h14',
+  warm: 'M12 3a2 2 0 0 0-2 2v9.3a4 4 0 1 0 4 0V5a2 2 0 0 0-2-2zM12 10v7',
+};
+---
+
+<div class="tool ln" data-tool="liquid-nitrogen" {...i18nAttrs(locale, s.client)}>
+  <div class="ln-display" aria-live="off">
+    <div class="ln-cell" id="ln-left"><span class="ln-label"></span><strong></strong></div>
+    <div class="ln-cell" id="ln-mid"><span class="ln-label"></span><strong></strong></div>
+    <div class="ln-cell" id="ln-right"><span class="ln-label"></span><strong></strong></div>
+    <span class="ln-bar" aria-hidden="true"><i id="ln-bar"></i></span>
+  </div>
+
+  <div class="ln-stage is-loading" id="ln-stage">
+    <picture class="ln-poster" aria-hidden="true">
+      {posterWide && <source media="(min-width: 700px)" srcset={posterWide} />}
+      {poster && <img src={poster} alt="" decoding="async" />}
+    </picture>
+    <div class="ln-loading" aria-live="polite"><span class="ln-spinner" aria-hidden="true"></span>{s.loading}</div>
+    <canvas class="ln-canvas" id="ln-canvas" role="img" aria-label={s.stageAria}></canvas>
+    <div class="ln-tags" id="ln-tags" aria-hidden="true" hidden><b class="ln-letter is-a">A</b><b class="ln-letter is-b">B</b></div>
+    <button class="ln-view" type="button" id="ln-view" title={s.view}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5h3.2L9 6h6l1.8 2.5H20v10H4zM12 10.2a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"></path></svg>
+      <span class="visually-hidden">{s.view}</span>
+      <span id="ln-view-name">{s.client.views.front}</span>
+    </button>
+    <button class="ln-sound" type="button" id="ln-sound" aria-pressed="true" aria-label={s.sound} title={s.sound}>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"></path>
+        <path class="on" d="M16.5 9a4.5 4.5 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"></path>
+        <path class="off" d="M17 9.5l5 5m0-5l-5 5"></path>
+      </svg>
+    </button>
+    <div class="ln-result" id="ln-result" aria-live="polite" hidden></div>
+    <p class="ln-unsupported" id="ln-unsupported" hidden>{s.unsupported}</p>
+  </div>
+
+  <div class="ln-deck">
+    <button class="ln-side-key" type="button" id="ln-reset" disabled>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7M20 3v4.5h-4.5"></path></svg>
+      {s.reset}
+    </button>
+    <button class="ln-go" type="button" id="ln-go" data-state="ready">{s.client.go.ready}</button>
+    <div class="ln-tests" id="ln-tests" role="group" aria-label={s.testsAria} hidden>
+      {
+        TESTS.map((test) => (
+          <button class="ln-test" type="button" data-test={test} disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d={ICONS[test]} />
+            </svg>
+            <span>{s.client.tests[test]}</span>
+          </button>
+        ))
+      }
+    </div>
+    <button class="ln-side-key" type="button" id="ln-ask" disabled>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4m-4 3.5L12 3.5l4 4M5 12v6.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V12"></path></svg>
+      {s.ask}
+    </button>
+  </div>
+  <p class="ln-why" id="ln-why" aria-live="polite" hidden></p>
+
+  <div class="ln-tray">
+    <div class="ln-tray-head">
+      <div class="ln-seg" role="radiogroup" aria-label={s.modeAria}>
+        {
+          MODES.map((m, i) => (
+            <label>
+              <input type="radio" name="ln-mode" value={m} checked={i === 0} />
+              <span>{s.modes[m]}</span>
+            </label>
+          ))
+        }
+      </div>
+      <div class="ln-swap" id="ln-swap" hidden>
+        <span class="ln-label" id="ln-swap-label">{s.swap}</span>
+        <div class="ln-seg ln-sides" role="radiogroup" aria-labelledby="ln-swap-label">
+          <label class="is-a"><input type="radio" name="ln-side" value="0" /><span>A</span></label>
+          <label class="is-b"><input type="radio" name="ln-side" value="1" checked /><span>B</span></label>
+        </div>
+      </div>
+    </div>
+    <div class="ln-tiles" role="group" aria-label={s.itemsAria}>
+      {
+        THINGS.map((id, i) => (
+          <button type="button" class="ln-tile" data-item={id} aria-pressed={i === 0 ? 'true' : 'false'}>
+            <img src={thumb(id)} alt="" width="192" height="192" decoding="async" draggable="false" />
+            <span>{s.client.items[id]}</span>
+            <b class="ln-badge" hidden />
+          </button>
+        ))
+      }
+    </div>
+    <p class="ln-hint" id="ln-hint" aria-live="polite" hidden></p>
+  </div>
+
+  <div class="ln-settings">
+    <label class="ln-set"><span class="ln-label">{s.slowMotion}</span><input class="ln-switch" type="checkbox" role="switch" id="ln-slow" /></label>
+  </div>
+  <p class="ln-note">{s.note}</p>
+
+  <dialog class="ln-dialog" id="ln-dialog" aria-labelledby="ln-dialog-h">
+    <div class="ln-dialog-head">
+      <h2 id="ln-dialog-h">{s.askTitle}</h2>
+      <button class="ln-close" type="button" id="ln-close" aria-label={s.close}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+      </button>
+    </div>
+    <img class="ln-teaser" id="ln-teaser" alt="" width="1080" height="1350" />
+    <p>{s.askNote}</p>
+    <div class="ln-dialog-actions">
+      <button class="ln-key is-main" type="button" id="ln-share" hidden>{s.share}</button>
+      <button class="ln-key" type="button" id="ln-copy">{s.copyLink}</button>
+      <button class="ln-key" type="button" id="ln-save">{s.saveImage}</button>
+    </div>
+  </dialog>
+</div>
+
+<script>
+  import { $, $$, copyText, downloadBlob, flashButton } from '../../lib/client';
+  import { track as trackEvent } from '../../lib/analytics';
+  import { t } from '../../i18n/format';
+  import { readI18n } from '../../i18n/client';
+  import { BROKEN, LN2_C, ROOM_C, THROUGH, clamp, duelRival, duelWinner, formatClock, formatSpeed, lineupQuery, parseLineup, readingKind, type Mode, type Test, type ThingId } from './logic';
+  import type { Reading, Stage, Status, View } from './stage';
+  import type { ClipDesk } from './dev';
+  import type { Strings } from './i18n';
+
+  /** Duel sides: amber A on the left, cyan B on the right, the same everywhere. */
+  const SIDE_COLORS = ['#ffb020', '#36c5f0'] as const;
+  const SIDE_TAGS = ['A', 'B'] as const;
+  const VIEWS: View[] = ['front', 'side', 'top'];
+
+  const root = $('[data-tool="liquid-nitrogen"]');
+  const { s } = readI18n<Strings['client']>(root);
+  const stageEl = $('#ln-stage', root);
+  const canvas = $<HTMLCanvasElement>('#ln-canvas', root);
+  const go = $<HTMLButtonElement>('#ln-go', root);
+  const reset = $<HTMLButtonElement>('#ln-reset', root);
+  const ask = $<HTMLButtonElement>('#ln-ask', root);
+  const testsEl = $('#ln-tests', root);
+  const tests = $$<HTMLButtonElement>('.ln-test', testsEl).map((el) => ({ el, test: el.dataset.test as Test }));
+  const why = $('#ln-why', root);
+  const bar = $('#ln-bar', root);
+  const cells = ['left', 'mid', 'right'].map((id) => {
+    const el = $(`#ln-${id}`, root);
+    return { el, label: $('.ln-label', el), value: $('strong', el) };
+  });
+  const tagsEl = $('#ln-tags', root);
+  const tags = $$('.ln-letter', tagsEl);
+  const resultEl = $('#ln-result', root);
+  const modes = $$<HTMLInputElement>('input[name="ln-mode"]', root);
+  const sideRadios = $$<HTMLInputElement>('input[name="ln-side"]', root);
+  const slow = $<HTMLInputElement>('#ln-slow', root);
+  const soundBtn = $<HTMLButtonElement>('#ln-sound', root);
+  const viewBtn = $<HTMLButtonElement>('#ln-view', root);
+  const hint = $('#ln-hint', root);
+  const dialog = $<HTMLDialogElement>('#ln-dialog', root);
+  const teaserImg = $<HTMLImageElement>('#ln-teaser', root);
+  const shareBtn = $<HTMLButtonElement>('#ln-share', root);
+  const copyBtn = $<HTMLButtonElement>('#ln-copy', root);
+  const tiles = $$<HTMLButtonElement>('.ln-tile', root).map((el) => ({ el, id: el.dataset.item as ThingId, badge: $('.ln-badge', el), img: $<HTMLImageElement>('img', el) }));
+
+  let stage: Stage | null = null;
+  let booting: Promise<void> | null = null;
+  /** The main button was pressed before the stage was there: starts by itself once it is. */
+  let queued = false;
+  let mode: Mode = 'single';
+  let item: ThingId = 'rose';
+  let duel: [ThingId, ThingId] = ['rose', 'banana'];
+  /** Which side of a duel the next pick replaces. */
+  let slot = 1;
+  let status: Status = 'ready';
+  let clock = 0;
+  let speed = 1;
+  let readings: Reading[] = [];
+  /** What was done to it, and how frozen each one was when it happened. */
+  let test: Test | null = null;
+  let frozenAt: number[] = [];
+  /** Whether the superconductor was floating when the test began. */
+  let floatedAt = false;
+  /** A friend's dare: the blow they chose. */
+  let dared: 'hit' | 'drop' | undefined;
+  let view: View = 'front';
+  let sfx: typeof import('./sfx') | null = null;
+  /** This run before anything happened, for the picture to friends. */
+  let photo: HTMLCanvasElement | null = null;
+  let teaser: { file: File; url: string; text: string } | null = null;
+  /** Dev server with ?rec only: records each run as a clip. */
+  let clips: ClipDesk | null = null;
+
+  const lineup = (): ThingId[] => (mode === 'duel' ? [...duel] : [item]);
+
+  function canUse3D(): boolean {
+    try {
+      const gl = document.createElement('canvas').getContext('webgl2', { failIfMajorPerformanceCaveat: true });
+      if (!gl) return false;
+      gl.getExtension('WEBGL_lose_context')?.loseContext();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function unsupported() {
+    stageEl.classList.remove('is-loading', 'is-fetching');
+    stageEl.classList.add('is-off');
+    $('#ln-unsupported', root).hidden = false;
+    for (const b of [go, reset, ask]) b.disabled = true;
+  }
+
+  // ----- Display -----
+
+  const temp = (c: number) => `${Math.round(c)}°C`.replace('-', '−');
+  const pct = (x: number) => `${Math.round(clamp(x) * 100)}%`;
+
+  function readingText(id: ThingId, r: Reading): string {
+    const kind = readingKind(id);
+    if (kind === 'size') return pct(r.size);
+    if (kind === 'float') return r.sc ? s.yes : s.no;
+    if (kind === 'steel') return s.never;
+    return pct(r.frozen);
+  }
+
+  function setCell(i: number, label: string, value: string) {
+    const c = cells[i];
+    if (c.label.textContent !== label) c.label.textContent = label;
+    if (c.value.textContent !== value) c.value.textContent = value;
+  }
+
+  /** Time, how cold its middle is and what the thing itself is doing; in a duel, each side's middle round the time. */
+  function drawDisplay() {
+    const timeLabel = speed > 1.05 ? t(s.time, { x: formatSpeed(speed) }) : t(s.time, { x: '' }).trim();
+    const ids = lineup();
+    const rs = ids.map((_, i) => readings[i] ?? { core: ROOM_C, frozen: 0, size: 1, sc: false, end: null, settled: false });
+    if (mode === 'duel') {
+      ids.forEach((id, i) => setCell(i * 2, s.items[id], rs[i].end ? s.ends[rs[i].end] : temp(rs[i].core)));
+      setCell(1, timeLabel, formatClock(clock));
+    } else {
+      setCell(0, timeLabel, formatClock(clock));
+      setCell(1, s.core, temp(rs[0].core));
+      setCell(2, s.readings[readingKind(ids[0])], readingText(ids[0], rs[0]));
+    }
+    // How far down towards the nitrogen's temperature (the coldest of a pair).
+    const cold = Math.max(...rs.map((r) => clamp((ROOM_C - r.core) / (ROOM_C - LN2_C))));
+    bar.style.transform = `scaleX(${cold.toFixed(3)})`;
+    // Ready to come out: the button says so.
+    go.classList.toggle('is-ready', status === 'soaking' && rs.every((r) => r.settled));
+  }
+
+  function setStatus(st: Status) {
+    const was = status;
+    status = st;
+    go.textContent = s.go[st];
+    go.dataset.state = st;
+    go.disabled = st === 'lowering' || st === 'lifting' || st === 'testing';
+    const choosing = st === 'out' || st === 'testing';
+    root.classList.toggle('is-choosing', choosing);
+    go.hidden = choosing;
+    testsEl.hidden = !choosing;
+    for (const b of tests) {
+      b.el.hidden = mode === 'duel' && b.test === 'warm';
+      b.el.disabled = st !== 'out';
+      b.el.classList.toggle('is-dared', st === 'out' && mode === 'duel' && b.test === dared);
+      if (st === 'out') b.el.removeAttribute('aria-pressed');
+    }
+    if (st === 'ready') {
+      clearResult();
+      test = null;
+      clock = 0;
+    }
+    if (st === 'lowering' && was === 'ready') {
+      photo = stage?.snap() ?? null;
+      trackEvent('liquid_run', { method: mode, item_id: lineup().join('-') });
+    }
+    if (st === 'done') showResult();
+    if (import.meta.env.DEV) clips?.status(st, was);
+    drawDisplay();
+  }
+
+  function clearResult() {
+    why.hidden = resultEl.hidden = true;
+    for (const c of cells) c.el.classList.remove('is-win', 'is-lost');
+  }
+
+  function pill(text: string, color: string, id?: ThingId) {
+    const head = Object.assign(document.createElement('strong'), { textContent: text });
+    const img = id ? (tiles.find((x) => x.id === id)?.img.cloneNode() as HTMLImageElement) : undefined;
+    resultEl.style.setProperty('--side', color);
+    resultEl.replaceChildren(...(img ? [img, head] : [head]));
+    resultEl.hidden = false;
+  }
+
+  function showResult() {
+    const ends = stage?.ends() ?? [];
+    if (mode === 'duel') {
+      const [a, b] = [ends[0] ?? 'hold', ends[1] ?? 'hold'];
+      const w = duelWinner(a, b);
+      [0, 1].forEach((i) => {
+        cells[i * 2].el.classList.toggle('is-win', w === i);
+        cells[i * 2].el.classList.toggle('is-lost', w !== null && w !== i);
+      });
+      pill(w === null ? (BROKEN[a] >= 2 ? s.bothBroke : s.neitherBroke) : t(s.win, { name: s.items[duel[w]] }), w === null ? '#ffcf40' : SIDE_COLORS[w], w === null ? undefined : duel[w]);
+      const shown = w ?? 0;
+      why.textContent = frozenAt[shown] < THROUGH && duel[shown] !== 'spoon' ? s.soft : s.why[duel[shown]];
+      why.hidden = false;
+      return;
+    }
+    if (item === 'magnet' && !floatedAt && test !== 'hit') {
+      pill(test === 'warm' ? t(s.warmed, { time: formatClock(clock) }) : s.headlines[ends[0] ?? 'hold'], '#ffcf40', item);
+      why.textContent = s.notCold;
+    } else if (test === 'warm') {
+      pill(t(s.warmed, { time: formatClock(clock) }), '#ff9a4a', item);
+      why.textContent = s.thaw[item];
+    } else {
+      const end = ends[0] ?? 'hold';
+      pill(s.headlines[end], BROKEN[end] >= 2 ? '#6fd3ff' : '#ffcf40', item);
+      why.textContent = (frozenAt[0] ?? 0) < THROUGH && item !== 'spoon' && item !== 'magnet' ? s.soft : s.why[item];
+    }
+    why.hidden = false;
+  }
+
+  function moveTags() {
+    if (!stage || mode !== 'duel') return;
+    stage.itemTops().forEach((p, i) => (tags[i].style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, calc(-100% - 8px))`));
+  }
+
+  // ----- What goes in -----
+
+  function drawTray() {
+    const isDuel = mode === 'duel';
+    root.classList.toggle('is-duel', isDuel);
+    for (const tile of tiles) {
+      const on = isDuel ? SIDE_TAGS.filter((_, i) => duel[i] === tile.id) : [];
+      tile.el.setAttribute('aria-pressed', String(isDuel ? on.length > 0 : tile.id === item));
+      tile.badge.textContent = on.join('');
+      tile.badge.hidden = !on.length;
+      tile.el.style.setProperty('--on', on.length === 1 ? SIDE_COLORS[SIDE_TAGS.indexOf(on[0])] : '');
+    }
+    $('#ln-swap', root).hidden = tagsEl.hidden = !isDuel;
+    for (const r of sideRadios) r.checked = Number(r.value) === slot;
+    hint.hidden = !isDuel;
+    hint.textContent = isDuel ? t(s.duelHint, { side: SIDE_TAGS[slot] }) : '';
+  }
+
+  function place() {
+    clearResult();
+    drawTray();
+    remember();
+    readings = [];
+    stage?.setLineup(lineup());
+    drawDisplay();
+  }
+
+  function pick(id: ThingId) {
+    if (mode === 'single') item = id;
+    else {
+      duel[slot] = id;
+      slot = 1 - slot;
+    }
+    dared = undefined;
+    place();
+    // Picked from the bottom rows on a phone: back up to the machine. In a duel there may be a second one to pick.
+    const box = canvas.getBoundingClientRect();
+    if (mode === 'single' && box.top < -0.3 * box.height) root.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }
+
+  function setMode(m: Mode) {
+    mode = m;
+    if (m === 'duel') {
+      duel = [item, duelRival(item)];
+      slot = 1;
+    }
+    dared = undefined;
+    place();
+  }
+
+  function lineupUrl(withTest = false): string {
+    const url = new URL(document.querySelector<HTMLLinkElement>('link[rel="canonical"]')?.href ?? location.pathname, location.href);
+    url.search = lineupQuery(mode, lineup(), withTest ? (test ?? dared ?? undefined) : dared);
+    return url.href;
+  }
+
+  /** Keeps the address bar and the page's share buttons on what goes in. */
+  function remember() {
+    const href = lineupUrl();
+    const q = new URLSearchParams(new URL(href).search);
+    // Whatever else the address carries (campaign tags, dev switches) stays.
+    for (const [k, v] of new URLSearchParams(location.search)) if (!['single', 'duel', 'test'].includes(k)) q.append(k, v);
+    // Straight from the prototype: analytics wraps history.replaceState and would count every pick as a page view.
+    History.prototype.replaceState.call(history, history.state, '', `${location.pathname}?${q}${location.hash}`);
+    document.dispatchEvent(new CustomEvent('share-url', { detail: href }));
+  }
+
+  // ----- A picture for friends -----
+
+  async function makeTeaser() {
+    if (!stage) return;
+    // Once it has gone in, the picture from just before: never one that shows how it ended.
+    const shot = status === 'ready' ? stage.snap() : photo;
+    if (!shot) return;
+    const ids = lineup();
+    const isDuel = mode === 'duel';
+    const blow = isDuel ? ((test === 'warm' ? null : test) ?? dared ?? null) : null;
+    const url = new URL(lineupUrl(isDuel));
+    const question = isDuel ? (blow ? s.askDuelTest[blow] : s.askDuel) : t(s.askSingle, { name: s.items[item] });
+    const { drawTeaser } = await import('../../lib/studio3d/teaser');
+    const picture = drawTeaser(shot, {
+      names: isDuel
+        ? [
+            { text: s.items[duel[0]], color: SIDE_COLORS[0] },
+            { text: '  vs  ', color: '#9ba5b4' },
+            { text: s.items[duel[1]], color: SIDE_COLORS[1] },
+          ]
+        : [{ text: s.toolName, color: '#f1f4f8' }],
+      question,
+      hidden: isDuel ? SIDE_COLORS.map((color) => ({ text: s.hidden, color })) : [{ text: s.hidden, color: '#f1f4f8' }],
+      call: s.call,
+      host: url.host,
+      font: getComputedStyle(root).fontFamily,
+    });
+    const blob = await new Promise<Blob | null>((done) => picture.toBlob(done, 'image/jpeg', 0.9));
+    if (!blob) return;
+    teaser = {
+      file: new File([blob], `liquid-nitrogen-${ids.join('-')}.jpg`, { type: blob.type }),
+      url: url.href,
+      text: [isDuel ? ids.map((id) => s.items[id]).join(' vs ') : '', question, s.call].filter(Boolean).join(' '),
+    };
+    if (teaserImg.src) URL.revokeObjectURL(teaserImg.src);
+    teaserImg.src = URL.createObjectURL(blob);
+    teaserImg.alt = teaser.text;
+    shareBtn.hidden = typeof navigator.share !== 'function';
+    dialog.showModal();
+  }
+
+  ask.addEventListener('click', () => void makeTeaser());
+  $('#ln-close', root).addEventListener('click', () => dialog.close());
+  dialog.addEventListener('click', (e) => e.target === dialog && dialog.close());
+  shareBtn.addEventListener('click', () => {
+    if (!teaser) return;
+    const { file, url, text } = teaser;
+    // Apps that take a picture often drop the separate link field, so the link goes in the text.
+    const withImage = { files: [file], text: `${text} ${url}` };
+    navigator
+      .share(navigator.canShare?.(withImage) ? withImage : { text, url })
+      .then(() => trackEvent('share', { method: 'native', content_type: 'teaser' }))
+      .catch(() => {});
+  });
+  copyBtn.addEventListener('click', async () => {
+    if (!teaser || !(await copyText(`${teaser.text} ${teaser.url}`, { track: false }))) return;
+    flashButton(copyBtn);
+    trackEvent('share', { method: 'copy', content_type: 'teaser' });
+  });
+  $('#ln-save', root).addEventListener('click', () => teaser && downloadBlob(teaser.file, teaser.file.name));
+
+  // ----- Start -----
+
+  /** A friend's link opens with the same things ready. */
+  function openLink() {
+    const linked = parseLineup(location.search);
+    if (linked) {
+      mode = linked.mode;
+      item = linked.ids[0];
+      if (mode === 'duel') duel = [linked.ids[0], linked.ids[1]];
+      dared = linked.test;
+      for (const m of modes) m.checked = m.value === mode;
+      document.dispatchEvent(new CustomEvent('share-url', { detail: lineupUrl() }));
+    }
+    drawTray();
+    drawDisplay();
+  }
+
+  /** Loads the 3D stage, once. */
+  const boot = () => (booting ??= start());
+
+  async function start() {
+    try {
+      const [mod, fx] = await Promise.all([import('./stage'), import('./sfx')]);
+      sfx = fx;
+      sfx.setMuted(soundBtn.getAttribute('aria-pressed') !== 'true');
+      stage = new mod.Stage(
+        stageEl,
+        canvas,
+        {
+          status: setStatus,
+          readings(c, x, rs) {
+            clock = c;
+            speed = x;
+            readings = rs;
+            drawDisplay();
+          },
+          frame() {
+            moveTags();
+            if (import.meta.env.DEV) clips?.frame();
+          },
+          lost: unsupported,
+        },
+        lineup(),
+      );
+    } catch (err) {
+      console.error(err);
+      return unsupported();
+    }
+    stage.setSlowMotion(slow.checked);
+    stageEl.classList.remove('is-loading', 'is-fetching');
+    reset.disabled = ask.disabled = false;
+    if (queued) {
+      queued = false;
+      stage.toggle();
+    }
+    if (import.meta.env.DEV) {
+      const q = new URLSearchParams(location.search);
+      if (q.has('rec') || q.has('thumbs')) {
+        const dev = await import('./dev');
+        if (q.has('thumbs')) dev.installThumbs(stage);
+        if (q.has('rec')) clips = new dev.ClipDesk(root, canvas, SIDE_COLORS, () => ({ mode, ids: lineup(), names: lineup().map((id) => s.items[id]), status, test, ends: stage?.ends() ?? [], readings, clock, speed, s }));
+      }
+    }
+  }
+
+  go.addEventListener('click', () => {
+    if (stage) return stage.toggle();
+    // Not there yet: show that it is coming, and start as soon as it is.
+    queued = true;
+    stageEl.classList.add('is-fetching');
+    void boot();
+  });
+  for (const b of tests)
+    b.el.addEventListener('click', () => {
+      if (!stage || status !== 'out') return;
+      test = b.test;
+      frozenAt = readings.map((r) => r.frozen);
+      floatedAt = readings[0]?.sc ?? false;
+      b.el.setAttribute('aria-pressed', 'true');
+      stage.run(b.test);
+    });
+  reset.addEventListener('click', () => stage?.reset());
+  for (const tile of tiles) tile.el.addEventListener('click', () => pick(tile.id));
+  for (const m of modes) m.addEventListener('change', () => m.checked && setMode(m.value as Mode));
+  for (const r of sideRadios)
+    r.addEventListener('change', () => {
+      slot = Number(r.value);
+      drawTray();
+    });
+  slow.addEventListener('change', () => stage?.setSlowMotion(slow.checked));
+  viewBtn.addEventListener('click', () => {
+    view = VIEWS[(VIEWS.indexOf(view) + 1) % VIEWS.length];
+    $('#ln-view-name', root).textContent = s.views[view];
+    stage?.setView(view);
+  });
+  soundBtn.addEventListener('click', () => {
+    const on = soundBtn.getAttribute('aria-pressed') !== 'true';
+    soundBtn.setAttribute('aria-pressed', String(on));
+    sfx?.setMuted(!on);
+  });
+
+  openLink();
+  if (!canUse3D()) unsupported();
+  else {
+    for (const ev of ['pointerdown', 'keydown']) root.addEventListener(ev, () => void boot(), { once: true });
+    const saving = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
+    const idle = () => ('requestIdleCallback' in window ? requestIdleCallback(() => void boot(), { timeout: 2000 }) : setTimeout(boot, 200));
+    if (!saving) {
+      if (document.readyState === 'complete') idle();
+      else window.addEventListener('load', idle, { once: true });
+    }
+  }
+</script>
+
+<style is:global>
+  /* The whole tool is one dark machine: the stage runs edge to edge, and the controls sit on the console under it. */
+  section.tool-card:has(> .ln) {
+    padding: 0;
+    border-color: #0a0e14;
+    background: #10151d;
+    border-radius: 20px;
+    overflow: clip;
+    box-shadow: 0 24px 60px -28px rgb(8 14 26 / 0.55);
+  }
+  .ln {
+    --ink: #f1f5f9;
+    --dim: #98a6b8;
+    --line: rgb(255 255 255 / 0.08);
+    --well: #0a0e14;
+    --ice: #8fdcff;
+    container-type: inline-size;
+    gap: 0;
+    color: var(--ink);
+    background: linear-gradient(#17202c, #10151d 260px);
+    color-scheme: dark;
+  }
+  .ln [hidden] {
+    display: none !important;
+  }
+  .ln :is(button, select, input):focus-visible,
+  .ln-seg input:focus-visible + span {
+    outline: 2px solid #fff;
+    outline-offset: 2px;
+    box-shadow: none;
+  }
+  .ln button {
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .ln svg {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .ln-label {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--dim);
+    white-space: nowrap;
+  }
+  .ln .is-a {
+    --side: #ffb020;
+  }
+  .ln .is-b {
+    --side: #36c5f0;
+  }
+
+  /* Segmented switch: mode and side. */
+  .ln-seg {
+    display: inline-flex;
+    padding: 3px;
+    border-radius: 11px;
+    background: var(--well);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+  .ln-seg label {
+    position: relative;
+    cursor: pointer;
+  }
+  .ln-seg input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .ln-seg span {
+    display: grid;
+    place-items: center;
+    min-width: 36px;
+    min-height: 36px;
+    padding: 0 14px;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--dim);
+    white-space: nowrap;
+  }
+  .ln-seg input:checked + span {
+    background: #2f3b4d;
+    color: #fff;
+  }
+  .ln-sides input:checked + span {
+    background: var(--side);
+    color: #10151d;
+  }
+
+  /* ---------- Display: its own strip, so nothing covers the picture ---------- */
+  .ln-display {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr 1.15fr 1fr;
+    height: 70px;
+    background: var(--well);
+  }
+  .ln-cell {
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    gap: 1px;
+    min-width: 0;
+    padding: 0 4px;
+    transition: opacity 0.3s;
+  }
+  .ln-cell + .ln-cell {
+    border-left: 1px solid var(--line);
+  }
+  .ln-cell .ln-label {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: clamp(11px, 3.3cqi, 13px);
+  }
+  .ln-cell strong {
+    font-size: clamp(17px, 5.4cqi, 22px);
+    font-weight: 800;
+    line-height: 1.25;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .ln:not(.is-duel) :is(#ln-mid, #ln-right) strong {
+    color: var(--ice);
+  }
+  .ln.is-duel #ln-left {
+    --side: #ffb020;
+  }
+  .ln.is-duel #ln-right {
+    --side: #36c5f0;
+  }
+  .ln.is-duel :is(#ln-left, #ln-right) :is(strong, .ln-label) {
+    color: var(--side);
+  }
+  .ln-cell.is-win {
+    background: color-mix(in oklab, var(--side) 20%, transparent);
+  }
+  .ln-cell.is-lost {
+    opacity: 0.45;
+  }
+  .ln-bar {
+    position: absolute;
+    inset: auto 0 0;
+    height: 4px;
+    background: rgb(255 255 255 / 0.09);
+  }
+  .ln-bar i {
+    display: block;
+    height: 100%;
+    background: linear-gradient(90deg, #ff9a4a, #c8d8e8 35%, #8fdcff 70%, #e8f8ff);
+    transform: scaleX(0);
+    transform-origin: left;
+  }
+
+  /* ---------- Stage ---------- */
+  .ln-stage {
+    position: relative;
+    height: clamp(380px, 62cqi, 520px);
+    background: radial-gradient(70% 60% at 50% 40%, #232d3a 0%, #0d1117 75%);
+    overflow: hidden;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .ln-canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    cursor: grab;
+    /* Swiping up or down on the stage scrolls the page on a phone; sideways turns the camera. */
+    touch-action: pan-y !important;
+  }
+  .ln-canvas:active {
+    cursor: grabbing;
+  }
+  .ln-stage:is(.is-loading, .is-off) > :is(.ln-canvas, .ln-sound, .ln-view, .ln-tags) {
+    visibility: hidden;
+  }
+  .ln-poster img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .ln-stage:not(.is-loading) .ln-poster {
+    display: none;
+  }
+  .ln-loading {
+    position: absolute;
+    inset: 0;
+    display: none;
+    place-items: center;
+    align-content: center;
+    gap: 14px;
+    font-size: 15px;
+    background: rgb(10 14 20 / 0.55);
+  }
+  .ln-stage.is-fetching .ln-loading {
+    display: grid;
+  }
+  .ln-spinner {
+    width: 34px;
+    height: 34px;
+    border: 3px solid rgb(255 255 255 / 0.16);
+    border-top-color: var(--ice);
+    border-radius: 50%;
+    animation: ln-spin 0.9s linear infinite;
+  }
+  @keyframes ln-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  .ln-unsupported {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    margin: 0;
+    padding: 24px;
+    text-align: center;
+  }
+  .ln :is(.ln-view, .ln-sound) {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: 0;
+    border-radius: 20px;
+    background: rgb(10 14 20 / 0.6);
+    font-size: 13px;
+    font-weight: 700;
+  }
+  .ln .ln-view {
+    right: auto;
+    left: 10px;
+    width: auto;
+    padding: 0 14px 0 11px;
+  }
+  .ln-sound[aria-pressed='true'] .off,
+  .ln-sound[aria-pressed='false'] .on {
+    display: none;
+  }
+  .ln-tags {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+  .ln-letter {
+    position: absolute;
+    left: 0;
+    top: 0;
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: var(--side);
+    color: #10151d;
+    font-size: 15px;
+    font-weight: 800;
+    box-shadow: 0 2px 10px rgb(0 0 0 / 0.5);
+    will-change: transform;
+  }
+  .ln-result {
+    position: absolute;
+    inset: auto 0 12px;
+    width: max-content;
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    max-width: calc(100% - 20px);
+    min-height: 46px;
+    padding: 4px 18px 4px 14px;
+    border-radius: 14px;
+    background: rgb(10 14 20 / 0.88);
+    box-shadow: inset 0 0 0 2px var(--side);
+    color: #fff;
+    font-size: clamp(15px, 4.6cqi, 18px);
+    white-space: nowrap;
+    pointer-events: none;
+    animation: ln-pop 0.35s cubic-bezier(0.2, 1.5, 0.4, 1);
+  }
+  .ln-result img {
+    width: 38px;
+    height: 38px;
+  }
+  @keyframes ln-pop {
+    from {
+      opacity: 0;
+      scale: 0.7;
+    }
+  }
+
+  /* ---------- Console ---------- */
+  .ln-deck {
+    display: flex;
+    gap: 10px;
+    padding: 14px 14px 16px;
+    border-top: 1px solid rgb(255 255 255 / 0.12);
+  }
+  .ln .ln-side-key {
+    display: inline-flex;
+    flex: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-width: 66px;
+    min-height: 60px;
+    padding: 0 6px;
+    border: 0;
+    border-radius: 15px;
+    background: #202a37;
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.08),
+      0 3px 0 #080b10;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .ln .ln-side-key:hover:not(:disabled) {
+    background: #2a3646;
+  }
+  /* While choosing what to do with it, the three choices take the whole console. */
+  .ln.is-choosing .ln-side-key {
+    display: none;
+  }
+  /* The one thing to press: icy blue puts it in, warm orange takes it out. */
+  .ln .ln-go {
+    --top: #4fb4ff;
+    --bottom: #1a78e0;
+    --edge: #0c4387;
+    flex: 1;
+    min-width: 0;
+    min-height: 60px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 15px;
+    background: linear-gradient(var(--top), var(--bottom));
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.35),
+      0 4px 0 var(--edge),
+      0 14px 28px -10px color-mix(in oklab, var(--bottom) 70%, transparent);
+    color: #fff;
+    font-size: clamp(16px, 5.4cqi, 21px);
+    font-weight: 800;
+    line-height: 1.15;
+    text-wrap: balance;
+    transition:
+      translate 0.08s,
+      box-shadow 0.08s;
+  }
+  .ln .ln-go:is([data-state='soaking'], [data-state='lifting']) {
+    --top: #ff9a4a;
+    --bottom: #ec6a1f;
+    --edge: #8f3a12;
+  }
+  .ln .ln-go.is-ready {
+    animation: ln-nudge 1.5s ease-in-out infinite;
+  }
+  @keyframes ln-nudge {
+    50% {
+      filter: brightness(1.18);
+    }
+  }
+  .ln .ln-go:is([data-state='lowering'], [data-state='lifting']),
+  .ln-deck button:active:not(:disabled) {
+    translate: 0 3px;
+    box-shadow:
+      inset 0 2px 6px rgb(0 0 0 / 0.25),
+      0 1px 0 var(--edge, #080b10);
+  }
+  .ln-deck button:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+  .ln-tests {
+    display: flex;
+    flex: 1;
+    gap: 8px;
+    min-width: 0;
+  }
+  .ln .ln-test {
+    --top: #3a4a5e;
+    --bottom: #2a3646;
+    --edge: #121922;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-width: 0;
+    min-height: 60px;
+    padding: 0 4px;
+    border: 0;
+    border-radius: 15px;
+    background: linear-gradient(var(--top), var(--bottom));
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.2),
+      0 4px 0 var(--edge);
+    color: #fff;
+    font-size: clamp(13px, 4cqi, 16px);
+    font-weight: 800;
+    white-space: nowrap;
+  }
+  .ln .ln-test svg {
+    width: 22px;
+    height: 22px;
+  }
+  .ln .ln-test[data-test='hit'] {
+    --top: #4fb4ff;
+    --bottom: #1a78e0;
+    --edge: #0c4387;
+  }
+  .ln .ln-test[data-test='warm'] {
+    --top: #ff9a4a;
+    --bottom: #ec6a1f;
+    --edge: #8f3a12;
+  }
+  .ln .ln-test.is-dared {
+    animation: ln-nudge 1.5s ease-in-out infinite;
+    outline: 2px solid #ffcf40;
+    outline-offset: 2px;
+  }
+  .ln .ln-test[aria-pressed='true'] {
+    opacity: 1;
+    translate: 0 3px;
+    box-shadow:
+      inset 0 2px 6px rgb(0 0 0 / 0.25),
+      0 1px 0 var(--edge);
+  }
+  .ln-why {
+    margin: 0 14px 16px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: rgb(143 220 255 / 0.1);
+    box-shadow: inset 3px 0 0 var(--ice);
+    font-size: 15px;
+    line-height: 1.65;
+  }
+
+  .ln-tray {
+    display: grid;
+    gap: 12px;
+    padding: 14px;
+    border-top: 1px solid var(--line);
+  }
+  .ln-tray-head,
+  .ln-swap {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .ln-tiles {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 8px 6px;
+  }
+  .ln .ln-tile {
+    --on: var(--ice);
+    position: relative;
+    display: grid;
+    justify-items: center;
+    align-content: start;
+    gap: 2px;
+    min-width: 0;
+    padding: 6px 2px 8px;
+    border: 0;
+    border-radius: 12px;
+    background: radial-gradient(90% 70% at 50% 36%, #344256, #1c2531);
+    box-shadow: inset 0 0 0 1px var(--line);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.25;
+    word-break: keep-all;
+    color: #c8d3e0;
+  }
+  /* Longer names need wider tiles. */
+  .ln:not(:lang(zh)) .ln-tiles {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .ln:not(:lang(zh)) .ln-tile {
+    padding-inline: 0;
+    font-size: clamp(10px, 3.1cqi, 11px);
+    letter-spacing: -0.03em;
+  }
+  .ln-tile span {
+    display: grid;
+    place-items: center;
+    min-height: 1.25em;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+  .ln:not(:lang(zh)) .ln-tile span {
+    min-height: 2.5em;
+  }
+  .ln-tile img {
+    width: 100%;
+    max-width: 66px;
+    height: auto;
+    aspect-ratio: 1;
+    transition: scale 0.18s;
+  }
+  .ln-tile:hover img {
+    scale: 1.07;
+  }
+  .ln .ln-tile[aria-pressed='true'] {
+    color: #fff;
+    background: radial-gradient(90% 70% at 50% 36%, #48597280, #253142);
+    box-shadow: inset 0 0 0 2px var(--on);
+  }
+  .ln-badge {
+    position: absolute;
+    right: 5px;
+    top: 5px;
+    min-width: 20px;
+    padding: 0 5px;
+    border-radius: 10px;
+    background: var(--on);
+    color: #10151d;
+    font-size: 12px;
+    font-weight: 800;
+    line-height: 20px;
+  }
+  .ln-hint {
+    margin: 0;
+    font-size: 13px;
+    color: var(--dim);
+  }
+
+  .ln-settings {
+    display: grid;
+    padding: 4px 14px;
+    border-top: 1px solid var(--line);
+  }
+  .ln-set {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-height: 52px;
+  }
+  .ln input.ln-switch {
+    flex: none;
+    appearance: none;
+    width: 46px;
+    height: 28px;
+    border-radius: 14px;
+    background: radial-gradient(circle 10px at 14px 50%, #cdd6e0 96%, transparent) var(--well);
+    box-shadow: inset 0 0 0 1px var(--line);
+    cursor: pointer;
+  }
+  .ln input.ln-switch:checked {
+    background: radial-gradient(circle 10px at 32px 50%, #fff 96%, transparent) #2a82ee;
+  }
+  .ln-note {
+    margin: 0;
+    padding: 12px 14px 16px;
+    border-top: 1px solid var(--line);
+    font-size: 12px;
+    line-height: 1.6;
+    color: var(--dim);
+  }
+
+  /* ---------- Picture for friends ---------- */
+  .ln-dialog {
+    width: min(420px, calc(100vw - 24px));
+    max-height: calc(100dvh - 24px);
+    margin: auto;
+    padding: 16px;
+    border: 0;
+    border-radius: 20px;
+    background: #17202c;
+    color: var(--ink);
+    box-shadow: 0 30px 80px rgb(0 0 0 / 0.6);
+  }
+  .ln-dialog::backdrop {
+    background: rgb(5 8 12 / 0.7);
+  }
+  .ln-dialog-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+  }
+  .ln-dialog h2 {
+    margin: 0;
+    font-size: 18px;
+  }
+  .ln .ln-close {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin: -6px -8px -6px 0;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  .ln-teaser {
+    display: block;
+    width: auto;
+    max-width: 100%;
+    height: auto;
+    max-height: min(56dvh, 480px);
+    margin: 0 auto;
+    border-radius: 12px;
+  }
+  .ln-dialog p {
+    margin: 12px 0;
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--dim);
+  }
+  .ln-dialog-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .ln .ln-key {
+    min-height: 46px;
+    border: 0;
+    border-radius: 12px;
+    background: #2a3646;
+    font-size: 15px;
+    font-weight: 700;
+  }
+  .ln .ln-key.is-main {
+    grid-column: 1 / -1;
+    background: linear-gradient(#4fb4ff, #1a78e0);
+    color: #fff;
+  }
+
+  @container (min-width: 560px) {
+    .ln .ln-tiles.ln-tiles {
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+    }
+    .ln .ln-tile,
+    .ln:not(:lang(zh)) .ln-tile {
+      font-size: 13px;
+    }
+    .ln-display {
+      height: 78px;
+    }
+    .ln-cell strong {
+      font-size: 27px;
+    }
+    .ln .ln-side-key {
+      flex-direction: row;
+      gap: 8px;
+      min-width: 132px;
+      padding: 0 16px;
+      font-size: 15px;
+    }
+    .ln .ln-test {
+      flex-direction: row;
+      gap: 8px;
+      font-size: 17px;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ln-result,
+    .ln .ln-go.is-ready,
+    .ln .ln-test.is-dared {
+      animation: none;
+    }
+  }
+</style>
