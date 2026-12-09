@@ -30,6 +30,9 @@
 // challenge, method = native | copy, item_id = building) when a player dares a friend to do it for less, and
 // quake_challenge on the friend's side (method = open | peek | win | tie | pass, item_id = building).
 //
+// shredder-simulator sends shred_run (the motor started; method = single | duel, item_id = what is in the hopper, two ids
+// joined by - in a duel) and share (content_type = teaser, method = native | copy) for the picture that asks friends to guess.
+//
 // youtuber-gacha sends gacha_draw (a pack was opened; count = 1 | 10, tier = biggest channel size XL | L | M | S,
 // pack = category, method = swipe | button | tap, via = direct | shared_link), gacha_reveal (every card is face up),
 // gacha_zoom (a 10-pull card was zoomed), gacha_channel_open (a card's YouTube channel was opened; source = reveal |
