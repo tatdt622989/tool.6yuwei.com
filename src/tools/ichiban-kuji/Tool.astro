@@ -1,4 +1,5 @@
 ---
+import StageCredit from '../../components/StageCredit.astro';
 import AppPromo from '../../components/AppPromo.astro';
 import { plural } from '../../i18n/format';
 import { localePath } from '../../i18n/locales';
@@ -75,6 +76,7 @@ const hashTool = localePath(locale, '/hash-generator/');
   </details>
 
   <div class="ik-main" id="ik-stage">
+    <StageCredit slug="ichiban-kuji" locale={locale} />
     <div class="ik-board-col">
       <div class="ik-head">
         <h3 class="ik-title" id="ik-title">{initial.title}</h3>

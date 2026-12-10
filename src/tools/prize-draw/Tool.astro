@@ -1,4 +1,5 @@
 ---
+import StageCredit from '../../components/StageCredit.astro';
 import Icon from '../../components/Icon.astro';
 import { i18nAttrs, pickStrings, type ToolProps } from '../../i18n/tool';
 import { LIMITS } from './logic';
@@ -77,6 +78,7 @@ const s = pickStrings(i18n, locale);
   </section>
 
   <section class="pd-stage" id="pd-stage" hidden>
+    <StageCredit slug="prize-draw" locale={locale} />
     <div class="pd-screen" id="pd-screen">
       <canvas class="pd-confetti" id="pd-confetti" aria-hidden="true"></canvas>
 

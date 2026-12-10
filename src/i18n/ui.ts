@@ -76,6 +76,8 @@ export interface UiStrings {
     toolAria: string;
     /** Link to this tool's folder on GitHub. */
     source: string;
+    /** × button on the address in the corner of a fullscreen stage (StageCredit). */
+    hideCredit: string;
   };
   share: {
     heading: string;
@@ -174,6 +176,7 @@ export const ui: Record<Locale, UiStrings> = {
       moreInCategory: '更多{category}',
       toolAria: '{name}工具',
       source: '查看原始碼',
+      hideCredit: '隱藏網址',
     },
     share: {
       heading: '分享這個工具',
@@ -262,6 +265,7 @@ export const ui: Record<Locale, UiStrings> = {
       moreInCategory: 'More {category}',
       toolAria: '{name}',
       source: 'View source code',
+      hideCredit: 'Hide URL',
     },
     share: {
       heading: 'Share this tool',
@@ -350,6 +354,7 @@ export const ui: Record<Locale, UiStrings> = {
       moreInCategory: 'ほかの{category}',
       toolAria: '{name}',
       source: 'ソースコードを見る',
+      hideCredit: 'URLを非表示',
     },
     share: {
       heading: 'このツールをシェア',
@@ -438,6 +443,7 @@ export const ui: Record<Locale, UiStrings> = {
       moreInCategory: 'Más herramientas: {category}',
       toolAria: '{name}',
       source: 'Ver el código fuente',
+      hideCredit: 'Ocultar URL',
     },
     share: {
       heading: 'Comparte esta herramienta',

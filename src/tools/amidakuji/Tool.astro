@@ -1,4 +1,5 @@
 ---
+import StageCredit from '../../components/StageCredit.astro';
 import Icon from '../../components/Icon.astro';
 import { i18nAttrs, pickStrings, type ToolProps } from '../../i18n/tool';
 import { LIMITS } from './logic';
@@ -93,6 +94,7 @@ const s = pickStrings(i18n, locale);
   </section>
 
   <section class="am-stage" id="am-stage" hidden>
+    <StageCredit slug="amidakuji" locale={locale} />
     <div class="am-screen" id="am-screen">
       <div class="am-guest" id="am-guest" hidden>
         <p>{s.guestNote}</p>

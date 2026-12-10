@@ -1,0 +1,99 @@
+---
+// The tool's address in the bottom-right corner of its fullscreen stage, for people who watch a projected
+// draw (year-end parties, classrooms, live streams). Put it inside the element that goes fullscreen.
+// Hidden outside fullscreen. Plain text, not a link, so a click never leaves the draw.
+// The × hides it on every stage and remembers that choice.
+import { localePath, type Locale } from '../i18n/locales';
+import { getUi } from '../i18n/ui';
+import { stageCreditLabel } from '../lib/stage-credit';
+
+interface Props {
+  slug: string;
+  locale: Locale;
+}
+
+const { slug, locale } = Astro.props;
+const label = stageCreditLabel(Astro.site ?? 'https://tool.6yuwei.com', localePath(locale, `/${slug}/`));
+const hide = getUi(locale).tool.hideCredit;
+---
+
+<div class="stage-credit">
+  <span class="stage-credit-url">{label}</span>
+  <button type="button" class="stage-credit-hide" data-stage-credit-hide aria-label={hide} title={hide}>×</button>
+</div>
+
+<script>
+  import { loadPref, savePref } from '../lib/client';
+  import { STAGE_CREDIT_PREF } from '../lib/stage-credit';
+
+  const html = document.documentElement;
+  if (loadPref(STAGE_CREDIT_PREF, false)) html.dataset.stageCredit = 'off';
+
+  // Capture phase: the click never reaches a stage handler, so hiding the address never draws or picks.
+  document.addEventListener(
+    'click',
+    (event) => {
+      if (!(event.target as Element | null)?.closest('[data-stage-credit-hide]')) return;
+      event.stopPropagation();
+      savePref(STAGE_CREDIT_PREF, true);
+      html.dataset.stageCredit = 'off';
+    },
+    true,
+  );
+</script>
+
+<style is:global>
+  .stage-credit {
+    display: none;
+  }
+  :fullscreen .stage-credit {
+    position: fixed;
+    right: max(12px, env(safe-area-inset-right));
+    bottom: max(10px, env(safe-area-inset-bottom));
+    z-index: 1000;
+    display: flex;
+    align-items: center;
+    gap: 0.3em;
+    margin: 0;
+    padding: 0.25em 0.3em 0.25em 0.8em;
+    border-radius: 999px;
+    background: rgb(0 0 0 / 0.45);
+    color: rgb(255 255 255 / 0.85);
+    font-size: clamp(13px, 1.25vw, 20px);
+    font-weight: 600;
+    line-height: 1.2;
+    letter-spacing: 0.02em;
+    pointer-events: none;
+  }
+  .stage-credit-hide {
+    display: grid;
+    place-items: center;
+    width: 1.6em;
+    height: 1.6em;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 1.1em;
+    line-height: 1;
+    opacity: 0.7;
+    cursor: pointer;
+    pointer-events: auto;
+  }
+  .stage-credit-hide:hover,
+  .stage-credit-hide:focus-visible {
+    background: rgb(255 255 255 / 0.18);
+    opacity: 1;
+  }
+  html[data-stage-credit='off'] .stage-credit {
+    display: none;
+  }
+  /* A phone screen has no room: the address would cover the centered draw button. Projectors are wide. */
+  @media (max-width: 640px) {
+    :fullscreen .stage-credit {
+      display: none;
+    }
+  }
+</style>
