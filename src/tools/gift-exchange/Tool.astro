@@ -11,7 +11,7 @@ type Props = ToolProps;
 const { locale = 'zh-TW' } = Astro.props;
 const s = pickStrings(i18n, locale);
 // Shown to a guest after they open their gift, so the visit can continue into other party tools.
-const partyTools = ['bingo', 'prize-draw', 'spin-wheel']
+const partyTools = ['gift-exchange-game', 'bingo', 'prize-draw', 'spin-wheel']
   .map((slug) => findTool(slug, locale))
   .filter((tool) => tool !== undefined);
 const modeIcons: Record<Mode, string> = { link: 'Link', pass: 'Smartphone', stage: 'Presentation' };

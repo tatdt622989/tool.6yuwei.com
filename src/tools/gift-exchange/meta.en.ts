@@ -41,7 +41,7 @@ export default defineTool({
       heading: 'Secret Santa, White Elephant and other gift exchange games',
       body: [
         'In Secret Santa, everyone draws a name first and secretly buys a gift for that person. The giver stays anonymous until exchange day, or for good. Because people need to know their match ahead of time, use “Send private links” or “Pass the phone”. In a plain gift swap, everyone brings one wrapped gift and the draw decides who takes whose on the day. The only rule is that nobody gets their own, so “Reveal on the big screen” fits.',
-        'White Elephant, also called Yankee Swap or Dirty Santa, needs no matching. All the gifts go in one pile and only the turn order is drawn. On your turn you either unwrap a new gift or steal one that’s already open, and most groups cap how many times a gift can be stolen. It works best with funny or odd gifts. For the turn order, any random name picker will do.',
+        'White Elephant, also called Yankee Swap or Dirty Santa, needs no matching. All the gifts go in one pile and only the turn order is drawn. On your turn you either unwrap a new gift or steal one that’s already open, and most groups cap how many times a gift can be stolen. It works best with funny or odd gifts. Our White Elephant game draws the turn order and keeps track of every steal, and it has a gift exchange dice game too.',
         'Whichever game you play, agree on a spending limit first, for example $25, so nobody ends up with a gift worth far more or less than theirs. Put the limit, date and any rules under “Add event details”, and everyone sees them together with their result.',
       ],
     },
@@ -95,7 +95,7 @@ export default defineTool({
       a: 'No. It runs in any phone or computer browser, and people who receive a link just open it and scratch.',
     },
   ],
-  related: ['bingo', 'prize-draw', 'scratch-card', 'spin-wheel', 'split-bill', 'ichiban-kuji'],
+  related: ['gift-exchange-game', 'bingo', 'prize-draw', 'scratch-card', 'spin-wheel', 'split-bill', 'ichiban-kuji'],
   priority: 85,
   updated: '2026-12-03',
 });

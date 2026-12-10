@@ -38,7 +38,7 @@ npm run preview
 
 ## 多語系（zh-TW / en / ja / es）
 
-- 繁體中文是預設語系，網址維持在根目錄（`/<slug>/`）；英文在 `/en/<slug>/`、日文在 `/ja/<slug>/`、西班牙文（拉丁美洲用語）在 `/es/<slug>/`，slug 共用。西班牙文目前只有交換禮物（`gift-exchange`）和刮刮卡（`scratch-card`），工具裡的語系資料表（預設值、範例）用 `LocaleTable`，沒有 es 的工具不必補 es 資料。
+- 繁體中文是預設語系，網址維持在根目錄（`/<slug>/`）；英文在 `/en/<slug>/`、日文在 `/ja/<slug>/`、西班牙文（拉丁美洲用語）在 `/es/<slug>/`，slug 共用。西班牙文目前只有交換禮物（`gift-exchange`）、交換禮物遊戲（`gift-exchange-game`）和刮刮卡（`scratch-card`），工具裡的語系資料表（預設值、範例）用 `LocaleTable`，沒有 es 的工具不必補 es 資料。
 - 工具在某語系存在 ⇔ 資料夾裡有該語系的 meta：`meta.ts`（zh-TW）、`meta.en.ts`、`meta.ja.ts`。可以只有其中任意組合（台灣限定工具只有 `meta.ts`；英文或日文限定工具可以沒有 `meta.ts`）。
 - 介面字串放在工具資料夾的 `i18n.ts`（`defineToolI18n`），`Tool.astro` 接收 `locale` prop，前端 script 用 `readI18n()` 讀取字串，同一份 script 服務所有語系。
 - 網站外框字串在 `src/i18n/ui.ts`，品牌名稱在 `src/config/site.ts` 的 `brands`，分類文案在 `src/config/categories.ts`。

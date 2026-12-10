@@ -1,0 +1,1045 @@
+---
+import Icon from '../../components/Icon.astro';
+import { plural } from '../../i18n/format';
+import { i18nAttrs, pickStrings, type ToolProps } from '../../i18n/tool';
+import { DEFAULT_SETTINGS, MAX_LABEL_LENGTH } from './logic';
+import i18n from './i18n';
+
+type Props = ToolProps;
+const { locale = 'zh-TW' } = Astro.props;
+const s = pickStrings(i18n, locale);
+const c = s.client;
+const stealLimits = [1, 2, 3, 4, 5];
+const minuteOptions = [3, 5, 10, 15];
+const first = c.presets[0];
+---
+
+<div class="tool" data-tool="gift-exchange-game" {...i18nAttrs(locale, c)}>
+  <div class="seg gg-modes" role="radiogroup" aria-label={s.modeAria}>
+    <label><input type="radio" name="gg-mode" value="steal" checked /><span><Icon name="Gift" size={16} />{s.modeSteal}</span></label>
+    <label><input type="radio" name="gg-mode" value="dice" /><span><Icon name="Dices" size={16} />{s.modeDice}</span></label>
+  </div>
+
+  <!-- White Elephant -->
+  <div data-for="steal">
+    <div class="gg-setup" id="gg-setup">
+      <div class="field">
+        <label for="gg-names">{s.namesLabel}</label>
+        <textarea id="gg-names" rows="7" placeholder={s.namesPlaceholder}></textarea>
+        <div class="row between">
+          <span class="hint" id="gg-count">{plural(locale, 0, c.count)}</span>
+          <button class="btn small ghost" type="button" id="gg-sample">{s.sample}</button>
+        </div>
+      </div>
+      <div class="field">
+        <label for="gg-max">{s.maxStealsLabel}</label>
+        <select id="gg-max">
+          {stealLimits.map((n) => <option value={n} selected={n === DEFAULT_SETTINGS.maxSteals}>{plural(locale, n, c.stealsOption)}</option>)}
+          <option value="0">{s.unlimited}</option>
+        </select>
+        <span class="hint">{s.maxStealsHint}</span>
+      </div>
+      <label class="check"><input id="gg-noback" type="checkbox" checked /> {s.noStealBack}</label>
+      <label class="check"><input id="gg-final" type="checkbox" checked /> {s.finalSwap}</label>
+      <div class="row">
+        <button class="btn primary" type="button" id="gg-start"><Icon name="Shuffle" size={18} />{s.start}</button>
+      </div>
+      <div class="notice error" id="gg-error" role="alert" hidden></div>
+      <p class="hint gg-note">{s.privacyNote}</p>
+    </div>
+
+    <section class="gg-stage" id="gg-stage" hidden>
+      <div class="gg-bar">
+        <span class="gg-progress" id="gg-progress"></span>
+        <div class="gg-bar-actions">
+          <button class="btn small ghost" type="button" id="gg-undo"><Icon name="Undo2" size={16} />{s.undo}</button>
+          <button class="btn small ghost" type="button" data-fs="gg-stage" hidden><Icon name="Maximize" size={16} /><span data-fs-label>{c.fullscreen}</span></button>
+        </div>
+      </div>
+
+      <div class="gg-now" aria-live="polite">
+        <p class="gg-who" id="gg-who"></p>
+        <p class="gg-why" id="gg-why"></p>
+      </div>
+
+      <div class="gg-open" id="gg-open-box">
+        <label class="gg-label" for="gg-label">{s.labelLabel}</label>
+        <div class="gg-open-row">
+          <input id="gg-label" type="text" maxlength={MAX_LABEL_LENGTH} placeholder={s.labelPlaceholder} autocomplete="off" enterkeyhint="done" />
+          <button class="btn primary" type="button" id="gg-open"><Icon name="Gift" size={18} />{s.openNew}</button>
+        </div>
+      </div>
+
+      <div class="row gg-keep-row" id="gg-keep-row" hidden>
+        <button class="btn" type="button" id="gg-keep">{s.keep}</button>
+      </div>
+      <p class="gg-or" id="gg-or">{s.orSteal}</p>
+      <div class="gg-gifts" id="gg-gifts"></div>
+
+      <div class="gg-done" id="gg-done" hidden>
+        <div class="row">
+          <button class="btn primary" type="button" id="gg-copy"><Icon name="Copy" size={16} />{s.copy}</button>
+          <button class="btn" type="button" id="gg-again"><Icon name="RotateCcw" size={16} />{s.playAgain}</button>
+        </div>
+      </div>
+
+      <h3 class="gg-heading">{s.boardHeading}</h3>
+      <ol class="gg-board" id="gg-board"></ol>
+
+      <details class="gg-log">
+        <summary>{s.logHeading}</summary>
+        <ol id="gg-log"></ol>
+      </details>
+
+      <div class="gg-foot">
+        <button class="btn small ghost" type="button" id="gg-restart">{s.restart}</button>
+      </div>
+    </section>
+  </div>
+
+  <!-- Dice game -->
+  <div data-for="dice" hidden>
+    <section class="gg-dice" id="gg-dice">
+      <div class="gg-bar">
+        <span class="gg-progress" id="gg-rolls">{plural(locale, 0, c.rolls)}</span>
+        <div class="gg-bar-actions">
+          <span class="gg-clock" id="gg-clock" hidden></span>
+          <button class="btn small ghost" type="button" data-fs="gg-dice" hidden><Icon name="Maximize" size={16} /><span data-fs-label>{c.fullscreen}</span></button>
+        </div>
+      </div>
+      <button class="gg-die" type="button" id="gg-die" aria-label={s.dieAria}>
+        {Array.from({ length: 9 }, (_, i) => <span class:list={['gg-pip', { on: i === 4 }]}></span>)}
+      </button>
+      <div class="gg-result" aria-live="polite">
+        <p class="gg-rolled" id="gg-rolled" hidden></p>
+        <p class="gg-rule" id="gg-rule">{s.diceIdle}</p>
+      </div>
+      <button class="btn primary gg-roll" type="button" id="gg-roll"><Icon name="Dices" size={20} />{s.roll}</button>
+    </section>
+
+    <div class="gg-dice-setup">
+      <div class="grid-2">
+        <div class="field">
+          <label for="gg-preset">{s.presetLabel}</label>
+          <select id="gg-preset">
+            {c.presets.map((p) => <option value={p.id}>{p.name}</option>)}
+            <option value="custom">{s.custom}</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="gg-minutes">{s.timerLabel}</label>
+          <select id="gg-minutes">
+            <option value="0">{s.timerOff}</option>
+            {minuteOptions.map((n) => <option value={n}>{plural(locale, n, c.minutes)}</option>)}
+          </select>
+        </div>
+      </div>
+      <span class="hint">{s.timerHint}</span>
+      <fieldset class="gg-rules">
+        <legend>{s.rulesLabel}</legend>
+        {
+          first.rules.map((rule, i) => (
+            <label class="gg-rule-row">
+              <span class="gg-face" aria-hidden="true">{i + 1}</span>
+              <span class="visually-hidden">{i + 1}</span>
+              <input type="text" data-rule={i} value={rule} maxlength="80" />
+            </label>
+          ))
+        }
+      </fieldset>
+      <div class="row">
+        <button class="btn small ghost" type="button" id="gg-dice-reset">{s.diceReset}</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  import { $, $$, copyText, flashButton, loadPref, savePref } from '../../lib/client';
+  import { track } from '../../lib/analytics';
+  import { readI18n } from '../../i18n/client';
+  import { plural, t } from '../../i18n/format';
+  import type { Strings } from './i18n';
+  import {
+    DEFAULT_SETTINGS,
+    checkNames,
+    finalSwap,
+    formatClock,
+    formatResult,
+    giftOf,
+    isLocked,
+    newStealGame,
+    openGift,
+    parseNames,
+    parseRules,
+    restoreStealGame,
+    rollDie,
+    secondsLeft,
+    stealBlock,
+    stealGift,
+    type Gift,
+    type StealGame,
+    type StealSettings,
+  } from './logic';
+
+  type Mode = 'steal' | 'dice';
+  interface Prefs {
+    mode: Mode;
+    names: string;
+    maxSteals: number | null;
+    noStealBack: boolean;
+    finalSwap: boolean;
+    preset: string;
+    rules: string[];
+    minutes: number;
+  }
+  interface Saved {
+    game: StealGame;
+    history: StealGame[];
+  }
+
+  const KEY = 'gift-exchange-game';
+  const MAX_HISTORY = 150;
+  const root = $('[data-tool="gift-exchange-game"]');
+  const { locale, s } = readI18n<Strings['client']>(root);
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  const names = $<HTMLTextAreaElement>('#gg-names', root);
+  const countHint = $('#gg-count', root);
+  const maxSel = $<HTMLSelectElement>('#gg-max', root);
+  const noBack = $<HTMLInputElement>('#gg-noback', root);
+  const finalBox = $<HTMLInputElement>('#gg-final', root);
+  const errorBox = $('#gg-error', root);
+  const setup = $('#gg-setup', root);
+  const stage = $('#gg-stage', root);
+  const progress = $('#gg-progress', root);
+  const undoBtn = $<HTMLButtonElement>('#gg-undo', root);
+  const who = $('#gg-who', root);
+  const why = $('#gg-why', root);
+  const openBox = $('#gg-open-box', root);
+  const labelInput = $<HTMLInputElement>('#gg-label', root);
+  const orLabel = $('#gg-or', root);
+  const giftsBox = $('#gg-gifts', root);
+  const keepRow = $('#gg-keep-row', root);
+  const doneBox = $('#gg-done', root);
+  const board = $('#gg-board', root);
+  const log = $('#gg-log', root);
+  const copyBtn = $<HTMLButtonElement>('#gg-copy', root);
+
+  const presetSel = $<HTMLSelectElement>('#gg-preset', root);
+  const minutesSel = $<HTMLSelectElement>('#gg-minutes', root);
+  const ruleInputs = $$<HTMLInputElement>('[data-rule]', root);
+  const die = $<HTMLButtonElement>('#gg-die', root);
+  const pips = $$<HTMLElement>('.gg-pip', die);
+  const ruleText = $('#gg-rule', root);
+  const rolledText = $('#gg-rolled', root);
+  const rollBtn = $<HTMLButtonElement>('#gg-roll', root);
+  const rollsText = $('#gg-rolls', root);
+  const clock = $('#gg-clock', root);
+
+  // ---------------------------------------------------------------- preferences
+
+  const defaults: Prefs = {
+    mode: 'steal',
+    names: '',
+    maxSteals: DEFAULT_SETTINGS.maxSteals,
+    noStealBack: DEFAULT_SETTINGS.noStealBack,
+    finalSwap: DEFAULT_SETTINGS.finalSwap,
+    preset: s.presets[0].id,
+    rules: s.presets[0].rules,
+    minutes: 0,
+  };
+  const prefs: Prefs = { ...defaults, ...loadPref<Partial<Prefs>>(KEY, {}) };
+
+  const mode = () => (root.querySelector<HTMLInputElement>('input[name="gg-mode"]:checked')?.value ?? 'steal') as Mode;
+  const settings = (): StealSettings => ({
+    maxSteals: Number(maxSel.value) > 0 ? Number(maxSel.value) : null,
+    noStealBack: noBack.checked,
+    finalSwap: finalBox.checked,
+  });
+  const currentRules = () =>
+    parseRules(
+      ruleInputs.map((i) => i.value).join('\n'),
+      s.presets[0].rules,
+    );
+
+  function savePrefs() {
+    const st = settings();
+    savePref(KEY, {
+      mode: mode(),
+      names: names.value,
+      maxSteals: st.maxSteals,
+      noStealBack: st.noStealBack,
+      finalSwap: st.finalSwap,
+      preset: presetSel.value,
+      rules: ruleInputs.map((i) => i.value),
+      minutes: Number(minutesSel.value) || 0,
+    } satisfies Prefs);
+  }
+
+  function applyPrefs() {
+    const radio = root.querySelector<HTMLInputElement>(`input[name="gg-mode"][value="${prefs.mode}"]`);
+    if (radio) radio.checked = true;
+    names.value = prefs.names;
+    maxSel.value = String(prefs.maxSteals ?? 0);
+    if (!maxSel.value) maxSel.value = String(DEFAULT_SETTINGS.maxSteals);
+    noBack.checked = prefs.noStealBack;
+    finalBox.checked = prefs.finalSwap;
+    const preset = s.presets.find((p) => p.id === prefs.preset);
+    presetSel.value = preset ? preset.id : 'custom';
+    const rules = preset ? preset.rules : prefs.rules;
+    ruleInputs.forEach((input, i) => (input.value = rules[i] ?? s.presets[0].rules[i]));
+    minutesSel.value = String(prefs.minutes);
+    if (!minutesSel.value) minutesSel.value = '0';
+  }
+
+  function showMode() {
+    const m = mode();
+    for (const box of root.querySelectorAll<HTMLElement>('[data-for]')) box.hidden = box.dataset.for !== m;
+  }
+
+  function updateCount() {
+    countHint.textContent = plural(locale, parseNames(names.value).length, s.count);
+  }
+
+  // ---------------------------------------------------------------- steal game
+
+  const saved = loadPref<Saved | null>(`${KEY}:game`, null);
+  let game: StealGame | null = restoreStealGame(saved?.game);
+  let history: StealGame[] = game && Array.isArray(saved?.history) ? saved!.history.filter((h) => restoreStealGame(h)) : [];
+
+  const giftName = (gift: Gift) => gift.label || t(s.giftNumber, { n: gift.id });
+
+  function persist() {
+    savePref(`${KEY}:game`, game ? ({ game, history } satisfies Saved) : null);
+  }
+
+  function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text = ''): HTMLElementTagNameMap[K] {
+    const node = document.createElement(tag);
+    node.className = className;
+    if (text) node.textContent = text;
+    return node;
+  }
+
+  function stealsText(gift: Gift, g: StealGame): string {
+    return g.settings.maxSteals === null
+      ? plural(locale, gift.steals, s.stealCountNoMax)
+      : t(s.stealCount, { n: gift.steals, max: g.settings.maxSteals });
+  }
+
+  function eventText(g: StealGame, e: StealGame['events'][number]): string {
+    const name = (i: number) => g.players[i];
+    const gift = (id: number) => giftName(g.gifts.find((x) => x.id === id)!);
+    switch (e.type) {
+      case 'open':
+        return t(s.events.open, { name: name(e.player), gift: gift(e.gift) });
+      case 'steal':
+        return t(s.events.steal, { name: name(e.player), from: name(e.from), gift: gift(e.gift) }) + (e.locked ? s.events.locked : '');
+      case 'swap':
+        return t(s.events.swap, { name: name(e.player), with: name(e.with), took: gift(e.took), gave: gift(e.gave) });
+      case 'keep':
+        return t(s.events.keep, { name: name(e.player) });
+    }
+  }
+
+  function renderGame() {
+    setup.hidden = game !== null;
+    stage.hidden = game === null;
+    if (!game) return;
+    const g = game;
+    const active = g.players[g.active];
+
+    progress.textContent = t(s.progress, { opened: g.gifts.length, total: g.players.length });
+    undoBtn.disabled = history.length === 0;
+
+    if (g.phase === 'play' && g.active === g.turn) {
+      who.textContent = t(s.turnOf, { name: active });
+      why.textContent = t(s.turnHint, { n: g.turn + 1, total: g.players.length });
+    } else if (g.phase === 'play') {
+      who.textContent = t(s.stolenFrom, { name: active });
+      why.textContent = t(s.chooseAgain, { name: active }) + (g.blocked !== null ? ` ${s.noBackHint}` : '');
+    } else if (g.phase === 'final') {
+      who.textContent = t(s.finalTurn, { name: active });
+      why.textContent = s.finalHint;
+    } else {
+      who.textContent = s.doneTitle;
+      why.textContent = s.doneHint;
+    }
+    stage.dataset.phase = g.phase;
+
+    openBox.hidden = g.phase !== 'play';
+    orLabel.hidden = g.phase !== 'play' || g.gifts.length === 0;
+    keepRow.hidden = g.phase !== 'final';
+    doneBox.hidden = g.phase !== 'done';
+    giftsBox.hidden = g.phase === 'done' || g.gifts.length === 0;
+
+    giftsBox.replaceChildren(
+      ...g.gifts.map((gift) => {
+        const block = stealBlock(g, gift);
+        const button = el('button', 'gg-gift');
+        button.type = 'button';
+        button.dataset.id = String(gift.id);
+        button.disabled = block !== null;
+        if (isLocked(gift, g.settings)) button.classList.add('is-locked');
+        const tag =
+          block === 'locked' ? s.locked : block === 'blocked' ? s.blocked : block === 'own' ? s.yours : g.phase === 'final' ? s.swapAction : s.stealAction;
+        button.append(
+          el('span', 'gg-gift-name', giftName(gift)),
+          el('span', 'gg-gift-meta', t(s.holder, { name: g.players[gift.holder] })),
+          el('span', 'gg-gift-meta', stealsText(gift, g)),
+          el('span', 'gg-gift-tag', tag),
+        );
+        return button;
+      }),
+    );
+
+    board.replaceChildren(
+      ...g.players.map((name, i) => {
+        const gift = giftOf(g, i);
+        const li = el('li', 'gg-row');
+        if (i === g.active && g.phase !== 'done') li.classList.add('is-active');
+        li.append(el('span', 'gg-row-n', String(i + 1)), el('span', 'gg-row-name', name));
+        const status = gift
+          ? giftName(gift) + (isLocked(gift, g.settings) ? ` · ${s.locked}` : '')
+          : i === g.active
+            ? s.choosing
+            : i > g.turn
+              ? s.waiting
+              : s.noGift;
+        li.append(el('span', gift ? 'gg-row-gift' : 'gg-row-gift is-empty', status));
+        return li;
+      }),
+    );
+
+    log.replaceChildren(...g.events.map((e) => el('li', '', eventText(g, e))).reverse());
+  }
+
+  function commit(next: StealGame) {
+    if (!game) return;
+    history.push(game);
+    if (history.length > MAX_HISTORY) history = history.slice(-MAX_HISTORY);
+    const was = game.phase;
+    game = next;
+    persist();
+    renderGame();
+    if (was !== 'done' && next.phase === 'done') track('gift_game_finish', { method: 'steal' });
+  }
+
+  function startGame(list: string[]) {
+    game = newStealGame(list, settings());
+    history = [];
+    persist();
+    renderGame();
+    track('gift_game_start', { method: 'steal' });
+    stage.scrollIntoView({ block: 'start', behavior: reducedMotion.matches ? 'auto' : 'smooth' });
+  }
+
+  $('#gg-start', root).addEventListener('click', () => {
+    const list = parseNames(names.value);
+    const problem = checkNames(list);
+    errorBox.hidden = problem === null;
+    if (problem) {
+      errorBox.textContent = s.nameErrors[problem];
+      return;
+    }
+    savePrefs();
+    startGame(list);
+  });
+
+  $('#gg-sample', root).addEventListener('click', () => {
+    names.value = s.sampleNames.join('\n');
+    updateCount();
+    savePrefs();
+  });
+
+  $('#gg-open', root).addEventListener('click', () => {
+    if (!game || game.phase !== 'play') return;
+    commit(openGift(game, labelInput.value));
+    labelInput.value = '';
+  });
+  labelInput.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && !event.isComposing) {
+      event.preventDefault();
+      $('#gg-open', root).click();
+    }
+  });
+
+  giftsBox.addEventListener('click', (event) => {
+    const button = (event.target as Element).closest<HTMLButtonElement>('.gg-gift');
+    if (!button || button.disabled || !game) return;
+    const id = Number(button.dataset.id);
+    if (game.phase === 'play') commit(stealGift(game, id));
+    else if (game.phase === 'final') commit(finalSwap(game, id));
+  });
+
+  $('#gg-keep', root).addEventListener('click', () => {
+    if (game?.phase === 'final') commit(finalSwap(game, null));
+  });
+
+  undoBtn.addEventListener('click', () => {
+    const previous = history.pop();
+    if (!previous) return;
+    game = previous;
+    persist();
+    renderGame();
+  });
+
+  copyBtn.addEventListener('click', async () => {
+    if (!game) return;
+    if (await copyText(`${s.resultTitle}\n${formatResult(game, giftName)}`)) flashButton(copyBtn);
+  });
+
+  $('#gg-again', root).addEventListener('click', () => {
+    if (game) startGame(game.players);
+  });
+
+  $('#gg-restart', root).addEventListener('click', () => {
+    if (game && game.phase !== 'done' && !window.confirm(s.confirmRestart)) return;
+    if (document.fullscreenElement) void document.exitFullscreen();
+    if (game) names.value = game.players.join('\n');
+    game = null;
+    history = [];
+    persist();
+    updateCount();
+    savePrefs();
+    renderGame();
+  });
+
+  // ---------------------------------------------------------------- dice game
+
+  const FACES: Record<number, number[]> = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+  let rolls = 0;
+  let rolling = false;
+  let clockStart: number | null = null;
+  let timer = 0;
+  let timeUp = false;
+  let diceStarted = false;
+
+  function showFace(n: number) {
+    const on = new Set(FACES[n]);
+    pips.forEach((pip, i) => pip.classList.toggle('on', on.has(i)));
+  }
+
+  const minutes = () => Number(minutesSel.value) || 0;
+
+  function showClock() {
+    const m = minutes();
+    clock.hidden = m === 0;
+    if (m === 0) return;
+    clock.textContent = formatClock(clockStart === null ? m * 60 : secondsLeft(clockStart, m, Date.now()));
+  }
+
+  function tick() {
+    if (clockStart === null) return;
+    const left = secondsLeft(clockStart, minutes(), Date.now());
+    clock.textContent = formatClock(left);
+    clock.classList.toggle('is-low', left <= 10);
+    if (left > 0) return;
+    window.clearInterval(timer);
+    timeUp = true;
+    rollBtn.disabled = true;
+    rolledText.hidden = true;
+    ruleText.textContent = s.timeUp;
+    ruleText.classList.add('is-over');
+    navigator.vibrate?.(300);
+    track('gift_game_finish', { method: 'dice' });
+  }
+
+  function roll() {
+    if (rolling || timeUp) return;
+    if (!diceStarted) {
+      diceStarted = true;
+      track('gift_game_start', { method: 'dice' });
+    }
+    if (minutes() > 0 && clockStart === null) {
+      clockStart = Date.now();
+      timer = window.setInterval(tick, 250);
+    }
+    const face = rollDie();
+    const rules = currentRules();
+    const finish = () => {
+      rolling = false;
+      die.classList.remove('is-rolling');
+      showFace(face);
+      rolls++;
+      rollsText.textContent = plural(locale, rolls, s.rolls);
+      ruleText.classList.remove('is-idle');
+      rolledText.hidden = false;
+      rolledText.textContent = t(s.rolled, { n: face });
+      ruleText.textContent = rules[face - 1];
+      die.setAttribute('aria-label', t(s.rolled, { n: face }));
+    };
+    if (reducedMotion.matches) return finish();
+    rolling = true;
+    die.classList.add('is-rolling');
+    let steps = 0;
+    const spin = window.setInterval(() => {
+      showFace(rollDie());
+      if (++steps >= 8) {
+        window.clearInterval(spin);
+        finish();
+      }
+    }, 80);
+  }
+
+  function resetDice() {
+    window.clearInterval(timer);
+    rolls = 0;
+    clockStart = null;
+    timeUp = false;
+    rollBtn.disabled = false;
+    rollsText.textContent = plural(locale, 0, s.rolls);
+    rolledText.hidden = true;
+    ruleText.textContent = ruleText.dataset.idle ?? '';
+    ruleText.classList.remove('is-over');
+    ruleText.classList.add('is-idle');
+    clock.classList.remove('is-low');
+    showFace(1);
+    showClock();
+  }
+
+  ruleText.dataset.idle = ruleText.textContent ?? '';
+  ruleText.classList.add('is-idle');
+  rollBtn.addEventListener('click', roll);
+  die.addEventListener('click', roll);
+  $('#gg-dice-reset', root).addEventListener('click', resetDice);
+
+  presetSel.addEventListener('change', () => {
+    const preset = s.presets.find((p) => p.id === presetSel.value);
+    if (preset) ruleInputs.forEach((input, i) => (input.value = preset.rules[i]));
+    savePrefs();
+  });
+  for (const input of ruleInputs) {
+    input.addEventListener('input', () => {
+      presetSel.value = 'custom';
+      savePrefs();
+    });
+  }
+  minutesSel.addEventListener('change', () => {
+    if (clockStart === null) showClock();
+    savePrefs();
+  });
+
+  // ---------------------------------------------------------------- shared
+
+  for (const button of $$<HTMLButtonElement>('[data-fs]', root)) {
+    const target = $(`#${button.dataset.fs}`, root);
+    const label = $('[data-fs-label]', button);
+    button.hidden = !(document.fullscreenEnabled && typeof target.requestFullscreen === 'function');
+    button.addEventListener('click', () => {
+      if (document.fullscreenElement === target) void document.exitFullscreen();
+      else void target.requestFullscreen().catch(() => {});
+    });
+    document.addEventListener('fullscreenchange', () => {
+      const on = document.fullscreenElement === target;
+      label.textContent = on ? s.exitFullscreen : s.fullscreen;
+      target.classList.toggle('is-fullscreen', on);
+    });
+  }
+
+  for (const radio of $$<HTMLInputElement>('input[name="gg-mode"]', root)) {
+    radio.addEventListener('change', () => {
+      showMode();
+      savePrefs();
+    });
+  }
+  names.addEventListener('input', () => {
+    updateCount();
+    errorBox.hidden = true;
+    savePrefs();
+  });
+  for (const input of [maxSel, noBack, finalBox]) input.addEventListener('change', savePrefs);
+
+  applyPrefs();
+  showMode();
+  updateCount();
+  showClock();
+  renderGame();
+</script>
+
+<style is:global>
+  [data-tool='gift-exchange-game'] .gg-modes span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  [data-tool='gift-exchange-game'] .gg-setup,
+  [data-tool='gift-exchange-game'] .gg-dice-setup {
+    display: grid;
+    gap: 14px;
+  }
+  [data-tool='gift-exchange-game'] .gg-note {
+    margin: 0;
+  }
+  [data-tool='gift-exchange-game'] .btn .lucide,
+  [data-tool='gift-exchange-game'] .btn svg {
+    flex: none;
+  }
+
+  /* ---------- Stages ---------- */
+  [data-tool='gift-exchange-game'] .gg-stage,
+  [data-tool='gift-exchange-game'] .gg-dice {
+    display: grid;
+    gap: 14px;
+    padding: 16px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    scroll-margin-top: 80px;
+  }
+  @media (max-width: 480px) {
+    [data-tool='gift-exchange-game'] .gg-stage,
+    [data-tool='gift-exchange-game'] .gg-dice {
+      padding: 12px;
+    }
+  }
+  [data-tool='gift-exchange-game'] .gg-keep-row .btn {
+    flex: 1 1 auto;
+    min-height: 48px;
+  }
+  [data-tool='gift-exchange-game'] .gg-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  [data-tool='gift-exchange-game'] .gg-bar-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  [data-tool='gift-exchange-game'] .gg-progress {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-2);
+  }
+  [data-tool='gift-exchange-game'] .gg-now {
+    text-align: center;
+  }
+  [data-tool='gift-exchange-game'] .gg-who {
+    margin: 0;
+    font-family: var(--display);
+    font-size: clamp(22px, 5.5vw, 30px);
+    font-weight: 800;
+    line-height: 1.3;
+  }
+  [data-tool='gift-exchange-game'] .gg-stage[data-phase='done'] .gg-who {
+    color: var(--accent);
+  }
+  [data-tool='gift-exchange-game'] .gg-why {
+    margin: 6px 0 0;
+    color: var(--text-2);
+    line-height: 1.6;
+  }
+  [data-tool='gift-exchange-game'] .gg-open {
+    display: grid;
+    gap: 6px;
+  }
+  [data-tool='gift-exchange-game'] .gg-label {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-2);
+  }
+  [data-tool='gift-exchange-game'] .gg-open-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  [data-tool='gift-exchange-game'] .gg-open-row input {
+    flex: 1 1 180px;
+    min-width: 0;
+  }
+  [data-tool='gift-exchange-game'] .gg-open-row .btn {
+    flex: 1 1 180px;
+    min-height: 48px;
+  }
+  [data-tool='gift-exchange-game'] .gg-or,
+  [data-tool='gift-exchange-game'] .gg-heading {
+    margin: 4px 0 0;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--text-2);
+  }
+
+  /* ---------- Gifts ---------- */
+  [data-tool='gift-exchange-game'] .gg-gifts {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+    gap: 8px;
+  }
+  [data-tool='gift-exchange-game'] .gg-gift {
+    display: grid;
+    gap: 4px;
+    align-content: start;
+    padding: 12px;
+    text-align: left;
+    font: inherit;
+    color: var(--text);
+    background: var(--accent-soft);
+    border: 1px solid color-mix(in oklab, var(--accent) 30%, transparent);
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    transition: transform 0.12s ease, box-shadow 0.12s ease;
+  }
+  [data-tool='gift-exchange-game'] .gg-gift:hover:not(:disabled) {
+    box-shadow: var(--shadow);
+    transform: translateY(-1px);
+  }
+  [data-tool='gift-exchange-game'] .gg-gift:focus-visible {
+    outline: none;
+    box-shadow: var(--focus);
+  }
+  [data-tool='gift-exchange-game'] .gg-gift:disabled {
+    cursor: default;
+    background: var(--surface-2);
+    border-color: var(--border);
+  }
+  [data-tool='gift-exchange-game'] .gg-gift-name {
+    font-weight: 700;
+    overflow-wrap: anywhere;
+  }
+  [data-tool='gift-exchange-game'] .gg-gift-meta {
+    font-size: 13px;
+    line-height: 1.4;
+    color: var(--text-2);
+    overflow-wrap: anywhere;
+  }
+  [data-tool='gift-exchange-game'] .gg-gift-tag {
+    justify-self: start;
+    margin-top: 4px;
+    padding: 2px 8px;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--on-accent);
+    background: var(--accent);
+    border-radius: 999px;
+  }
+  [data-tool='gift-exchange-game'] .gg-gift:disabled .gg-gift-tag {
+    color: var(--text-2);
+    background: var(--border);
+  }
+  [data-tool='gift-exchange-game'] .gg-gift.is-locked .gg-gift-tag {
+    color: var(--on-ink);
+    background: var(--ink);
+  }
+
+  /* ---------- Board and log ---------- */
+  [data-tool='gift-exchange-game'] .gg-board {
+    display: grid;
+    gap: 4px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  [data-tool='gift-exchange-game'] .gg-row {
+    display: grid;
+    grid-template-columns: 28px minmax(0, 1fr) minmax(0, 1.3fr);
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: var(--radius-sm);
+    background: var(--surface-2);
+  }
+  [data-tool='gift-exchange-game'] .gg-row.is-active {
+    background: var(--accent-soft);
+    box-shadow: inset 0 0 0 2px var(--accent);
+  }
+  [data-tool='gift-exchange-game'] .gg-row-n {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--muted);
+    text-align: center;
+  }
+  [data-tool='gift-exchange-game'] .gg-row-name {
+    font-weight: 700;
+    overflow-wrap: anywhere;
+  }
+  [data-tool='gift-exchange-game'] .gg-row-gift {
+    font-size: 14px;
+    overflow-wrap: anywhere;
+  }
+  [data-tool='gift-exchange-game'] .gg-row-gift.is-empty {
+    color: var(--muted);
+  }
+  [data-tool='gift-exchange-game'] .gg-log summary {
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--text-2);
+  }
+  [data-tool='gift-exchange-game'] .gg-log ol {
+    margin: 8px 0 0;
+    padding-left: 20px;
+    font-size: 14px;
+    line-height: 1.7;
+    color: var(--text-2);
+  }
+  [data-tool='gift-exchange-game'] .gg-foot {
+    display: flex;
+    justify-content: center;
+  }
+
+  /* ---------- Dice ---------- */
+  [data-tool='gift-exchange-game'] .gg-dice {
+    justify-items: center;
+    text-align: center;
+    margin-bottom: 18px;
+  }
+  [data-tool='gift-exchange-game'] .gg-dice .gg-bar {
+    justify-self: stretch;
+  }
+  [data-tool='gift-exchange-game'] .gg-clock {
+    font-family: var(--mono);
+    font-size: 18px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  [data-tool='gift-exchange-game'] .gg-clock.is-low {
+    color: var(--danger);
+  }
+  [data-tool='gift-exchange-game'] .gg-die {
+    --size: clamp(120px, 34vw, 160px);
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    grid-template-rows: repeat(3, 1fr);
+    width: var(--size);
+    height: var(--size);
+    padding: calc(var(--size) * 0.14);
+    background: var(--surface);
+    border: 2px solid var(--border-strong);
+    border-radius: 22%;
+    box-shadow: var(--shadow-lg), inset 0 -6px 0 var(--surface-2);
+    cursor: pointer;
+  }
+  [data-tool='gift-exchange-game'] .gg-die:focus-visible {
+    outline: none;
+    box-shadow: var(--focus), var(--shadow-lg);
+  }
+  [data-tool='gift-exchange-game'] .gg-pip {
+    place-self: center;
+    width: 62%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: transparent;
+  }
+  [data-tool='gift-exchange-game'] .gg-pip.on {
+    background: var(--ink);
+  }
+  [data-tool='gift-exchange-game'] .gg-die.is-rolling {
+    animation: gg-tumble 0.32s ease-in-out infinite;
+  }
+  @keyframes gg-tumble {
+    0% { transform: rotate(0) scale(1); }
+    25% { transform: rotate(-14deg) scale(0.94); }
+    50% { transform: rotate(10deg) scale(1.04); }
+    75% { transform: rotate(-6deg) scale(0.98); }
+    100% { transform: rotate(0) scale(1); }
+  }
+  [data-tool='gift-exchange-game'] .gg-result {
+    display: grid;
+    gap: 4px;
+  }
+  [data-tool='gift-exchange-game'] .gg-rolled {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--accent);
+  }
+  [data-tool='gift-exchange-game'] .gg-dice.is-fullscreen .gg-rolled {
+    font-size: clamp(16px, 2.4vw, 28px);
+  }
+  [data-tool='gift-exchange-game'] .gg-rule {
+    max-width: 34em;
+    min-height: 3.2em;
+    margin: 0;
+    font-family: var(--display);
+    font-size: clamp(20px, 5vw, 26px);
+    font-weight: 800;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+  }
+  [data-tool='gift-exchange-game'] .gg-rule.is-idle {
+    font-family: var(--font);
+    font-size: 15px;
+    font-weight: 500;
+    color: var(--text-2);
+  }
+  [data-tool='gift-exchange-game'] .gg-rule.is-over {
+    color: var(--accent);
+  }
+  [data-tool='gift-exchange-game'] .gg-roll {
+    min-width: min(100%, 260px);
+    min-height: 52px;
+    font-size: 17px;
+  }
+  [data-tool='gift-exchange-game'] .gg-rules {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  [data-tool='gift-exchange-game'] .gg-rules legend {
+    margin-bottom: 8px;
+    font-weight: 600;
+  }
+  [data-tool='gift-exchange-game'] .gg-rule-row {
+    display: grid;
+    grid-template-columns: 32px minmax(0, 1fr);
+    align-items: center;
+    gap: 8px;
+  }
+  [data-tool='gift-exchange-game'] .gg-face {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    font-weight: 800;
+    color: var(--on-ink);
+    background: var(--ink);
+    border-radius: 8px;
+  }
+
+  /* ---------- Full screen (TV or projector) ---------- */
+  [data-tool='gift-exchange-game'] .gg-stage.is-fullscreen,
+  [data-tool='gift-exchange-game'] .gg-dice.is-fullscreen {
+    align-content: start;
+    overflow-y: auto;
+    padding: clamp(16px, 3vw, 40px);
+    border: 0;
+    border-radius: 0;
+  }
+  [data-tool='gift-exchange-game'] .gg-dice.is-fullscreen {
+    align-content: center;
+    gap: 3vh;
+  }
+  [data-tool='gift-exchange-game'] .is-fullscreen .gg-who {
+    font-size: clamp(32px, 5vw, 64px);
+  }
+  [data-tool='gift-exchange-game'] .is-fullscreen .gg-why {
+    font-size: clamp(16px, 2vw, 24px);
+  }
+  [data-tool='gift-exchange-game'] .is-fullscreen .gg-gifts {
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  }
+  [data-tool='gift-exchange-game'] .is-fullscreen .gg-gift-name {
+    font-size: 20px;
+  }
+  [data-tool='gift-exchange-game'] .gg-dice.is-fullscreen .gg-die {
+    --size: min(34vh, 40vw);
+  }
+  [data-tool='gift-exchange-game'] .gg-dice.is-fullscreen .gg-rule {
+    font-size: clamp(28px, 5vw, 64px);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    [data-tool='gift-exchange-game'] .gg-die.is-rolling {
+      animation: none;
+    }
+    [data-tool='gift-exchange-game'] .gg-gift {
+      transition: none;
+    }
+  }
+</style>

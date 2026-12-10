@@ -38,7 +38,7 @@ export default defineTool({
       heading: 'Amigo secreto, intercambio de regalos y amigo invisible',
       body: [
         'En el amigo secreto cada quien saca un nombre y le compra un regalo a esa persona sin decírselo a nadie. Quién regaló a quién se descubre el día del intercambio. En algunas oficinas el juego dura varios días, con detalles pequeños antes del regalo final; el sorteo es el mismo. Como cada persona necesita saber su resultado con tiempo, usa “Enviar enlaces privados” o “Pasar el celular”. En España a este juego se le llama amigo invisible.',
-        'En un intercambio sin sorteo previo, cada quien lleva un regalo envuelto y el sorteo decide ese mismo día quién se lleva cuál. La única regla es que a nadie le toque el suyo, así que “Revelar en pantalla grande” funciona bien. Hay otras versiones en las que los regalos se pueden “robar” por turnos; para esas solo hace falta sortear el orden de los turnos.',
+        'En un intercambio sin sorteo previo, cada quien lleva un regalo envuelto y el sorteo decide ese mismo día quién se lleva cuál. La única regla es que a nadie le toque el suyo, así que “Revelar en pantalla grande” funciona bien. Hay otras versiones en las que los regalos se pueden “robar” por turnos; para esas solo hace falta sortear el orden de los turnos. Si prefieren el intercambio robado o el juego del dado, nuestra herramienta de intercambio robado sortea los turnos y lleva la cuenta de los robos.',
         'Sea cual sea el juego, acuerden primero un presupuesto, por ejemplo “hasta $300” o “Q150”, escrito en la moneda de su país, para que nadie reciba algo que valga mucho más o mucho menos que lo que dio. Pon el presupuesto, la fecha y las reglas en “Agregar detalles del evento” y todos los verán junto con su resultado.',
       ],
     },
@@ -92,7 +92,7 @@ export default defineTool({
       a: 'No. Funciona en el navegador de cualquier celular o computadora, y quien recibe un enlace solo lo abre y raspa.',
     },
   ],
-  related: ['scratch-card', 'bingo', 'prize-draw', 'spin-wheel'],
+  related: ['gift-exchange-game', 'scratch-card', 'bingo', 'prize-draw', 'spin-wheel'],
   priority: 85,
   updated: '2026-12-10',
 });
