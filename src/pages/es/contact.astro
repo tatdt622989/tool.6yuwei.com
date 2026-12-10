@@ -1,0 +1,34 @@
+---
+import ProseLayout from '../../layouts/ProseLayout.astro';
+import { getBrand, site } from '../../config/site';
+const brand = getBrand('es');
+---
+
+<ProseLayout
+  locale="es"
+  title="Contacto"
+  description={`Reporta un error en ${brand.name}, sugiere una herramienta nueva o escríbenos sobre una colaboración.`}
+  path="/contact/"
+>
+  <p>
+    Preguntas, reportes de errores, ideas para herramientas nuevas o propuestas de colaboración: todo es bienvenido. Solemos
+    responder en pocos días hábiles. Puedes escribirnos en español o en inglés.
+  </p>
+  {
+    site.contactEmail ? (
+      <p>
+        Correo: <a href={`mailto:${site.contactEmail}`}>{site.contactEmail}</a>
+      </p>
+    ) : (
+      <p>
+        Escríbenos desde la <a href={site.contactUrl('en')}>página de contacto de nuestro sitio oficial</a> (en inglés).
+      </p>
+    )
+  }
+  <h2>Si reportas un error, incluye por favor</h2>
+  <ul>
+    <li>El nombre de la herramienta o su dirección</li>
+    <li>Lo que ingresaste (si no es privado) y el resultado que esperabas</li>
+    <li>Tu navegador y tu dispositivo</li>
+  </ul>
+</ProseLayout>

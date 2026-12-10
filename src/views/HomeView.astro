@@ -21,8 +21,8 @@ const { locale } = Astro.props;
 const brand = getBrand(locale);
 const s = getUi(locale).home;
 const os = getUi(locale).openSource;
-// English puts a space between a sentence and the link after it; Chinese and Japanese do not.
-const gap = locale === 'en' ? ' ' : '';
+// English and Spanish put a space between a sentence and the link after it; Chinese and Japanese do not.
+const gap = locale === 'en' || locale === 'es' ? ' ' : '';
 const tools = toolsFor(locale);
 const home = localeHome(locale);
 const populated = populatedCategories(locale);

@@ -2,7 +2,7 @@
 // canvas, hands the pixels to averageCells(), and everything after that happens here:
 // background removal, nearest-color matching in CIELAB (CIEDE2000), color reduction,
 // optional Floyd–Steinberg dithering, counts, pegboards and edit bookkeeping.
-import type { Locale } from '../../i18n/locales';
+import type { LocaleTable } from '../../i18n/locales';
 
 export type Rgb = [number, number, number];
 export type Lab = [number, number, number];
@@ -119,7 +119,7 @@ export function textColorFor(rgb: Rgb): '#000000' | '#ffffff' {
 export interface PaletteColor {
   id: string;
   hex: string;
-  names: Record<Locale, string>;
+  names: LocaleTable<string>;
 }
 
 export interface PaletteEntry extends PaletteColor {

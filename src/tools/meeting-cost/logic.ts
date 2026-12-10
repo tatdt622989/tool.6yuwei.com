@@ -1,6 +1,7 @@
 // 會議燒錢計數器: what a meeting costs in salary, live and per recurrence.
 // Pure functions only; the page calls meterCost() on every animation frame.
 // Pay periods, currencies and the reward list come from the sibling tool salary-per-second.
+import { forLocale, type LocaleTable } from '../../i18n/locales';
 import { CURRENCIES, DEFAULTS as PAY_DEFAULTS, type PayPeriod } from '../salary-per-second/logic';
 
 export {
@@ -333,7 +334,7 @@ export function savings(s: Settings, minutes: number): number {
 type Locale = 'zh-TW' | 'en' | 'ja';
 
 /** Sample role rows per locale (labels come from i18n.ts so they stay translatable). */
-const SAMPLE_ROWS: Record<Locale, Omit<Group, 'label'>[]> = {
+const SAMPLE_ROWS: LocaleTable<Omit<Group, 'label'>[]> = {
   'zh-TW': [
     { count: 1, pay: 80_000, period: 'month' },
     { count: 4, pay: 50_000, period: 'month' },
@@ -352,12 +353,12 @@ const SAMPLE_ROWS: Record<Locale, Omit<Group, 'label'>[]> = {
 };
 
 function defaultsFor(locale: Locale): Settings {
-  const pay = PAY_DEFAULTS[locale];
+  const pay = forLocale(PAY_DEFAULTS, locale);
   return {
     currency: pay.currency,
     mode: 'quick',
     quick: { label: '', count: 6, pay: pay.pay, period: pay.period },
-    groups: SAMPLE_ROWS[locale].map((row) => ({ label: '', ...row })),
+    groups: forLocale(SAMPLE_ROWS, locale).map((row) => ({ label: '', ...row })),
     workDays: pay.workDays,
     // A full 8-hour paid day everywhere (40-hour week), rather than salary-per-second's 7.5 for en.
     hoursPerDay: 8,
@@ -368,7 +369,7 @@ function defaultsFor(locale: Locale): Settings {
 }
 
 /** Starting values per locale: local currency, pay quoted the usual way there, a weekly one-hour meeting. */
-export const DEFAULTS: Record<Locale, Settings> = {
+export const DEFAULTS: LocaleTable<Settings> = {
   'zh-TW': defaultsFor('zh-TW'),
   en: defaultsFor('en'),
   ja: defaultsFor('ja'),

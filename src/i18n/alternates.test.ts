@@ -39,6 +39,7 @@ describe('hreflangLinks', () => {
       { hreflang: 'zh-TW', href: 'https://example.com/about/' },
       { hreflang: 'en', href: 'https://example.com/en/about/' },
       { hreflang: 'ja', href: 'https://example.com/ja/about/' },
+      { hreflang: 'es', href: 'https://example.com/es/about/' },
       { hreflang: 'x-default', href: 'https://example.com/about/' },
     ]);
   });
@@ -76,13 +77,14 @@ describe('switcherLinks', () => {
       ['zh-TW', '/invoice-lottery/', true, true],
       ['en', '/en/', false, false],
       ['ja', '/ja/', false, false],
+      ['es', '/es/', false, false],
     ]);
   });
 
   it('uses localized labels and hreflang values', () => {
     const links = switcherLinks('ja', allLocales('/'));
-    expect(links.map((l) => l.label)).toEqual(['中文', 'English', '日本語']);
-    expect(links.map((l) => l.hreflang)).toEqual(['zh-TW', 'en', 'ja']);
+    expect(links.map((l) => l.label)).toEqual(['中文', 'English', '日本語', 'Español']);
+    expect(links.map((l) => l.hreflang)).toEqual(['zh-TW', 'en', 'ja', 'es']);
     expect(links.find((l) => l.current)?.locale).toBe('ja');
   });
 });

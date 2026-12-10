@@ -1,6 +1,6 @@
 // House promotions: the site owner's own apps and games, shown as plain links (not AdSense).
 // Rendered by src/components/AppPromo.astro. Images live in public/promo/.
-import type { Locale } from '../i18n/locales';
+import type { Locale, LocaleTable } from '../i18n/locales';
 
 /** Copy for one card. Wrap keywords in **double asterisks** to highlight them. */
 export interface PromoCopy {
@@ -26,7 +26,7 @@ export interface AppPromo {
   storeUrl: string;
   image: { src: string; width: number; height: number };
   icon: { src: string; width: number; height: number };
-  text: Record<Locale, AppPromoText>;
+  text: LocaleTable<AppPromoText>;
 }
 
 // In-game facts the copy relies on (fisher-ichibankuji docs/project/PLAN.md): fish to earn coins, spend coins on
@@ -113,7 +113,7 @@ export function plainCopy(copy: string): string {
   return copy.replace(/\*\*(.+?)\*\*/g, '$1');
 }
 
-const PLAY_HL: Record<Locale, string> = { 'zh-TW': 'zh_TW', en: 'en', ja: 'ja' };
+const PLAY_HL: Record<Locale, string> = { 'zh-TW': 'zh_TW', en: 'en', ja: 'ja', es: 'es' };
 
 /** Store link with the UI language and a Play install referrer naming where the click came from. */
 export function promoUrl(promo: AppPromo, locale: Locale, placement: string): string {

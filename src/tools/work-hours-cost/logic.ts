@@ -1,5 +1,6 @@
 // 要上班多久才買得起: turns a price into working time at your own hourly pay.
 // Pure functions only. Pay periods, currencies and per-locale pay defaults come from the sibling tool salary-per-second.
+import { forLocale, type LocaleTable } from '../../i18n/locales';
 import {
   CURRENCIES,
   DEFAULTS as PAY_DEFAULTS,
@@ -362,7 +363,7 @@ export function exampleLabel(e: Example, currency: string, intlTag: string, text
 type Locale = 'zh-TW' | 'en' | 'ja';
 
 function defaultsFor(locale: Locale): Settings {
-  const pay = PAY_DEFAULTS[locale];
+  const pay = forLocale(PAY_DEFAULTS, locale);
   const prices = EXAMPLE_PRICES[pay.currency];
   return {
     currency: pay.currency,
@@ -379,7 +380,7 @@ function defaultsFor(locale: Locale): Settings {
 }
 
 /** Starting values per locale: local currency, pay quoted the usual way there, a phone and a daily coffee as examples. */
-export const DEFAULTS: Record<Locale, Settings> = {
+export const DEFAULTS: LocaleTable<Settings> = {
   'zh-TW': defaultsFor('zh-TW'),
   en: defaultsFor('en'),
   ja: defaultsFor('ja'),

@@ -1,6 +1,8 @@
 // 薪動力: turns a salary into "money earned so far today", second by second.
 // Pure functions only; the page calls snapshot() on every animation frame.
 
+import type { LocaleTable } from '../../i18n/locales';
+
 export type PayPeriod = 'month' | 'year' | 'hour';
 export type WorkStatus = 'before' | 'working' | 'break' | 'after';
 
@@ -219,7 +221,7 @@ export function msOfDay(date: Date): number {
 }
 
 /** Starting values for each locale: local currency and the usual way pay is quoted there. */
-export const DEFAULTS: Record<'zh-TW' | 'en' | 'ja', Settings> = {
+export const DEFAULTS: LocaleTable<Settings> = {
   'zh-TW': {
     currency: 'TWD',
     pay: 40_000,

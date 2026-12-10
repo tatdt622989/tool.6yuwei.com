@@ -1,6 +1,8 @@
 // The air in the chamber and what it does to each thing. Pure numbers: nothing here touches the DOM or WebGL, so it is
 // all testable. Pressures are in kPa, temperatures in °C, times in seconds of a run at normal speed.
 
+import type { LocaleTable } from '../../i18n/locales';
+
 /** Things that go in the chamber, in button order. */
 export const CHAMBER_ITEMS = [
   'marshmallow',
@@ -88,7 +90,7 @@ export function pressureAt(m: number): number {
 }
 
 /** The highest mountain at home, by language: 玉山, Denali, 富士山. */
-export const PEAKS = { 'zh-TW': 3952, en: 6190, ja: 3776 };
+export const PEAKS: LocaleTable<number> = { 'zh-TW': 3952, en: 6190, ja: 3776 };
 
 /** Places on the way up, for the readout: the last one passed names the height. */
 export type Landmark = 'ground' | 'peak' | 'everest' | 'plane' | 'armstrong' | 'mars' | 'jump' | 'space';

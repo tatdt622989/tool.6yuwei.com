@@ -1,4 +1,4 @@
-// Copy for the "install as an app" page (/app/, /en/app/, /ja/app/).
+// Copy for the "install as an app" page (/app/, /en/app/, /ja/app/, /es/app/).
 import type { Locale } from '../i18n/locales';
 
 interface AppContent {
@@ -217,6 +217,74 @@ export const appContent: Record<Locale, AppContent> = {
         a: '普通のアプリと同じです。スマホではアイコンを長押しして削除、パソコンではアプリのウィンドウのメニューから「アンインストール」を選びます。',
       },
       { q: '入力したデータは送信されますか？', a: 'いいえ。すべてのツールは端末内で計算されます。アプリとしてインストールしても変わりません。' },
+    ],
+  },
+  es: {
+    title: 'Instala Suishou Tools como app en tu celular o computadora',
+    description:
+      'Agrega Suishou Tools a la pantalla de inicio de tu iPhone o Android, o instálala en Windows y Mac. Se abre en su propia ventana, con accesos directos a tus herramientas favoritas. Gratis, sin cuenta y sin tienda de apps.',
+    crumb: 'Instalar como app',
+    heading: 'Instala Suishou Tools como app',
+    lead: 'No necesitas ninguna tienda de apps. Agrégala a tu pantalla de inicio o a tu escritorio y funciona como cualquier app: la próxima vez que necesites una herramienta, estará a un toque.',
+    standalone: 'Ya estás usando la app instalada.',
+    benefitsAria: 'Por qué instalarla',
+    howHeading: 'Cómo instalarla',
+    faqHeading: 'Preguntas frecuentes',
+    benefits: [
+      { icon: 'LayoutGrid', title: 'A un toque desde tu pantalla de inicio', body: 'Aparece en tu pantalla de inicio, en el Dock o en el menú Inicio, como cualquier otra app.' },
+      { icon: 'Maximize', title: 'Su propia ventana', body: 'Sin barra de direcciones ni pestañas, así la herramienta tiene más espacio.' },
+      {
+        icon: 'Zap',
+        title: 'Accesos directos',
+        body: 'Mantén presionado el ícono en tu celular, o haz clic derecho en la computadora, para ir directo a las herramientas más usadas.',
+      },
+      { icon: 'RefreshCw', title: 'Siempre actualizada', body: 'No hay actualizaciones que descargar. Cada vez que la abres, tienes la versión más reciente.' },
+    ],
+    platforms: [
+      {
+        icon: 'Smartphone',
+        title: 'iPhone y iPad (Safari)',
+        steps: [
+          'Abre tool.6yuwei.com/es/ en Safari.',
+          'Toca el botón Compartir de la barra de herramientas.',
+          'Desliza hacia abajo y toca “Agregar a inicio”.',
+          'Revisa el nombre y toca “Agregar”.',
+        ],
+      },
+      {
+        icon: 'TabletSmartphone',
+        title: 'Android (Chrome)',
+        steps: [
+          'Abre tool.6yuwei.com/es/ en Chrome.',
+          'Toca el menú ⋮ en la esquina superior derecha.',
+          'Toca “Instalar app” o “Agregar a la pantalla principal”.',
+          'Toca “Instalar”.',
+        ],
+      },
+      {
+        icon: 'Monitor',
+        title: 'Windows y Mac (Chrome o Edge)',
+        steps: [
+          'Abre tool.6yuwei.com/es/.',
+          'Haz clic en el ícono de instalar al final de la barra de direcciones, o elige “Instalar” en el menú del navegador.',
+          'Haz clic en “Instalar”. Después podrás abrirla desde el escritorio, el Dock o el menú Inicio.',
+        ],
+      },
+      {
+        icon: 'Laptop',
+        title: 'Mac (Safari)',
+        steps: ['Abre tool.6yuwei.com/es/ en Safari.', 'En la barra de menús, elige Archivo → Agregar al Dock.', 'Haz clic en “Agregar”.'],
+      },
+    ],
+    faq: [
+      { q: '¿Cuesta algo?', a: 'No. Es totalmente gratis, no necesita cuenta y no pasa por la App Store ni por Google Play.' },
+      { q: '¿Ocupa mucho espacio?', a: 'Casi nada. Instalarla solo agrega un acceso directo; las herramientas se cargan desde la web cada vez que la abres.' },
+      { q: '¿Funciona sin internet?', a: 'No, necesitas conexión. Así siempre tienes la versión más reciente de cada herramienta.' },
+      {
+        q: '¿Cómo la desinstalo?',
+        a: 'Como cualquier otra app: en el celular, mantén presionado el ícono y quítalo; en la computadora, elige “Desinstalar” en el menú de la ventana de la app.',
+      },
+      { q: '¿Se suben mis datos?', a: 'No. Todas las herramientas funcionan en tu dispositivo, y eso no cambia al instalarla como app.' },
     ],
   },
 };

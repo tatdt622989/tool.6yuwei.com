@@ -1,6 +1,6 @@
 // Pure logic for the ichiban kuji (一番賞) board: prize tiers, shuffling, drawing without replacement,
 // odds, the fairness commitment text and safe restore of a saved board. No DOM here.
-import type { Locale } from '../../i18n/locales';
+import { forLocale, type Locale, type LocaleTable } from '../../i18n/locales';
 
 export const MAX_TIERS = 26;
 export const MAX_TICKETS = 500;
@@ -289,7 +289,7 @@ export interface Preset {
 
 type PresetText = { title: string; names: string[]; last: string; price: number };
 
-const PRESET_TEXT: Record<Locale, Record<PresetId, PresetText>> = {
+const PRESET_TEXT: LocaleTable<Record<PresetId, PresetText>> = {
   'zh-TW': {
     standard: {
       title: '一番賞 80 抽',
@@ -347,7 +347,7 @@ export const PRESET_IDS: PresetId[] = ['standard', 'party', 'mini'];
 
 export function presetsFor(locale: Locale): Preset[] {
   return PRESET_IDS.map((id) => {
-    const text = PRESET_TEXT[locale][id];
+    const text = forLocale(PRESET_TEXT, locale)[id];
     return {
       id,
       setup: {

@@ -2,7 +2,7 @@
 // A house promotion for one of the site owner's own apps. A static card with a plain store link:
 // no AdSense, no tracking script, no popup. Space is fixed so it never shifts the layout.
 import { fishingFestival, highlightParts, plainCopy, promoCopy, promoUrl, type AppPromo } from '../config/promos';
-import type { Locale } from '../i18n/locales';
+import { forLocale, type Locale } from '../i18n/locales';
 
 interface Props {
   locale: Locale;
@@ -13,7 +13,7 @@ interface Props {
 }
 
 const { locale, placement, promo = fishingFestival, class: className } = Astro.props;
-const text = promo.text[locale];
+const text = forLocale(promo.text, locale);
 const copy = promoCopy(text, placement);
 const hook = highlightParts(copy.hook);
 const pitch = highlightParts(copy.pitch);

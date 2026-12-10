@@ -174,7 +174,7 @@ const skipped = site.filter(googleSkipped);
 const byPrefix = {};
 for (const p of skipped) {
   const [, first] = new URL(p.url).pathname.split('/');
-  const key = first === 'en' || first === 'ja' ? first : 'zh';
+  const key = ['en', 'ja', 'es'].includes(first) ? first : 'zh';
   byPrefix[key] = (byPrefix[key] ?? 0) + 1;
 }
 console.log(`pages built (without 404):     ${site.length}`);

@@ -12,7 +12,7 @@ interface Props {
 const { locale = DEFAULT_LOCALE } = Astro.props;
 const s = getUi(locale).footer;
 const brand = getBrand(locale);
-const sentenceEnd = locale === 'en' ? '. ' : '。';
+const sentenceEnd = locale === 'en' || locale === 'es' ? '. ' : '。';
 const year = new Date().getFullYear();
 const link = (path: string) => localePath(locale, path);
 const os = getUi(locale).openSource;

@@ -1,0 +1,82 @@
+---
+import ProseLayout from '../../layouts/ProseLayout.astro';
+import { getBrand, site } from '../../config/site';
+const brand = getBrand('es');
+const effective = '2026-12-10';
+---
+
+<ProseLayout
+  locale="es"
+  title="Política de privacidad"
+  description={`Cómo maneja ${brand.name} tus datos, las cookies y la publicidad de Google AdSense.`}
+  path="/privacy/"
+>
+  <p>Fecha de vigencia: {effective}</p>
+  <p>
+    {brand.name} ({site.url}, “el sitio”, “nosotros”) respeta tu privacidad. Esta política explica qué información recopila el sitio,
+    cómo se usa y qué opciones tienes.
+  </p>
+
+  <h2>Lo que ingresas en las herramientas</h2>
+  <p>
+    Todas las herramientas del sitio funcionan en tu navegador. Los textos, números y archivos que ingresas no se suben a nuestros
+    servidores ni los guardamos. Algunas herramientas recuerdan tus últimos ajustes en el almacenamiento local (localStorage) de tu
+    navegador; puedes borrarlos cuando quieras al eliminar los datos de navegación.
+  </p>
+  <p>
+    La excepción es una tarjeta para raspar compartida con la opción “Sin repetir”. La tarjeta se cifra en tu navegador y luego se
+    guarda en nuestro servidor; la clave solo está en el enlace que compartes, así que no podemos leerla. También registramos qué
+    navegador tomó cada tarjeta mediante un código aleatorio creado por ese navegador, sin nombre, cuenta ni dirección IP. Todo se
+    elimina tras medio año sin uso.
+  </p>
+
+  <h2>Cookies y publicidad</h2>
+  <p>
+    El sitio usa Google AdSense para mostrar anuncios. Proveedores externos, incluido Google, usan cookies para mostrar anuncios
+    según tus visitas anteriores a este sitio o a otros sitios web.
+  </p>
+  <ul>
+    <li>
+      Las cookies publicitarias permiten a Google y a sus socios mostrarte anuncios según tus visitas a este sitio u otros sitios de
+      internet.
+    </li>
+    <li>
+      Puedes desactivar la publicidad personalizada en la <a href="https://adssettings.google.com" rel="noopener">configuración de
+      anuncios de Google</a>, y desactivar las cookies de proveedores externos para publicidad personalizada en
+      <a href="https://www.aboutads.info/choices/" rel="noopener">aboutads.info</a>.
+    </li>
+    <li>
+      Para más detalles, consulta <a href="https://policies.google.com/technologies/ads" rel="noopener">cómo usa Google las cookies en
+      la publicidad</a> y <a href="https://policies.google.com/technologies/partner-sites" rel="noopener">cómo usa Google la
+      información de los sitios o apps que usan sus servicios</a>.
+    </li>
+  </ul>
+  <p>
+    Si estás en el Espacio Económico Europeo, el Reino Unido o Suiza, el sitio te pide tu consentimiento para las cookies mediante
+    una plataforma de gestión de consentimiento certificada por Google antes de mostrar anuncios personalizados.
+  </p>
+
+  <h2>Analítica</h2>
+  <p>
+    Podemos usar Google Analytics para conocer el tráfico en general, como las páginas vistas y los tipos de dispositivo. Esta
+    información es agregada y solo se usa para mejorar el sitio.
+  </p>
+
+  <h2>Registros del servidor</h2>
+  <p>
+    Como la mayoría de los sitios web, nuestro hosting guarda automáticamente registros de acceso (dirección IP, tipo de navegador,
+    hora de la solicitud). Solo se usan para la operación del sitio y para prevenir abusos, y se eliminan periódicamente.
+  </p>
+
+  <h2>Menores de edad</h2>
+  <p>El sitio es para público general y no recopila a sabiendas información personal de menores.</p>
+
+  <h2>Enlaces a otros sitios</h2>
+  <p>El sitio puede enlazar a otros sitios web. Sus prácticas de privacidad no están cubiertas por esta política.</p>
+
+  <h2>Cambios en esta política</h2>
+  <p>
+    Podemos actualizar esta política de vez en cuando. Los cambios se publicarán en esta página con una nueva fecha de vigencia. Si
+    tienes preguntas, escríbenos desde la <a href="/es/contact/">página de contacto</a>.
+  </p>
+</ProseLayout>

@@ -119,9 +119,9 @@ describe('real registry', () => {
     expect(real.hasTool('salary-calculator', 'zh-TW')).toBe(true);
   });
 
-  it('has the reference migrations in all three locales', () => {
+  it('has the reference migrations in zh-TW, en and ja', () => {
     for (const slug of ['word-counter', 'bmi-calculator', 'password-generator']) {
-      expect(real.toolLocales(slug)).toEqual([...LOCALES]);
+      expect(real.toolLocales(slug)).toEqual(['zh-TW', 'en', 'ja']);
     }
   });
 

@@ -11,6 +11,7 @@ export const META_FILE: Record<Locale, string> = {
   'zh-TW': 'meta.ts',
   en: 'meta.en.ts',
   ja: 'meta.ja.ts',
+  es: 'meta.es.ts',
 };
 
 // Top-level paths owned by other pages (in any locale); a tool slug must not shadow them.

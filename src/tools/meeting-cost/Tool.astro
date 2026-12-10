@@ -1,6 +1,6 @@
 ---
 import { i18nAttrs, pickStrings, type ToolProps } from '../../i18n/tool';
-import { LOCALE_INFO } from '../../i18n/locales';
+import { forLocale, LOCALE_INFO } from '../../i18n/locales';
 import { t } from '../../i18n/format';
 import Icon from '../../components/Icon.astro';
 import { CURRENCIES, DEFAULTS, PERIODS, PLAN_PRESETS, RECURRENCES, REWARD_IDS, type Settings } from './logic';
@@ -9,7 +9,7 @@ import i18n from './i18n';
 type Props = ToolProps;
 const { locale = 'zh-TW' } = Astro.props;
 const s = pickStrings(i18n, locale);
-const base = DEFAULTS[locale];
+const base = forLocale(DEFAULTS, locale);
 // Numbers come from logic.ts, the sample role names from i18n.ts.
 const defaults: Settings = { ...base, groups: base.groups.map((g, i) => ({ ...g, label: s.sampleLabels[i] ?? '' })) };
 const currencyNames = new Intl.DisplayNames(LOCALE_INFO[locale].intl, { type: 'currency' });

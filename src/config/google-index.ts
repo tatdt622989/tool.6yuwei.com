@@ -68,7 +68,7 @@ const NOINDEX_SINCE_ALLOWLIST = '2026-12-10';
 /** Date (YYYY-MM-DD) the page started telling Googlebot noindex: its lastmod in the recrawl sitemap. */
 export function googleNoindexSince(pathOrUrl: string): string {
   const segments = pathnameOf(pathOrUrl).split('/').filter(Boolean);
-  const section = segments[0] === 'en' || segments[0] === 'ja' ? segments[1] : segments[0];
+  const section = ['en', 'ja', 'es'].includes(segments[0] ?? '') ? segments[1] : segments[0];
   return FIRST_NOINDEX_SECTIONS.includes(section ?? '') ? NOINDEX_SINCE_FIRST : NOINDEX_SINCE_ALLOWLIST;
 }
 

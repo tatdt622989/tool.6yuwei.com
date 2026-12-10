@@ -3,7 +3,7 @@
 // zh-TW is the default locale and lives at the site root (/<slug>/). Every other locale
 // lives under its own prefix (/en/<slug>/, /ja/<slug>/). Slugs are shared across locales.
 
-export const LOCALES = ['zh-TW', 'en', 'ja'] as const;
+export const LOCALES = ['zh-TW', 'en', 'ja', 'es'] as const;
 export type Locale = (typeof LOCALES)[number];
 export const DEFAULT_LOCALE: Locale = 'zh-TW';
 
@@ -36,6 +36,8 @@ export const LOCALE_INFO: Record<Locale, LocaleInfo> = {
   },
   en: { prefix: '/en', htmlLang: 'en', hreflang: 'en', ogLocale: 'en_US', intl: 'en-US', label: 'English', currency: 'USD' },
   ja: { prefix: '/ja', htmlLang: 'ja', hreflang: 'ja', ogLocale: 'ja_JP', intl: 'ja-JP', label: '日本語', currency: 'JPY' },
+  // Latin American Spanish: most Spanish-speaking visitors come from Mexico and Central America.
+  es: { prefix: '/es', htmlLang: 'es', hreflang: 'es', ogLocale: 'es_LA', intl: 'es-419', label: 'Español', currency: 'USD' },
 };
 
 export function isLocale(value: unknown): value is Locale {
@@ -64,6 +66,17 @@ export function splitLocale(pathname: string): { locale: Locale; path: string } 
   return { locale: DEFAULT_LOCALE, path: pathname };
 }
 
+/**
+ * A per-locale table in a tool (defaults, sample data, names). It covers the first three locales; a later
+ * locale may be left out, because a tool never renders in a locale it has no meta file for.
+ */
+export type LocaleTable<T> = Record<'zh-TW' | 'en' | 'ja', T> & Partial<Record<Locale, T>>;
+
+/** The table's entry for `locale`, else its English one. */
+export function forLocale<T>(table: LocaleTable<T>, locale: Locale): T {
+  return table[locale] ?? table.en;
+}
+
 /** Map an <html lang> / navigator tag back to a supported locale. */
 export function localeFromTag(tag: string | undefined | null): Locale {
   if (!tag) return DEFAULT_LOCALE;
@@ -71,5 +84,6 @@ export function localeFromTag(tag: string | undefined | null): Locale {
   const lower = tag.toLowerCase();
   if (lower.startsWith('ja')) return 'ja';
   if (lower.startsWith('en')) return 'en';
+  if (lower.startsWith('es')) return 'es';
   return DEFAULT_LOCALE;
 }

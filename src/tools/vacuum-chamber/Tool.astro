@@ -4,6 +4,7 @@
 import type { ImageMetadata } from 'astro';
 import { i18nAttrs, pickStrings, type ToolProps } from '../../i18n/tool';
 import { formatInteger } from '../../i18n/format';
+import { forLocale } from '../../i18n/locales';
 import i18n from './i18n';
 import { CHAMBER_ITEMS, PEAKS, STOPS, landmarkAt, roundAltitude } from './logic';
 
@@ -16,7 +17,7 @@ const thumb = (id: string) => thumbs[`./thumbs/${id}.webp`]?.src;
 /** The empty chamber, shown until the 3D stage has loaded (one for phones, one for wide screens). */
 const poster = thumb('poster');
 const posterWide = thumb('poster-wide');
-const peak = PEAKS[locale];
+const peak = forLocale(PEAKS, locale);
 const stops = [peak, ...STOPS].map((m) => ({
   m,
   label: `${s.client.places[landmarkAt(m, peak)]} ${formatInteger(s.client.us ? roundAltitude(m * 3.28084) : m, locale)} ${s.client.metres}`,

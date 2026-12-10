@@ -1,0 +1,42 @@
+---
+import ProseLayout from '../../layouts/ProseLayout.astro';
+import { getBrand, site } from '../../config/site';
+import { toolsFor } from '../../tools/registry';
+const brand = getBrand('es');
+---
+
+<ProseLayout
+  locale="es"
+  title="Acerca de"
+  description={`${brand.name} es una colección gratuita de herramientas en línea de ${site.author}. Todas funcionan en tu navegador.`}
+  path="/about/"
+>
+  <p>
+    {brand.name} es una caja de herramientas en línea gratuita que mantiene {site.author}. La edición en español tiene por ahora
+    {toolsFor('es').length} herramientas, y vamos agregando más. El sitio nació en Taiwán como 隨手 (se pronuncia “suí-shǒu” y
+    significa algo como “a la mano”): la herramienta que necesitas debería estar ahí cuando la buscas.
+  </p>
+  <h2>Por qué existe este sitio</h2>
+  <p>
+    Muchas veces solo quieres hacer un sorteo o preparar una sorpresa, y terminas instalando una app o dando tus datos a un sitio que
+    no conoces. Aquí cada herramienta se abre al instante, no te pide registrarte y te explica cómo funciona.
+  </p>
+  <h2>Tus datos se quedan en tu dispositivo</h2>
+  <p>
+    Todas las herramientas usan funciones normales del navegador (JavaScript, Canvas, Web Crypto). Lo que escribes y los archivos
+    que eliges se procesan en tu propio dispositivo y no se envían a nuestros servidores.
+  </p>
+  <h2>Código abierto</h2>
+  <p>
+    Puedes comprobar por tu cuenta que tus datos no salen de tu dispositivo. Todo el código fuente es público en
+    <a href={site.repoUrl} rel="noopener">GitHub</a> con licencia {site.license}, así que cualquiera puede ver qué hace cada
+    herramienta. Cada página enlaza a su propio código al final.
+  </p>
+  <h2>Por qué es gratis</h2>
+  <p>
+    El sitio se sostiene con anuncios de Google AdSense, que pagan el hosting y el desarrollo. Colocamos los anuncios de forma que
+    no estorben a las herramientas.
+  </p>
+  <h2>Contacto</h2>
+  <p>¿Encontraste un error o tienes una idea para una herramienta nueva? Cuéntanos en la <a href="/es/contact/">página de contacto</a>.</p>
+</ProseLayout>

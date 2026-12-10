@@ -210,6 +210,13 @@ const defs = [
         description:
           'パーティー、忘年会、授業や配信で使える抽選ツールです。ルーレット、抽選、ビンゴ抽選マシーン、プレゼント交換くじ、グループ分け、一番くじシミュレーター、スクラッチカード、ろうそく吹き消し、電光掲示板など。大画面に映しても見やすく作られています。',
       },
+      es: {
+        name: 'Fiestas y sorteos',
+        blurb: 'Amigo secreto y tarjetas para raspar',
+        title: 'Herramientas gratis para fiestas: sorteo de amigo secreto y tarjetas para raspar',
+        description:
+          'Herramientas para posadas, fiestas de fin de año, la oficina y la familia: un sorteo de amigo secreto que le manda a cada quien su propio enlace y tarjetas para raspar con tu mensaje o tus premios. Se abren en el navegador, sin registro.',
+      },
     },
   },
   {

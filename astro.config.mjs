@@ -6,7 +6,7 @@ import { GOOGLE_RECRAWL_SITEMAP, googleRecrawlSitemap, isGoogleIndexable } from 
 const SITE = 'https://tool.6yuwei.com';
 
 // Keep in sync with src/i18n/locales.ts (LOCALE_INFO[*].hreflang). zh-TW is the unprefixed default.
-const SITEMAP_LOCALES = { 'zh-TW': 'zh-TW', en: 'en', ja: 'ja' };
+const SITEMAP_LOCALES = { 'zh-TW': 'zh-TW', en: 'en', ja: 'ja', es: 'es' };
 
 const sitemapOptions = {
   filter: (page) => !page.includes('/404'),

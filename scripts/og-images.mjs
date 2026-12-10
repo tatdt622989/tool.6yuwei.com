@@ -43,6 +43,15 @@ const LOCALES = {
     perks: '無料 · 登録不要 · ブラウザで動く',
     tagline: ['インストール不要の', 'オンラインツール', '無料・登録不要'],
   },
+  es: {
+    feed: 'dist/es/tools.json',
+    lang: 'es',
+    font: "-apple-system, 'SF Pro Display', 'Helvetica Neue', sans-serif",
+    mark: 'Suishou',
+    markDesc: 'Herramientas',
+    perks: 'Gratis · Sin registro · Funciona en tu navegador',
+    tagline: ['Herramientas ', 'listas para usar', 'Gratis y sin registro'],
+  },
 };
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);

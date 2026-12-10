@@ -45,6 +45,15 @@ export const brands: Record<Locale, Brand> = {
     markDesc: 'ツール',
     titleSeparator: '｜',
   },
+  es: {
+    name: 'Suishou Tools',
+    tagline: 'Herramientas en línea gratis y listas para usar',
+    description:
+      'Suishou Tools reúne herramientas en línea gratis, como el sorteo de amigo secreto y la tarjeta para raspar, que funcionan por completo en tu navegador. Sin registro, sin instalar nada y sin subir tus datos.',
+    mark: 'Suishou',
+    markDesc: 'Herramientas',
+    titleSeparator: ' | ',
+  },
 };
 
 export function getBrand(locale: Locale): Brand {
@@ -62,7 +71,7 @@ export const site = {
   author: '6yuwei',
   blogUrl: 'https://blog.6yuwei.com',
   /** The owner's official site; its contact page takes messages for every site. */
-  contactUrl: (locale: 'zh-TW' | 'ja' | 'en') => `https://iraiya.com/${locale}/contact`,
+  contactUrl: (locale: 'zh-TW' | 'ja' | 'en' | 'es') => `https://iraiya.com/${locale}/contact`,
   repoUrl: 'https://github.com/tatdt622989/tool.6yuwei.com',
   license: 'AGPL-3.0',
   contactEmail: (env.PUBLIC_CONTACT_EMAIL ?? '').trim(),

@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { LOCALES } from '../i18n/locales';
 import { fishingFestival, highlightParts, plainCopy, promoCopy, promoUrl } from './promos';
 
 describe('promo copy', () => {
@@ -23,8 +22,8 @@ describe('promo copy', () => {
   });
   it('has balanced markers and the same placements in every locale', () => {
     const keys = Object.keys(fishingFestival.text['zh-TW'].placements ?? {}).sort();
-    for (const locale of LOCALES) {
-      const text = fishingFestival.text[locale];
+    // A locale the promo has no copy for never shows it (see LocaleTable).
+    for (const text of Object.values(fishingFestival.text)) {
       expect(Object.keys(text.placements ?? {}).sort()).toEqual(keys);
       for (const c of [text, ...Object.values(text.placements ?? {})]) {
         for (const s of [c.hook, c.pitch]) expect((s.match(/\*\*/g) ?? []).length % 2).toBe(0);

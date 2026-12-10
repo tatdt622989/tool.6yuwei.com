@@ -1,0 +1,10 @@
+---
+import CategoryView from '../../../views/CategoryView.astro';
+import { populatedCategories } from '../../../tools/registry';
+
+export function getStaticPaths() {
+  return populatedCategories('es').map((c) => ({ params: { id: c.id } }));
+}
+---
+
+<CategoryView locale="es" id={Astro.params.id!} />

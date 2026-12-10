@@ -1,6 +1,6 @@
 ---
 import { i18nAttrs, pickStrings, type ToolProps } from '../../i18n/tool';
-import { LOCALE_INFO } from '../../i18n/locales';
+import { forLocale, LOCALE_INFO } from '../../i18n/locales';
 import Icon from '../../components/Icon.astro';
 import { CURRENCIES, DEFAULTS, FREQUENCIES, MODES, PERIODS, exampleLabel, examplesFor, matchesExample } from './logic';
 import i18n from './i18n';
@@ -9,7 +9,7 @@ type Props = ToolProps;
 const { locale = 'zh-TW' } = Astro.props;
 const s = pickStrings(i18n, locale);
 const c = s.client;
-const defaults = DEFAULTS[locale];
+const defaults = forLocale(DEFAULTS, locale);
 const intl = LOCALE_INFO[locale].intl;
 const currencyNames = new Intl.DisplayNames(intl, { type: 'currency' });
 const examples = examplesFor(defaults.currency);
