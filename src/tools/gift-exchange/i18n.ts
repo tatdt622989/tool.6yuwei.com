@@ -42,6 +42,10 @@ export interface Strings {
   revealAll: string;
   canvasAria: string;
   makeOwn: string;
+  /** Shown to a guest after they open their link: invites them to run a draw for another group. */
+  hostHeading: string;
+  hostText: string;
+  tellGroup: string;
   moreParty: string;
   doneHeading: string;
   client: {
@@ -59,6 +63,8 @@ export interface Strings {
     inviteMessage: string;
     copyAllLine: string;
     shareTitle: string;
+    /** A guest passes the tool itself on to another group; {url} is the tool page. */
+    tellMessage: string;
     /** The chat app most people in this language use, offered as a one-tap button beside each invite. */
     chat: 'line' | 'whatsapp';
     defaultTitle: string;
@@ -141,6 +147,9 @@ export default defineToolI18n<Strings>({
     revealAll: '全部刮開',
     canvasAria: '刮開塗層就能看到結果，用手指或滑鼠刮開，也可以按「全部刮開」',
     makeOwn: '我也要辦一場',
+    hostHeading: '還有別的團要交換禮物嗎？',
+    hostText: '公司、家人、朋友各辦一場都行：輸入名單，每個人拿到自己的專屬連結，誰抽到誰只有自己知道。免費、不用註冊。',
+    tellGroup: '傳給其他群組',
     moreParty: '派對還可以用',
     doneHeading: '全部抽完了',
     client: {
@@ -158,6 +167,7 @@ export default defineToolI18n<Strings>({
       inviteMessage: '{name}，交換禮物抽籤來了！這是你的專屬連結，刮開就知道要送給誰，不要給別人看喔：\n{url}',
       copyAllLine: '{name}：{url}',
       shareTitle: '交換禮物抽籤',
+      tellMessage: '交換禮物抽籤可以用這個：輸入名單，每個人拿到自己的專屬連結，誰抽到誰只有自己知道，免費、不用註冊\n{url}',
       chat: 'line',
       defaultTitle: '交換禮物抽籤',
       progress: '第 {current} / {total} 位',
@@ -237,6 +247,9 @@ export default defineToolI18n<Strings>({
     revealAll: 'Reveal all',
     canvasAria: 'Scratch-off layer hiding your result. Scratch it with your finger or mouse, or use “Reveal all”.',
     makeOwn: 'Start your own draw',
+    hostHeading: 'Another group doing a gift exchange?',
+    hostText: 'Work, family, friends: type the names and everyone gets a private link, so only they see who they’re buying for. Free, no sign-up.',
+    tellGroup: 'Send to another group',
     moreParty: 'More for your party',
     doneHeading: 'That’s everyone!',
     client: {
@@ -254,6 +267,7 @@ export default defineToolI18n<Strings>({
       inviteMessage: '{name}, it’s time for our gift exchange! This link is just for you. Scratch it to see who you’re buying for, and keep it secret:\n{url}',
       copyAllLine: '{name}: {url}',
       shareTitle: 'Secret Santa draw',
+      tellMessage: 'For your Secret Santa draw: type the names and everyone gets a private link, so only they see who they’re buying for. Free, no sign-up.\n{url}',
       chat: 'whatsapp',
       defaultTitle: 'Secret Santa draw',
       progress: 'Person {current} of {total}',
@@ -333,6 +347,9 @@ export default defineToolI18n<Strings>({
     revealAll: '全部削る',
     canvasAria: '結果を隠すスクラッチ部分。指やマウスで削るか、「全部削る」ボタンを押してください',
     makeOwn: '自分もくじを作る',
+    hostHeading: 'ほかのグループでもプレゼント交換をしますか？',
+    hostText: '職場、家族、友だち、グループごとに作れます。名前を入れるだけで一人ひとりに専用リンクができ、誰に贈るかは本人にしかわかりません。無料・登録不要です。',
+    tellGroup: 'ほかのグループに送る',
     moreParty: 'パーティーで使えるツール',
     doneHeading: '全員引き終わりました',
     client: {
@@ -350,6 +367,7 @@ export default defineToolI18n<Strings>({
       inviteMessage: '{name}さん、プレゼント交換のくじです。あなた専用のリンクなので、他の人には見せないでくださいね。削ると贈る相手がわかります。\n{url}',
       copyAllLine: '{name}：{url}',
       shareTitle: 'プレゼント交換くじ引き',
+      tellMessage: 'プレゼント交換のくじ引きならこれが便利です。名前を入れると一人ひとりに専用リンクができ、誰に贈るかは本人にしかわかりません。無料・登録不要。\n{url}',
       chat: 'line',
       defaultTitle: 'プレゼント交換くじ引き',
       progress: '{total} 人中 {current} 人目',

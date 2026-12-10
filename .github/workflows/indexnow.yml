@@ -1,0 +1,64 @@
+# After a push to main, tell IndexNow (Bing and others) which tool pages changed, so they are recrawled
+# soon. Coolify deploys the same push, so wait for it first: the script only sends URLs that are
+# already in the live sitemap. Run it by hand with "all" to send every page.
+name: IndexNow
+
+on:
+  push:
+    branches: [main]
+    paths: ['src/tools/**']
+  workflow_dispatch:
+    inputs:
+      targets:
+        description: 'Tool slugs or paths separated by spaces, or --all'
+        required: true
+        default: '--all'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: indexnow
+  cancel-in-progress: false
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      - name: Find the tools this push changed
+        id: targets
+        env:
+          BEFORE: ${{ github.event.before }}
+          INPUT: ${{ github.event.inputs.targets }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            targets="$INPUT"
+          elif git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            # src/tools/<slug>/... → <slug>; files directly in src/tools/ (registry.ts) are skipped.
+            targets=$(git diff --name-only "$BEFORE" "$GITHUB_SHA" -- src/tools \
+              | awk -F/ 'NF > 3 { print $3 }' | sort -u | tr '\n' ' ')
+          else
+            targets=""
+          fi
+          echo "targets=$targets" >> "$GITHUB_OUTPUT"
+          echo "Targets: ${targets:-none}"
+
+      - name: Wait for the Coolify deploy
+        if: github.event_name == 'push' && steps.targets.outputs.targets != ''
+        run: sleep 600
+
+      - name: Send to IndexNow
+        if: steps.targets.outputs.targets != ''
+        env:
+          TARGETS: ${{ steps.targets.outputs.targets }}
+        # Unquoted on purpose: each slug or path is its own argument.
+        run: node scripts/indexnow.mjs $TARGETS

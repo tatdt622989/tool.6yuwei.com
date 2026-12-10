@@ -58,6 +58,7 @@ npm run preview
 - Google 收錄範圍是 `src/config/google-index.ts` 的白名單 `GOOGLE_INDEX`（完整路徑，含語系前綴）。不在名單上的頁面（包括新工具）輸出 `<meta name="googlebot" content="noindex, follow">`，只有 Googlebot 會讀這個標籤，其他搜尋引擎照常收錄；頁面、網址與內部連結都不變。這些頁面不列入 Google 用的 `sitemap-0.xml`，Google 可收錄頁面的 `hreflang` 也不會指向它們。新工具有人實際使用後，再加進名單。
 - `/sitemap-index.xml` 另外列出 `/sitemap-google-recrawl.xml`：所有被排除的頁面，`lastmod` 是開始 noindex 的日期，讓 Google 重新抓取、看到 noindex。Search Console 顯示這些頁面都在那之後被爬過，就可以拿掉（`customSitemaps` 與 astro.config.mjs 裡的 `googleRecrawl`）。
 - `npm run build && npm run check:index` 檢查 dist：兩份 sitemap、googlebot 標籤、canonical、hreflang 與 JSON-LD 彼此一致，並列出站內失效連結。Docker build 也會跑這一步，失敗就不產出映像檔。
+- IndexNow：`public/24e40f59c703cab5bba31384a25a347b.txt` 是金鑰檔，`scripts/indexnow.mjs` 把改過的網址送給 IndexNow（Bing、Yandex、Naver 等；Bing 的索引也供 Yahoo 奇摩等搜尋使用）。push 到 main 且改到 `src/tools/<slug>/` 時，GitHub Action `.github/workflows/indexnow.yml` 等 10 分鐘讓 Coolify 部署完，再送出這些工具的所有語系網址。網址取自線上的 `/sitemap-all-index.xml`，還沒上線的頁面不會送出。手動送：`node scripts/indexnow.mjs <slug…｜/路徑/…｜--all> [--dry-run]`，或在 GitHub Actions 手動執行。
 - 純靜態 HTML、無框架 runtime、系統字型，Core Web Vitals 友善。
 
 ## 自架

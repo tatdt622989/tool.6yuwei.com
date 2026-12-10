@@ -186,8 +186,15 @@ const modeIcons: Record<Mode, string> = { link: 'Link', pass: 'Smartphone', stag
         <div class="ge-actions">
           <button class="btn" type="button" id="ge-reveal-all"><Icon name="Eye" size={18} />{s.revealAll}</button>
           <button class="btn primary ge-cta" type="button" id="ge-next" hidden></button>
-          <button class="btn primary" type="button" id="ge-make" hidden><Icon name="Gift" size={18} />{s.makeOwn}</button>
         </div>
+        <section class="ge-host" id="ge-host" aria-labelledby="ge-host-heading" hidden>
+          <p class="ge-host-heading" id="ge-host-heading" role="heading" aria-level="3">{s.hostHeading}</p>
+          <p class="ge-host-text">{s.hostText}</p>
+          <div class="ge-actions">
+            <button class="btn primary" type="button" id="ge-make"><Icon name="Gift" size={18} />{s.makeOwn}</button>
+            <a class="btn" id="ge-tell" target="_blank" rel="noopener nofollow"><Icon name={s.client.chat === 'line' ? 'MessageCircle' : 'Share2'} size={18} />{s.tellGroup}</a>
+          </div>
+        </section>
         {
           partyTools.length > 0 && (
             <nav class="ge-more" id="ge-more" aria-label={s.moreParty} hidden>
@@ -679,6 +686,8 @@ const modeIcons: Record<Mode, string> = { link: 'Link', pass: 'Smartphone', stag
   const revealAllBtn = $<HTMLButtonElement>('#ge-reveal-all', root);
   const nextBtn = $<HTMLButtonElement>('#ge-next', root);
   const makeBtn = $<HTMLButtonElement>('#ge-make', root);
+  const hostBox = $('#ge-host', root);
+  const tellLink = $<HTMLAnchorElement>('#ge-tell', root);
   const moreNav = root.querySelector<HTMLElement>('#ge-more');
   const liveEl = $('#ge-live', root);
   const cardEl = $('#sc-x-card', root);
@@ -717,8 +726,8 @@ const modeIcons: Record<Mode, string> = { link: 'Link', pass: 'Smartphone', stag
       renderFacts(opening.facts);
       nextBtn.hidden = !opening.nextLabel;
       nextBtn.textContent = opening.nextLabel;
-      makeBtn.hidden = Boolean(opening.nextLabel);
-      if (moreNav) moreNav.hidden = makeBtn.hidden;
+      hostBox.hidden = Boolean(opening.nextLabel);
+      if (moreNav) moreNav.hidden = hostBox.hidden;
       liveEl.textContent = t(s.revealed, { text: `${opening.title} ${opening.message}`.replace(/\n/g, ' ') });
       sounds.play('reveal');
       celebrate();
@@ -817,7 +826,7 @@ const modeIcons: Record<Mode, string> = { link: 'Link', pass: 'Smartphone', stag
     scratchHint.hidden = !opening.scratch;
     revealAllBtn.hidden = !opening.scratch;
     nextBtn.hidden = true;
-    makeBtn.hidden = true;
+    hostBox.hidden = true;
     if (moreNav) moreNav.hidden = true;
     factsEl.hidden = true;
     // Cover first, then write the text, so the result is never painted uncovered.
@@ -1026,6 +1035,27 @@ const modeIcons: Record<Mode, string> = { link: 'Link', pass: 'Smartphone', stag
     stopConfetti();
     resume();
     root.scrollIntoView({ block: 'start', behavior: reducedMotion.matches ? 'auto' : 'smooth' });
+  });
+
+  // A guest passes the tool on to another group. The tagged link shows in analytics as gift-guest / referral.
+  const tellMessage = t(s.tellMessage, {
+    url: `${location.origin}${location.pathname}?utm_source=gift-guest&utm_medium=referral`,
+  });
+  tellLink.href =
+    s.chat === 'line'
+      ? `https://line.me/R/share?text=${encodeURIComponent(tellMessage)}`
+      : `https://wa.me/?text=${encodeURIComponent(tellMessage)}`;
+  tellLink.addEventListener('click', (event) => {
+    // WhatsApp is one choice among many outside LINE countries, so the system share sheet goes first there.
+    if (s.chat !== 'line' && typeof navigator.share === 'function') {
+      event.preventDefault();
+      navigator.share({ title: s.shareTitle, text: tellMessage }).then(
+        () => trackEvent('gift_tell_group', { method: 'native' }),
+        () => {},
+      );
+      return;
+    }
+    trackEvent('gift_tell_group', { method: s.chat });
   });
 
   /** Keeps a link out of the address bar when it arrives after the page has loaded. */
@@ -1728,6 +1758,30 @@ const modeIcons: Record<Mode, string> = { link: 'Link', pass: 'Smartphone', stag
     flex-wrap: wrap;
     justify-content: center;
     gap: 10px;
+  }
+  .ge-host {
+    display: grid;
+    gap: 8px;
+    width: min(100%, 520px);
+    margin-top: 6px;
+    padding: 16px;
+    text-align: center;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+  }
+  .ge-host[hidden] {
+    display: none;
+  }
+  .ge-host-heading {
+    margin: 0;
+    font-weight: 700;
+  }
+  .ge-host-text {
+    margin: 0 0 4px;
+    font-size: 14px;
+    line-height: 1.6;
+    color: var(--text-2);
   }
   .ge-more {
     display: flex;
