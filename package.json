@@ -14,7 +14,7 @@
     "build": "astro build",
     "preview": "astro preview",
     "check": "astro check",
-    "test": "vitest run",
+    "test": "vitest run --no-fsModuleCache",
     "update:invoice": "node scripts/update-invoice.mjs",
     "update:youtubers": "node scripts/update-youtubers.mjs",
     "og": "node scripts/og-images.mjs",

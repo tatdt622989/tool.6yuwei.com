@@ -1,11 +1,13 @@
 ---
 // Site-wide tool search in a modal dialog. Opened by any [data-open-search] element, "/" or Cmd/Ctrl+K.
-// The index covers only the tools of the page's locale.
+// The index covers only the tools of the page's locale. Keyword matches come first; when there are few, tools with a
+// similar meaning follow (src/search/).
 import { getCategory } from '../config/categories';
 import { DEFAULT_LOCALE, type Locale } from '../i18n/locales';
 import { getUi } from '../i18n/ui';
 import { toolPath, toolsFor } from '../tools/registry';
 import { conversionGroups, convertPath } from '../conversions/pairs';
+import type { SearchEntry } from '../search/client';
 
 interface Props {
   locale?: Locale;
@@ -13,15 +15,12 @@ interface Props {
 const { locale = DEFAULT_LOCALE } = Astro.props;
 const s = getUi(locale).search;
 
-const index = toolsFor(locale).map((t) => {
-  const category = getCategory(t.category, locale).name;
-  return {
-    n: t.name,
-    c: category,
-    u: toolPath(t.slug, locale),
-    s: [t.name, t.seoTitle, ...t.keywords, category].join(' ').toLowerCase(),
-  };
-});
+const index: SearchEntry[] = toolsFor(locale).map((t) => ({
+  n: t.name,
+  c: getCategory(t.category, locale).name,
+  u: toolPath(t.slug, locale),
+  k: [t.seoTitle, ...t.keywords],
+}));
 // Long-tail conversion pages come after the tools, so a tool still wins when both match.
 const convertName = conversionGroups(locale).length > 0 ? getCategory('convert', locale).name : '';
 for (const group of conversionGroups(locale)) {
@@ -30,13 +29,13 @@ for (const group of conversionGroups(locale)) {
       n: p.keyword,
       c: convertName,
       u: convertPath(p.slug),
-      s: [p.keyword, ...p.aliases, p.from, p.to, group.name, convertName].join(' ').toLowerCase(),
+      k: [...p.aliases, p.from, p.to, group.name],
     });
   }
 }
 ---
 
-<dialog class="search-dialog" aria-label={s.aria}>
+<dialog class="search-dialog" aria-label={s.aria} data-similar={s.similar}>
   <div class="panel">
     <div class="field-row">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -58,43 +57,46 @@ for (const group of conversionGroups(locale)) {
 </dialog>
 
 <script>
-  interface Entry {
-    n: string;
-    c: string;
-    u: string;
-    s: string;
-  }
+  import { entries, prepareSimilar, searchTerms, similarPending, similarTools, type SearchEntry } from '../search/client';
 
   const dialog = document.querySelector<HTMLDialogElement>('.search-dialog')!;
   const input = dialog.querySelector<HTMLInputElement>('input')!;
   const list = dialog.querySelector<HTMLUListElement>('.results')!;
   const none = dialog.querySelector<HTMLElement>('.none')!;
-  const entries: Entry[] = JSON.parse(document.getElementById('search-index')!.textContent ?? '[]');
+  const haystacks = entries.map((e) => [e.n, ...e.k, e.c].join(' ').toLowerCase());
   let active = 0;
 
+  function option(e: SearchEntry) {
+    const li = document.createElement('li');
+    li.setAttribute('role', 'option');
+    const a = document.createElement('a');
+    a.href = e.u;
+    const name = document.createElement('span');
+    name.className = 'name';
+    name.textContent = e.n;
+    const cat = document.createElement('span');
+    cat.className = 'cat';
+    cat.textContent = e.c;
+    a.append(name, cat);
+    li.append(a);
+    return li;
+  }
+
   function render() {
-    const terms = input.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    const matches = entries.filter((e) => terms.every((t) => e.s.includes(t))).slice(0, 12);
+    const terms = searchTerms(input.value);
+    const matches = entries.filter((_, i) => terms.every((t) => haystacks[i].includes(t))).slice(0, 12);
+    const similar = similarTools(input.value, matches.map((e) => e.u));
+    list.replaceChildren(...matches.map(option));
+    if (similar.length > 0) {
+      const label = document.createElement('li');
+      label.setAttribute('role', 'presentation');
+      label.className = 'group';
+      label.textContent = dialog.dataset.similar!;
+      list.append(label, ...similar.map(option));
+    }
     active = 0;
-    list.replaceChildren(
-      ...matches.map((e, i) => {
-        const li = document.createElement('li');
-        li.setAttribute('role', 'option');
-        const a = document.createElement('a');
-        a.href = e.u;
-        a.className = i === 0 ? 'is-active' : '';
-        const name = document.createElement('span');
-        name.className = 'name';
-        name.textContent = e.n;
-        const cat = document.createElement('span');
-        cat.className = 'cat';
-        cat.textContent = e.c;
-        a.append(name, cat);
-        li.append(a);
-        return li;
-      }),
-    );
-    none.hidden = matches.length > 0;
+    list.querySelector('a')?.classList.add('is-active');
+    none.hidden = matches.length + similar.length > 0 || similarPending();
   }
 
   function move(delta: number) {
@@ -130,7 +132,10 @@ for (const group of conversionGroups(locale)) {
     }
   });
 
-  input.addEventListener('input', render);
+  input.addEventListener('input', () => {
+    prepareSimilar(render);
+    render();
+  });
   input.addEventListener('keydown', (event) => {
     if (event.key === 'ArrowDown') {
       event.preventDefault();
@@ -225,6 +230,11 @@ for (const group of conversionGroups(locale)) {
     font-weight: 600;
   }
   .results :global(.cat) {
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .results :global(.group) {
+    padding: 10px 12px 4px;
     font-size: 13px;
     color: var(--muted);
   }

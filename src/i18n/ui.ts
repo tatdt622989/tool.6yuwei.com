@@ -27,6 +27,8 @@ export interface UiStrings {
     placeholder: string;
     close: string;
     noResults: string;
+    /** Heading over tools that match the meaning of the search, not its exact words. */
+    similar: string;
   };
   footer: {
     /** Follows the tagline. */
@@ -134,6 +136,7 @@ export const ui: Record<Locale, UiStrings> = {
       placeholder: '搜尋工具，例如：薪資、民國年、PDF',
       close: '關閉',
       noResults: '找不到符合的工具',
+      similar: '你可能在找',
     },
     footer: {
       about: '所有工具都在你的瀏覽器裡執行，免安裝、免註冊，資料不會上傳。',
@@ -221,6 +224,7 @@ export const ui: Record<Locale, UiStrings> = {
       placeholder: 'Search tools, e.g. BMI, password, word count',
       close: 'Close',
       noResults: 'No matching tools',
+      similar: 'You might be looking for',
     },
     footer: {
       about: 'Every tool runs in your browser: nothing to install, no account, and your data never leaves your device.',
@@ -308,6 +312,7 @@ export const ui: Record<Locale, UiStrings> = {
       placeholder: 'ツールを検索（例：BMI、パスワード、文字数）',
       close: '閉じる',
       noResults: '該当するツールが見つかりません',
+      similar: 'お探しのものに近いツール',
     },
     footer: {
       about: 'すべてのツールはブラウザ内で動作します。インストールも登録も不要で、入力したデータが外部に送信されることはありません。',
@@ -395,6 +400,7 @@ export const ui: Record<Locale, UiStrings> = {
       placeholder: 'Busca una herramienta, p. ej. amigo secreto',
       close: 'Cerrar',
       noResults: 'No hay herramientas que coincidan',
+      similar: 'Quizás buscas',
     },
     footer: {
       about: 'Todas las herramientas funcionan en tu navegador: no hay nada que instalar, no necesitas cuenta y tus datos nunca salen de tu dispositivo.',

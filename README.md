@@ -81,6 +81,14 @@ npm run preview
 
 分享預覽圖（`public/og/<locale>/youtuber-gacha.png`）是用本機預覽裡真正的 3D 卡包截圖做的，`npm run og` 會跳過這個工具。要重做時，先清空 AdSense 變數 build 並開 `astro preview`，再跑 `node scripts/og-youtuber-gacha.mjs`。
 
+## 站內搜尋（語意搜尋）
+
+首頁搜尋框與搜尋視窗先比對關鍵字；結果少於 4 個時，再補上意思相近的工具，例如「買房子每個月要繳多少」會找到房貸計算機。全部在瀏覽器裡計算，搜尋內容不會送出；資料檔（每種語言約 1 MB）在開始打字時才載入，瀏覽器開啟省流量模式時不載入，只用關鍵字。
+
+- `src/search/semantic.ts`：斷詞、算向量、排序（純函式）；`client.ts`：載入資料，給兩個搜尋介面共用。
+- `src/search/data/phrases.<locale>.json`：每個工具的情境說法，可以直接手動增修。新工具沒有也能搜尋，加幾句會準很多。
+- `src/search/data/<locale>.bin`：詞向量，由 [bge-m3](https://huggingface.co/BAAI/bge-m3)（MIT）產生。平常不用重做；累積很多新詞時，在裝有 Ollama 的 Mac 執行 `node scripts/search-vectors.mjs <bge-m3 的 tokenizer.json>`（約 12 分鐘）。
+
 ## 目錄
 
 ```
@@ -88,6 +96,7 @@ src/
   config/      site.ts（網站 / 品牌 brands / GA 設定，讀環境變數）、categories.ts（各語系分類文案）
   i18n/        locales.ts、ui.ts（外框字串）、format.ts、tool.ts / client.ts（工具字串）、alternates.ts（hreflang）
   tools/       registry.ts + registry-core.ts（自動註冊、語系判斷）、components.ts、types.ts、<slug>/
+  search/      站內語意搜尋與詞向量資料
   lib/         client.ts（瀏覽器 helper）、format.ts、seo.ts（JSON-LD）、feeds.ts（tools.json / manifest）
   components/  ToolCard、SiteHeader（含語言切換）、SiteFooter、Breadcrumbs、SearchDialog
   layouts/     BaseLayout（head / SEO / hreflang）、ProseLayout

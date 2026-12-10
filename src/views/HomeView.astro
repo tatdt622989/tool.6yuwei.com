@@ -114,6 +114,11 @@ const tiles = populated.map((c) => ({
 
     <p class="empty" id="empty" hidden>{s.empty}</p>
 
+    <section class="cat" id="similar" aria-labelledby="similar-title" hidden>
+      <header class="similar-head"><h2 id="similar-title">{getUi(locale).search.similar}</h2></header>
+      <div class="grid"></div>
+    </section>
+
     {
       populated.map((category, index) => (
         <>
@@ -142,34 +147,52 @@ const tiles = populated.map((c) => ({
 </BaseLayout>
 
 <script>
+  import { prepareSimilar, searchTerms, similarPending, similarTools } from '../search/client';
+
   const input = document.getElementById('q') as HTMLInputElement;
   const empty = document.getElementById('empty') as HTMLElement;
   const popular = document.querySelector<HTMLElement>('[data-popular]');
   const browse = document.querySelector<HTMLElement>('[data-browse]');
   const sections = Array.from(document.querySelectorAll<HTMLElement>('[data-cat]'));
+  const similar = document.getElementById('similar') as HTMLElement;
+  const cards = new Map(sections.flatMap((s) => Array.from(s.querySelectorAll<HTMLElement>('[data-search]'), (c) => [c.getAttribute('href')!, c])));
 
   function filter() {
-    const terms = input.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    let visible = 0;
+    const terms = searchTerms(input.value);
+    const found: string[] = [];
+    let last: HTMLElement = empty;
     for (const section of sections) {
       let inSection = 0;
       for (const card of section.querySelectorAll<HTMLElement>('[data-search]')) {
         const match = terms.every((t) => card.dataset.search!.includes(t));
         card.hidden = !match;
-        if (match) inSection++;
+        if (!match) continue;
+        inSection++;
+        found.push(card.getAttribute('href')!);
       }
       section.hidden = inSection === 0;
-      visible += inSection;
+      if (inSection > 0) last = section;
     }
+    // Tools with a similar meaning go right under the last keyword match, or first when there is none.
+    const more = similarTools(input.value, found).flatMap((e) => (cards.get(e.u)?.cloneNode(true) as HTMLElement | undefined) ?? []);
+    for (const card of more) card.hidden = false;
+    similar.querySelector('.grid')!.replaceChildren(...more);
+    similar.hidden = more.length === 0;
+    if (more.length > 0) last.after(similar);
     if (popular) popular.hidden = terms.length > 0;
     if (browse) browse.hidden = terms.length > 0;
-    empty.hidden = visible > 0;
+    empty.hidden = found.length + more.length > 0 || similarPending();
   }
 
   const initial = new URLSearchParams(location.search).get('q');
+  function search() {
+    if (input.value.trim()) prepareSimilar(filter);
+    filter();
+  }
+
   if (initial) input.value = initial;
-  input.addEventListener('input', filter);
-  filter();
+  input.addEventListener('input', search);
+  search();
 </script>
 
 <style>
@@ -348,6 +371,10 @@ const tiles = populated.map((c) => ({
   .cat-head :global(.cat-icon) {
     color: var(--accent);
   }
+  .similar-head {
+    margin-bottom: 16px;
+  }
+  .similar-head h2,
   .cat-title h2 {
     font-size: 21px;
     font-weight: 800;
