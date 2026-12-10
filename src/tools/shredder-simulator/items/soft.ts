@@ -2,7 +2,8 @@
 // tear them without the motor noticing much; what is fun is what flies (stuffing, foam beads, confetti).
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { bumpTexture, canvasTexture, noise3 } from '../kit';
+import { bumpTexture, canvasTexture } from '../kit';
+import { furCoat, onPart, type FurPart, type Pile } from './fur';
 import { mat, mesh, type Make } from './look';
 
 /** Orange pebbled rubber with the black seams of an eight-panel ball (no maker's marks). */
@@ -76,62 +77,152 @@ export const basketball: Make = () => {
   };
 };
 
-/** Short, slightly uneven plush. */
-const plush = () =>
-  bumpTexture(512, 3, (g, s) => {
-    for (let i = 0; i < 9000; i++) {
+/** Felt: short matted fibres, for the pads of the feet. */
+const felt = () =>
+  bumpTexture(256, 1.6, (g, s) => {
+    for (let i = 0; i < 2600; i++) {
       const x = Math.random() * s;
       const y = Math.random() * s;
       const a = Math.random() * Math.PI * 2;
-      const l = 3 + Math.random() * 5;
-      g.strokeStyle = `rgba(${Math.random() < 0.5 ? '255,255,255' : '0,0,0'},0.25)`;
-      g.lineWidth = 1.4;
+      const l = 1 + Math.random() * 3;
+      g.strokeStyle = `rgba(${Math.random() < 0.5 ? '255,255,255' : '0,0,0'},0.18)`;
+      g.lineWidth = 1;
       g.beginPath();
       g.moveTo(x, y);
       g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l);
       g.stroke();
     }
-  }, [3, 3]);
+  }, [2, 2]);
 
-export const teddy: Make = () => {
-  const root = new THREE.Group();
-  const nm = plush();
-  const fur = mat(new THREE.MeshPhysicalMaterial({ color: 0xb0743e, normalMap: nm, normalScale: new THREE.Vector2(0.9, 0.9), roughness: 0.95, sheen: 1, sheenColor: new THREE.Color(0xf2c48a), sheenRoughness: 0.55 }), 0xf4f1ea);
-  const light = mat(new THREE.MeshPhysicalMaterial({ color: 0xe6c79c, normalMap: nm, normalScale: new THREE.Vector2(0.7, 0.7), roughness: 0.95, sheen: 1, sheenColor: new THREE.Color(0xfff0d8), sheenRoughness: 0.5 }), 0xf4f1ea);
-  const black = mat(new THREE.MeshPhysicalMaterial({ color: 0x0c0a09, roughness: 0.12, clearcoat: 1 }), 0x0c0a09);
-  const nose = mat(new THREE.MeshStandardMaterial({ color: 0x2a1a12, roughness: 0.6 }), 0x2a1a12);
-  const blob = (r: [number, number, number], at: [number, number, number], m: THREE.Material, rot: [number, number, number] = [0, 0, 0]) => {
-    const geo = new THREE.SphereGeometry(1, 48, 32);
-    // A little lumpy, like stuffed cloth.
-    const p = geo.attributes.position as THREE.BufferAttribute;
-    for (let i = 0; i < p.count; i++) {
-      const k = 1 + 0.04 * noise3(p.getX(i) * 2.2 + at[0] * 9, p.getY(i) * 2.2 + at[1] * 9, p.getZ(i) * 2.2);
-      p.setXYZ(i, p.getX(i) * k, p.getY(i) * k, p.getZ(i) * k);
+/** Satin stitches laid side by side, for the embroidered nose. */
+const stitches = () =>
+  bumpTexture(256, 2.5, (g, s) => {
+    for (let y = 0; y < s; y += 6) {
+      const grad = g.createLinearGradient(0, y, 0, y + 6);
+      grad.addColorStop(0, 'rgba(0,0,0,0.5)');
+      grad.addColorStop(0.5, 'rgba(255,255,255,0.5)');
+      grad.addColorStop(1, 'rgba(0,0,0,0.5)');
+      g.fillStyle = grad;
+      g.fillRect(0, y, s, 6);
     }
-    geo.computeVertexNormals();
-    const m2 = mesh(geo, m, root);
-    m2.scale.set(...r);
-    m2.position.set(...at);
-    m2.rotation.set(...rot);
-    return m2;
+  });
+
+export const teddy: Make = ({ high }) => {
+  const root = new THREE.Group();
+  const FUR = new THREE.Color(0xa8743f);
+  const MUZZLE = new THREE.Color(0xcfae82);
+  const EAR = new THREE.Color(0xc4945f);
+  const pile = (color: THREE.Color, len: number): Pile => ({ color, len });
+  const ease = (a: number, b: number, x: number) => THREE.MathUtils.smoothstep(x, a, b);
+  const blend = (a: Pile, b: Pile, t: number): Pile => ({ color: a.color.clone().lerp(b.color, t), len: a.len + (b.len - a.len) * t });
+  const eyeAt = (s: number) => new THREE.Vector3(s * 0.4, 0.26, 0.88).normalize();
+
+  const head: FurPart = {
+    scale: [0.158, 0.142, 0.148],
+    at: [0, 0.6, 0.005],
+    shape: (v) => void (v.x *= 1 + 0.07 * Math.max(0, -v.y)),
+    // Shorter round the eyes, so they are not lost in it.
+    paint: (v) => pile(FUR, 0.3 + 0.7 * ease(0.1, 0.26, Math.min(v.distanceTo(eyeAt(-1)), v.distanceTo(eyeAt(1))))),
   };
-  blob([0.2, 0.25, 0.17], [0, 0.27, 0], fur);
-  blob([0.12, 0.13, 0.07], [0, 0.28, 0.11], light);
-  blob([0.165, 0.15, 0.15], [0, 0.6, 0.01], fur);
+  // A short, lighter snout that sticks out well in front of the face.
+  const snout: FurPart = { scale: [0.07, 0.056, 0.088], at: [0, 0.56, 0.112], paint: () => pile(MUZZLE, 0.18) };
+  const body: FurPart = {
+    scale: [0.19, 0.235, 0.165],
+    at: [0, 0.275, -0.012],
+    // Pear-shaped, a round tummy.
+    shape: (v) => {
+      const lo = Math.max(0, -v.y);
+      v.x *= 1 + 0.14 * lo;
+      v.z *= 1 + 0.1 * lo;
+      v.z += 0.06 * Math.max(0, v.z) * (1 - v.y * v.y);
+    },
+  };
+  const parts: FurPart[] = [head, snout, body];
+  const legs: FurPart[] = [];
   for (const s of [-1, 1]) {
-    blob([0.065, 0.065, 0.035], [s * 0.12, 0.74, -0.01], fur);
-    blob([0.035, 0.035, 0.02], [s * 0.12, 0.74, 0.012], light);
-    blob([0.065, 0.14, 0.065], [s * 0.2, 0.33, 0.05], fur, [0.4, 0, s * 0.55]);
-    blob([0.08, 0.075, 0.13], [s * 0.12, 0.075, 0.12], fur);
-    blob([0.06, 0.06, 0.012], [s * 0.12, 0.075, 0.248], light);
-    blob([0.019, 0.019, 0.012], [s * 0.058, 0.65, 0.14], black);
+    // Ears: cupped, the inside a lighter, shorter pile.
+    parts.push({
+      scale: [0.064, 0.06, 0.03],
+      at: [s * 0.122, 0.725, -0.02],
+      rot: [0, s * 0.35, -s * 0.42],
+      shape: (v) => {
+        if (v.z > 0) v.z -= 1.5 * v.z * Math.max(0, 1 - (v.x * v.x + v.y * v.y));
+      },
+      paint: (v) => (v.z > 0 ? blend(pile(EAR, 0.35), pile(FUR, 1), ease(0.45, 0.8, v.x * v.x + v.y * v.y)) : pile(FUR, 1)),
+    });
+    // Arms hang forward and a little out, the paws curling in front.
+    parts.push({
+      scale: [0.06, 0.132, 0.062],
+      at: [s * 0.2, 0.34, 0.035],
+      rot: [-0.55, 0, s * 0.42],
+      shape: (v) => {
+        const lo = Math.max(0, -v.y);
+        v.z += 0.3 * lo * lo;
+        v.x *= 1 + 0.1 * lo;
+      },
+    });
+    // Legs stick out in front, the feet turning up into a flat sole for the pad.
+    const leg: FurPart = {
+      scale: [0.082, 0.076, 0.13],
+      at: [s * 0.12, 0.078, 0.1],
+      rot: [0, s * 0.22, 0],
+      shape: (v) => {
+        const f = Math.max(0, v.z - 0.15);
+        v.y = v.y * (1 + 0.3 * f) + 0.42 * f * f;
+        v.x *= 1 + 0.18 * f;
+        if (v.z > 0.68) v.z = 0.68 + (v.z - 0.68) * 0.3;
+      },
+      paint: (v) => pile(FUR, 1 - ease(0.55, 0.72, v.z)),
+    };
+    legs.push(leg);
+    parts.push(leg);
   }
-  blob([0.075, 0.055, 0.055], [0, 0.56, 0.13], light);
-  blob([0.024, 0.016, 0.014], [0, 0.585, 0.18], nose);
+  furCoat(parts, { length: 0.019, density: 150, layers: high ? 14 : 8, seg: high ? [40, 28] : [28, 20], inside: 0xf4f1ea, pile: pile(FUR, 1) }, root);
+
+  const Z = new THREE.Vector3(0, 0, 1);
+  const facing = (o: THREE.Object3D, n: THREE.Vector3) => o.quaternion.setFromUnitVectors(Z, n);
+  // Shoe-button eyes.
+  const eye = mat(new THREE.MeshPhysicalMaterial({ color: 0x0a0807, roughness: 0.15, clearcoat: 1, clearcoatRoughness: 0.05 }), 0x0a0807);
+  for (const s of [-1, 1]) {
+    const e = onPart(head, eyeAt(s), 0.003);
+    const m = mesh(new THREE.SphereGeometry(1, 32, 24), eye, root);
+    m.scale.set(0.02, 0.02, 0.013);
+    m.position.copy(e.at);
+    facing(m, e.normal);
+  }
+  // An embroidered nose, wide at the top, and a stitched mouth below it.
+  const thread = mat(new THREE.MeshPhysicalMaterial({ color: 0x2a1a13, normalMap: stitches(), normalScale: new THREE.Vector2(0.8, 0.8), roughness: 0.5, sheen: 0.6, sheenColor: new THREE.Color(0x6b4a36) }), 0x2a1a13);
+  const noseGeo = new THREE.SphereGeometry(1, 40, 28);
+  const np = noseGeo.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < np.count; i++) np.setX(i, np.getX(i) * (0.55 + 0.45 * ((np.getY(i) + 1) / 2)));
+  noseGeo.computeVertexNormals();
+  const n = onPart(snout, new THREE.Vector3(0, 0.42, 0.9), 0.002);
+  const nose = mesh(noseGeo, thread, root);
+  nose.scale.set(0.03, 0.02, 0.012);
+  nose.position.copy(n.at);
+  facing(nose, n.normal);
+  const stitch = (pts: [number, number, number][]) => {
+    const curve = new THREE.CatmullRomCurve3(pts.map((p) => onPart(snout, new THREE.Vector3(...p), 0.0035).at));
+    mesh(new THREE.TubeGeometry(curve, 20, 0.0024, 6, false), thread, root);
+  };
+  stitch([[0, 0.22, 0.97], [0, 0.04, 0.99], [0, -0.14, 0.99]]);
+  for (const s of [-1, 1]) stitch([[0, -0.14, 0.99], [s * 0.15, -0.3, 0.94], [s * 0.34, -0.34, 0.87]]);
+  // Felt pads on the soles.
+  const pad = mat(new THREE.MeshPhysicalMaterial({ color: 0xc9b08a, normalMap: felt(), normalScale: new THREE.Vector2(0.7, 0.7), roughness: 1, sheen: 0.5, sheenColor: new THREE.Color(0xf3e4c8) }), 0xf4f1ea);
+  for (const leg of legs) {
+    const p = onPart(leg, new THREE.Vector3(0, 0, 1), -0.004);
+    const m = mesh(new THREE.SphereGeometry(1, 40, 24), pad, root);
+    m.scale.set(0.062, 0.066, 0.014);
+    m.position.copy(p.at);
+    facing(m, p.normal);
+  }
+  // Sat on the floor of the hopper: its lowest point at y = 0.
+  const low = new THREE.Box3().setFromObject(root).min.y;
+  for (const c of root.children) c.position.y -= low;
   return {
     root,
     bits: [
-      { shape: 'flake', size: 0.09, colors: [0xb0743e, 0xa0683a, 0xe6c79c], rough: 0.95, share: 0.55, flutter: true },
+      { shape: 'flake', size: 0.09, colors: [0xa8743f, 0x9a6936, 0xcfae82], rough: 0.95, share: 0.55, flutter: true },
       { shape: 'chunk', size: 0.07, colors: [0xd9d5cc, 0xcdc8be], rough: 1, share: 0.45 },
     ],
     volume: 0.06,
