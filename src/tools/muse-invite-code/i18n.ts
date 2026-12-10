@@ -31,6 +31,8 @@ export interface Strings {
     justNow: string;
     copies: string;
     copyLabel: string;
+    copyButton: string;
+    copiedButton: string;
     okTitle: string;
     deadTitle: string;
     shareTitle: string;
@@ -66,6 +68,8 @@ export default defineToolI18n<Strings>({
       justNow: '剛剛',
       copies: '複製 {n} 次',
       copyLabel: '複製邀請碼 {code}',
+      copyButton: '點我複製',
+      copiedButton: '已複製',
       okTitle: '能用',
       deadTitle: '已用完或無效',
       shareTitle: 'Muse 邀請碼庫',
@@ -99,6 +103,8 @@ export default defineToolI18n<Strings>({
       justNow: 'just now',
       copies: 'copied {n}×',
       copyLabel: 'Copy invite code {code}',
+      copyButton: 'Copy',
+      copiedButton: 'Copied',
       okTitle: 'It worked',
       deadTitle: 'Used up or invalid',
       shareTitle: 'Muse invite code library',
@@ -132,6 +138,8 @@ export default defineToolI18n<Strings>({
       justNow: 'たった今',
       copies: '{n} 回コピー',
       copyLabel: '招待コード {code} をコピー',
+      copyButton: 'コピー',
+      copiedButton: 'コピー済み',
       okTitle: '使えた',
       deadTitle: '使い切り・無効',
       shareTitle: 'Muse 招待コード一覧',
