@@ -12,7 +12,8 @@
 const SITE = 'https://tool.6yuwei.com';
 const KEY = '24e40f59c703cab5bba31384a25a347b';
 const ENDPOINT = 'https://api.indexnow.org/indexnow';
-const LOCALE_PREFIX = /^\/(?:en|ja)(?=\/)/;
+// Every locale prefix in src/i18n/locales.ts; add new ones here too.
+const LOCALE_PREFIX = /^\/(?:en|ja|es)(?=\/)/;
 
 async function fetchText(url) {
   const response = await fetch(url, { headers: { 'User-Agent': 'tool.6yuwei.com indexnow script' } });
