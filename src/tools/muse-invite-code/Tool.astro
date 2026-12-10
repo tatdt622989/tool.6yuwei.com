@@ -1,0 +1,494 @@
+---
+// Public Muse invite code library: codes from api.6yuwei.com/muse-codes/ (6yuwei_api docs/MuseCodes-API.md).
+import { i18nAttrs, pickStrings, type ToolProps } from '../../i18n/tool';
+import i18n from './i18n';
+
+type Props = ToolProps;
+const { locale = 'zh-TW' } = Astro.props;
+const s = pickStrings(i18n, locale);
+---
+
+<div class="tool ml" data-tool="muse-invite-code" {...i18nAttrs(locale, s.client)}>
+  <section class="ml-lib">
+    <div class="row between">
+      <h2 class="ml-h">{s.libraryTitle}</h2>
+      <span class="ml-count" id="ml-count"></span>
+    </div>
+    <div class="row">
+      <button class="btn primary" type="button" id="ml-random">{s.random}</button>
+      <button class="btn" type="button" id="ml-refresh">{s.refresh}</button>
+      <button class="btn ghost" type="button" id="ml-share">{s.sharePage}</button>
+    </div>
+    <form class="ml-add" id="ml-add" novalidate>
+      <label for="ml-code">{s.addLabel}</label>
+      <div class="ml-add-row">
+        <input
+          type="text"
+          id="ml-code"
+          maxlength="16"
+          placeholder={s.placeholder}
+          autocomplete="off"
+          autocapitalize="characters"
+          spellcheck="false"
+        />
+        <button class="btn primary" type="submit" id="ml-submit">{s.add}</button>
+      </div>
+      <div class="ml-hp" aria-hidden="true">
+        <label for="ml-website">Website</label>
+        <input type="text" id="ml-website" name="website" tabindex="-1" autocomplete="off" />
+      </div>
+      <p class="hint">{s.addHint}</p>
+      <p class="notice" id="ml-add-msg" role="status" hidden></p>
+    </form>
+    <p class="notice" id="ml-msg" hidden></p>
+    <ul class="ml-grid" id="ml-list"></ul>
+    <p class="hint">{s.warn}</p>
+  </section>
+
+  <div class="ml-toast" id="ml-toast" role="status" hidden></div>
+</div>
+
+<style>
+  .ml-add {
+    display: grid;
+    gap: 6px;
+    padding: 12px;
+    background: var(--accent-soft);
+    border: 1px solid color-mix(in oklab, var(--accent) 18%, transparent);
+    border-radius: var(--radius);
+  }
+  .ml-add > label {
+    font-size: 15px;
+    font-weight: 700;
+  }
+  .ml-add-row {
+    display: flex;
+    gap: 8px;
+  }
+  .ml-add-row input {
+    flex: 1;
+    min-width: 0;
+    font-family: var(--mono);
+    font-size: 18px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+  .ml-add-row input::placeholder {
+    font-family: var(--sans, inherit);
+    font-size: 15px;
+    letter-spacing: normal;
+    text-transform: none;
+  }
+  .ml-add .hint {
+    font-size: 12px;
+  }
+  /* The honeypot: off screen for people, still in the form for bots */
+  .ml-hp {
+    position: absolute;
+    left: -9999px;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .ml-lib {
+    display: grid;
+    gap: 12px;
+  }
+  .ml-h {
+    margin: 0;
+    font-size: 20px;
+  }
+  .ml-count {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--accent);
+  }
+  .ml-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 10px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  /* Cards are built by the script, so they carry no scoped-style attribute.
+     Each card is a ticket: the code on top, a perforated line with notches, and a stub of two votes */
+  .ml-grid :global(.ml-card) {
+    --ticket-line: color-mix(in oklab, var(--accent) 22%, var(--border));
+    position: relative;
+    display: grid;
+    /* Meta takes the slack, so tear lines line up across a row */
+    grid-template-rows: auto 1fr auto;
+    overflow: hidden;
+    background:
+      radial-gradient(120% 90% at 0% 0%, color-mix(in oklab, var(--accent) 9%, #fff) 0%, transparent 60%),
+      linear-gradient(180deg, #fffaf7 0%, var(--surface) 70%);
+    border: 1px solid var(--ticket-line);
+    border-radius: 14px;
+    box-shadow:
+      0 1px 2px rgb(20 20 25 / 0.05),
+      0 8px 18px -14px rgb(120 50 30 / 0.28);
+    transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease, opacity 0.2s;
+  }
+  @media (hover: hover) {
+    .ml-grid :global(.ml-card:hover) {
+      transform: translateY(-2px);
+      box-shadow:
+        0 1px 2px rgb(20 20 25 / 0.05),
+        0 14px 26px -16px rgb(120 50 30 / 0.4);
+    }
+  }
+  .ml-grid :global(.ml-card.is-picked) {
+    border-color: var(--accent);
+    box-shadow:
+      0 0 0 3px color-mix(in oklab, var(--accent) 25%, transparent),
+      0 14px 26px -16px rgb(120 50 30 / 0.4);
+  }
+  .ml-grid :global(.ml-card.is-tried) {
+    background: linear-gradient(180deg, var(--surface-2) 0%, var(--surface) 80%);
+  }
+  .ml-grid :global(.ml-card.is-dead) {
+    opacity: 0.4;
+  }
+  .ml-grid :global(.ml-code) {
+    position: relative;
+    padding: 20px 8px 6px;
+    font-family: var(--mono);
+    font-size: 24px;
+    font-weight: 800;
+    letter-spacing: 0.14em;
+    text-indent: 0.14em;
+    color: var(--ink);
+    background: none;
+    border: 0;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .ml-grid :global(.ml-code:active) {
+    transform: scale(0.97);
+  }
+  /* Copy mark in the corner; a green check once this visitor has copied the code */
+  .ml-grid :global(.ml-code::after) {
+    content: '';
+    position: absolute;
+    top: 9px;
+    right: 9px;
+    width: 14px;
+    height: 14px;
+    background: color-mix(in oklab, var(--accent) 55%, var(--muted));
+    opacity: 0.55;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='9' y='9' width='12' height='12' rx='2.5'/%3E%3Cpath d='M5 15H4.5A1.5 1.5 0 0 1 3 13.5v-9A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5V5'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='9' y='9' width='12' height='12' rx='2.5'/%3E%3Cpath d='M5 15H4.5A1.5 1.5 0 0 1 3 13.5v-9A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5V5'/%3E%3C/svg%3E") center / contain no-repeat;
+  }
+  .ml-grid :global(.ml-card.is-tried .ml-code::after) {
+    background: var(--success);
+    opacity: 1;
+    -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='20 6 9.5 16.5 4 11'/%3E%3C/svg%3E");
+    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='20 6 9.5 16.5 4 11'/%3E%3C/svg%3E");
+  }
+  .ml-grid :global(.ml-meta) {
+    padding: 0 10px 12px;
+    align-self: start;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--muted);
+    text-align: center;
+  }
+  .ml-grid :global(.ml-meta span) {
+    white-space: nowrap;
+  }
+  /* The stub: a dashed tear line with a half-circle notch cut into each side */
+  .ml-grid :global(.ml-acts) {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    border-top: 1.5px dashed var(--ticket-line);
+  }
+  .ml-grid :global(.ml-acts::before),
+  .ml-grid :global(.ml-acts::after) {
+    content: '';
+    position: absolute;
+    top: -9px;
+    width: 16px;
+    height: 16px;
+    background: var(--surface);
+    border: 1px solid var(--ticket-line);
+    border-radius: 50%;
+  }
+  .ml-grid :global(.ml-acts::before) {
+    left: -9px;
+  }
+  .ml-grid :global(.ml-acts::after) {
+    right: -9px;
+  }
+  .ml-grid :global(.ml-vote) {
+    height: 40px;
+    padding: 0;
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--muted);
+    background: none;
+    border: 0;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+  }
+  .ml-grid :global(.ml-vote + .ml-vote) {
+    border-left: 1px solid var(--ticket-line);
+  }
+  .ml-grid :global(.ml-vote:disabled) {
+    cursor: default;
+    opacity: 0.45;
+  }
+  .ml-grid :global(.ml-vote-ok:not(:disabled):hover),
+  .ml-grid :global(.ml-vote-ok.is-chosen) {
+    color: var(--success);
+    background: color-mix(in oklab, var(--success) 10%, transparent);
+  }
+  .ml-grid :global(.ml-vote-dead:not(:disabled):hover),
+  .ml-grid :global(.ml-vote-dead.is-chosen) {
+    color: var(--danger);
+    background: color-mix(in oklab, var(--danger) 9%, transparent);
+  }
+  .ml-grid :global(.ml-vote.is-chosen) {
+    opacity: 1;
+  }
+  .ml-toast {
+    position: fixed;
+    left: 50%;
+    bottom: calc(20px + env(safe-area-inset-bottom));
+    z-index: 50;
+    max-width: calc(100vw - 32px);
+    padding: 10px 16px;
+    font-size: 15px;
+    font-weight: 600;
+    color: #fff;
+    background: rgb(24 25 28 / 0.92);
+    border-radius: 999px;
+    transform: translateX(-50%);
+    box-shadow: 0 6px 20px rgb(0 0 0 / 0.2);
+  }
+  .ml-toast[hidden] {
+    display: none;
+  }
+</style>
+
+<script>
+  import { $, copyText, flashButton, loadPref, savePref } from '../../lib/client';
+  import { track } from '../../lib/analytics';
+  import { readI18n } from '../../i18n/client';
+  import { t } from '../../i18n/format';
+  import { LOCALE_INFO } from '../../i18n/locales';
+  import type { Strings } from './i18n';
+  import { ageOf, isValidCode, normalizeCode, pickCode } from './logic';
+  import { listLibrary, reportCode, shareCode, type PoolCode, type Report } from './pool';
+
+  const TRIED_KEY = 'muse-invite-code:tried';
+  const REPORTED_KEY = 'muse-invite-code:reported';
+
+  const root = $('[data-tool="muse-invite-code"]');
+  const { locale, s } = readI18n<Strings['client']>(root);
+  const shownAt = performance.now();
+
+  const form = $<HTMLFormElement>('#ml-add', root);
+  const codeIn = $<HTMLInputElement>('#ml-code', root);
+  const hpIn = $<HTMLInputElement>('#ml-website', root);
+  const submitBtn = $<HTMLButtonElement>('#ml-submit', root);
+  const addMsg = $('#ml-add-msg', root);
+  const countEl = $('#ml-count', root);
+  const randomBtn = $<HTMLButtonElement>('#ml-random', root);
+  const refreshBtn = $<HTMLButtonElement>('#ml-refresh', root);
+  const shareBtn = $<HTMLButtonElement>('#ml-share', root);
+  const msg = $('#ml-msg', root);
+  const list = $<HTMLUListElement>('#ml-list', root);
+  const toast = $('#ml-toast', root);
+
+  const tried = loadPref<string[]>(TRIED_KEY, []);
+  const reported = loadPref<Record<string, Report>>(REPORTED_KEY, {});
+  const relative = new Intl.RelativeTimeFormat(LOCALE_INFO[locale].intl, { numeric: 'auto' });
+  let codes: PoolCode[] = [];
+
+  /* ---------- Feedback ---------- */
+  let toastTimer: number | undefined;
+  function showToast(text: string) {
+    toast.textContent = text;
+    toast.hidden = false;
+    window.clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(() => (toast.hidden = true), 2600);
+  }
+
+  function showMsg(el: HTMLElement, text: string, kind: '' | 'ok' | 'error' = '') {
+    el.className = kind ? `notice ${kind}` : 'notice';
+    el.textContent = text;
+    el.hidden = !text;
+  }
+
+  /* ---------- Library ---------- */
+  function ageText(item: PoolCode): string {
+    const age = ageOf(item.sharedAt);
+    return age === 'now' ? s.justNow : relative.format(age.value, age.unit);
+  }
+
+  function remember(code: string) {
+    if (tried.includes(code)) return;
+    tried.push(code);
+    savePref(TRIED_KEY, tried.slice(-300));
+  }
+
+  function report(code: string, result: Report) {
+    if (result !== 'copy' && reported[code]) return;
+    reportCode(code, result);
+    if (result !== 'copy') {
+      reported[code] = result;
+      savePref(REPORTED_KEY, reported);
+    }
+    track('muse_code_report', { result });
+  }
+
+  async function copyCode(code: string, card?: HTMLElement) {
+    if (!(await copyText(code))) return;
+    showToast(t(s.copied, { code }));
+    if (!tried.includes(code)) report(code, 'copy');
+    remember(code);
+    card?.classList.add('is-tried');
+  }
+
+  function cardFor(item: PoolCode): HTMLLIElement {
+    const li = document.createElement('li');
+    li.className = 'ml-card';
+    li.dataset.code = item.code;
+    if (tried.includes(item.code)) li.classList.add('is-tried');
+    if (reported[item.code] === 'dead') li.classList.add('is-dead');
+
+    const code = document.createElement('button');
+    code.type = 'button';
+    code.className = 'ml-code';
+    code.textContent = item.code;
+    code.setAttribute('aria-label', t(s.copyLabel, { code: item.code }));
+    code.addEventListener('click', () => copyCode(item.code, li));
+
+    const meta = document.createElement('div');
+    meta.className = 'ml-meta';
+    // Each part stays on one line, so a narrow card wraps only between parts
+    [ageText(item), t(s.copies, { n: item.served }), item.ok ? `✓ ${item.ok}` : '']
+      .filter(Boolean)
+      .forEach((text, i) => {
+        if (i) meta.append(' · ');
+        const part = document.createElement('span');
+        part.textContent = text;
+        meta.append(part);
+      });
+
+    const acts = document.createElement('div');
+    acts.className = 'ml-acts';
+    const ok = document.createElement('button');
+    const dead = document.createElement('button');
+    for (const [button, label, title, result] of [
+      [ok, '✓', s.okTitle, 'ok'],
+      [dead, '✕', s.deadTitle, 'dead'],
+    ] as const) {
+      button.type = 'button';
+      button.className = `ml-vote ml-vote-${result}`;
+      button.classList.toggle('is-chosen', reported[item.code] === result);
+      button.textContent = label;
+      button.title = title;
+      button.setAttribute('aria-label', `${item.code} ${title}`);
+      button.disabled = Boolean(reported[item.code]);
+    }
+    const onReport = (result: Report) => () => {
+      report(item.code, result);
+      ok.disabled = true;
+      dead.disabled = true;
+      (result === 'ok' ? ok : dead).classList.add('is-chosen');
+      li.classList.toggle('is-dead', result === 'dead');
+      showToast(s.thanks);
+    };
+    ok.addEventListener('click', onReport('ok'));
+    dead.addEventListener('click', onReport('dead'));
+    acts.append(ok, dead);
+
+    li.append(code, meta, acts);
+    return li;
+  }
+
+  function render() {
+    list.replaceChildren(...codes.map(cardFor));
+  }
+
+  async function load() {
+    countEl.textContent = s.loading;
+    refreshBtn.disabled = true;
+    try {
+      const library = await listLibrary();
+      codes = library.codes;
+      countEl.textContent = t(s.count, { n: library.live });
+      showMsg(msg, codes.length ? '' : s.empty);
+      render();
+    } catch {
+      countEl.textContent = '';
+      showMsg(msg, s.offline, 'error');
+    } finally {
+      refreshBtn.disabled = false;
+    }
+  }
+
+  randomBtn.addEventListener('click', () => {
+    const usable = codes.filter((c) => reported[c.code] !== 'dead');
+    const pick = pickCode(usable, tried);
+    if (!pick) {
+      showToast(s.noneLeft);
+      return;
+    }
+    const card = list.querySelector<HTMLElement>(`[data-code="${pick.code}"]`) ?? undefined;
+    copyCode(pick.code, card);
+    for (const el of list.querySelectorAll('.is-picked')) el.classList.remove('is-picked');
+    card?.classList.add('is-picked');
+    card?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    track('muse_code_random');
+  });
+
+  refreshBtn.addEventListener('click', load);
+
+  shareBtn.addEventListener('click', async () => {
+    const url = location.origin + location.pathname;
+    if (typeof navigator.share === 'function') {
+      try {
+        await navigator.share({ title: s.shareTitle, text: s.shareText, url });
+        track('share', { method: 'native', content_type: 'page' });
+      } catch {
+        /* the visitor closed the share sheet */
+      }
+      return;
+    }
+    if (await copyText(`${s.shareText} ${url}`, { track: false })) flashButton(shareBtn);
+  });
+
+  /* ---------- Sharing a code ---------- */
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const code = normalizeCode(codeIn.value);
+    if (!isValidCode(code)) {
+      showMsg(addMsg, s.invalid, 'error');
+      codeIn.focus();
+      return;
+    }
+    codeIn.value = code;
+    submitBtn.disabled = true;
+    try {
+      const result = await shareCode(code, performance.now() - shownAt, hpIn.value);
+      const text = { created: s.created, bumped: s.bumped, already: s.already, tooFast: s.tooFast, limited: s.limited, invalid: s.invalid }[result];
+      const good = result === 'created' || result === 'bumped' || result === 'already';
+      showMsg(addMsg, text, good ? 'ok' : 'error');
+      if (good) {
+        track('muse_code_share', { result });
+        remember(code);
+        await load();
+      }
+    } catch {
+      showMsg(addMsg, s.offline, 'error');
+    } finally {
+      submitBtn.disabled = false;
+    }
+  });
+
+  load();
+</script>

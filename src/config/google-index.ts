@@ -13,6 +13,9 @@
  */
 export const GOOGLE_INDEX: readonly string[] = [
   '/',
+  '/muse-invite-code/',
+  '/en/muse-invite-code/',
+  '/ja/muse-invite-code/',
   '/gift-exchange/',
   '/en/gift-exchange/',
   '/ja/gift-exchange/',
