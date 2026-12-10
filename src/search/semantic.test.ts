@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { LOCALES, type Locale } from '../i18n/locales';
+import type { Locale } from '../i18n/locales';
 import { toolsFor } from '../tools/registry';
 import { buildDoc, encode, parseVectors, rank, splitWords } from './semantic';
 
@@ -13,7 +13,9 @@ function setup(locale: Locale) {
   const docs = toolsFor(locale).map((t) => buildDoc(vectors, t.slug, [t.name, t.seoTitle, ...t.keywords, ...(phrases[t.slug] ?? [])]));
   return { vectors, phrases, top: (query: string) => rank(vectors, docs, query).slice(0, 5).map((r) => r.item) };
 }
-const search = Object.fromEntries(LOCALES.map((l) => [l, setup(l)])) as Record<Locale, ReturnType<typeof setup>>;
+// Locales with word vectors in src/search/data. Spanish has none yet, so its search stays keyword-only (see client.ts).
+const SEARCH_LOCALES: Locale[] = ['zh-TW', 'en', 'ja'];
+const search = Object.fromEntries(SEARCH_LOCALES.map((l) => [l, setup(l)])) as Record<Locale, ReturnType<typeof setup>>;
 
 // None of these share their wording with the tool's name.
 const CASES: [Locale, string, string][] = [
@@ -36,10 +38,10 @@ describe('search by meaning', () => {
   });
 
   it('returns nothing for text it cannot read', () => {
-    for (const locale of LOCALES) for (const query of ['', '   ', '123', '?!', 'ㄅㄆ', 'qzxv']) expect(search[locale].top(query)).toEqual([]);
+    for (const locale of SEARCH_LOCALES) for (const query of ['', '   ', '123', '?!', 'ㄅㄆ', 'qzxv']) expect(search[locale].top(query)).toEqual([]);
   });
 
-  it.each(LOCALES)('%s phrases belong to tools that exist', (locale) => {
+  it.each(SEARCH_LOCALES)('%s phrases belong to tools that exist', (locale) => {
     const slugs = toolsFor(locale).map((t) => t.slug);
     expect(Object.keys(search[locale].phrases).filter((slug) => !slugs.includes(slug))).toEqual([]);
   });

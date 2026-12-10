@@ -29,7 +29,11 @@ const waiting = new Set<() => void>();
 
 async function load(): Promise<void> {
   const locale = localeFromTag(document.documentElement.lang);
-  const [response, phrases] = await Promise.all([fetch(vectorUrls[`./data/${locale}.bin`]), phraseFiles[`./data/phrases.${locale}.json`]()]);
+  const url = vectorUrls[`./data/${locale}.bin`];
+  const loadPhrases = phraseFiles[`./data/phrases.${locale}.json`];
+  // A locale without word vectors (es so far) keeps keyword search only.
+  if (!url || !loadPhrases) throw new Error(`No search data for ${locale}`);
+  const [response, phrases] = await Promise.all([fetch(url), loadPhrases()]);
   if (!response.ok) throw new Error(`Search data: HTTP ${response.status}`);
   vectors = parseVectors(await response.arrayBuffer());
   docs = entries
