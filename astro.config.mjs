@@ -1,6 +1,9 @@
+import { writeFile } from 'node:fs/promises';
 import { defineConfig } from 'astro/config';
 import sitemap from '@astrojs/sitemap';
-import { isGoogleIndexable } from './src/config/google-index.ts';
+import { GOOGLE_RECRAWL_SITEMAP, googleRecrawlSitemap, isGoogleIndexable } from './src/config/google-index.ts';
+
+const SITE = 'https://tool.6yuwei.com';
 
 // Keep in sync with src/i18n/locales.ts (LOCALE_INFO[*].hreflang). zh-TW is the unprefixed default.
 const SITEMAP_LOCALES = { 'zh-TW': 'zh-TW', en: 'en', ja: 'ja' };
@@ -20,15 +23,34 @@ const sitemapOptions = {
   },
 };
 
+/** Writes /sitemap-google-recrawl.xml: the pages Google is told to skip, so it fetches them again. */
+const googleRecrawl = {
+  name: 'google-recrawl-sitemap',
+  hooks: {
+    'astro:build:done': async ({ dir, pages }) => {
+      const urls = pages
+        .map((p) => new URL(p.pathname, `${SITE}/`).href)
+        .filter((url) => sitemapOptions.filter(url));
+      await writeFile(new URL(GOOGLE_RECRAWL_SITEMAP, dir), googleRecrawlSitemap(urls));
+    },
+  },
+};
+
 export default defineConfig({
-  site: 'https://tool.6yuwei.com',
+  site: SITE,
   trailingSlash: 'always',
   build: { format: 'directory', inlineStylesheets: 'auto' },
   compressHTML: true,
   integrations: [
-    // /sitemap-index.xml (announced in robots.txt, submitted to Google): only pages Google may index.
-    sitemap({ ...sitemapOptions, filter: (page) => sitemapOptions.filter(page) && isGoogleIndexable(page) }),
+    // /sitemap-index.xml (announced in robots.txt, submitted to Google): the pages Google may index,
+    // plus the recrawl sitemap of the pages it is told to skip (see src/config/google-index.ts).
+    sitemap({
+      ...sitemapOptions,
+      filter: (page) => sitemapOptions.filter(page) && isGoogleIndexable(page),
+      customSitemaps: [`${SITE}/${GOOGLE_RECRAWL_SITEMAP}`],
+    }),
     // /sitemap-all-index.xml: every page, for Bing Webmaster Tools and other engines.
     sitemap({ ...sitemapOptions, filenameBase: 'sitemap-all' }),
+    googleRecrawl,
   ],
 });

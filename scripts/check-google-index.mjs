@@ -11,6 +11,8 @@ import { join, relative, sep } from 'node:path';
 
 const DIST = new URL('../dist/', import.meta.url).pathname;
 const SITE = 'https://tool.6yuwei.com';
+// Keep in sync with GOOGLE_RECRAWL_SITEMAP in src/config/google-index.ts.
+const RECRAWL = 'sitemap-google-recrawl.xml';
 const errors = [];
 const warnings = [];
 const fail = (msg) => errors.push(msg);
@@ -23,8 +25,8 @@ if (!existsSync(DIST)) {
 const read = (file) => readFileSync(join(DIST, file), 'utf8');
 const locs = (xml) => [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
 
-/** URLs listed by a sitemap index and its child sitemaps. */
-function sitemapUrls(indexFile) {
+/** URLs listed by a sitemap index and its child sitemaps, except the child named `skip`. */
+function sitemapUrls(indexFile, skip) {
   if (!existsSync(join(DIST, indexFile))) {
     fail(`${indexFile} is missing`);
     return new Set();
@@ -32,6 +34,7 @@ function sitemapUrls(indexFile) {
   const urls = new Set();
   for (const child of locs(read(indexFile))) {
     const file = new URL(child).pathname.slice(1);
+    if (file === skip) continue;
     if (!existsSync(join(DIST, file))) {
       fail(`${indexFile} lists ${child}, which is not in dist`);
       continue;
@@ -80,8 +83,23 @@ function inspect({ url, html }) {
   };
 }
 
-const googleSitemap = sitemapUrls('sitemap-index.xml');
+const googleSitemap = sitemapUrls('sitemap-index.xml', RECRAWL);
 const fullSitemap = sitemapUrls('sitemap-all-index.xml');
+
+// The recrawl sitemap: listed in the Google sitemap index, one <url> with a lastmod per skipped page.
+const recrawl = new Map();
+if (!locs(read('sitemap-index.xml')).includes(`${SITE}/${RECRAWL}`)) fail(`sitemap-index.xml does not list ${RECRAWL}`);
+if (!existsSync(join(DIST, RECRAWL))) fail(`${RECRAWL} is missing`);
+else {
+  for (const [, entry] of read(RECRAWL).matchAll(/<url>([\s\S]*?)<\/url>/g)) {
+    const loc = entry.match(/<loc>([^<]+)<\/loc>/)?.[1];
+    const lastmod = entry.match(/<lastmod>([^<]+)<\/lastmod>/)?.[1];
+    if (!loc) fail(`${RECRAWL} has a <url> without <loc>`);
+    else if (!/^\d{4}-\d{2}-\d{2}$/.test(lastmod ?? '')) fail(`${RECRAWL}: ${loc} has no lastmod date`);
+    else if (recrawl.has(loc)) fail(`${RECRAWL} lists ${loc} twice`);
+    else recrawl.set(loc, lastmod);
+  }
+}
 const all = pages().map(inspect);
 const byUrl = new Map(all.map((p) => [p.url, p]));
 const isNotFound = (p) => /\/404\/$/.test(p.url);
@@ -113,8 +131,10 @@ for (const p of site) {
       if (!target) fail(`${url}: hreflang points to ${href}, which is not built`);
       else if (!googleIndexable(target)) fail(`${url}: hreflang points to ${href}, which Google is told to skip`);
     }
-  } else if (googleSitemap.has(url)) {
-    fail(`${url}: Google is told to skip it, but it is in the Google sitemap`);
+    if (recrawl.has(url)) fail(`${url}: Google may index it, but it is in ${RECRAWL}`);
+  } else {
+    if (googleSitemap.has(url)) fail(`${url}: Google is told to skip it, but it is in the Google sitemap`);
+    if (googleSkipped(p) && !recrawl.has(url)) fail(`${url}: Google is told to skip it, but it is missing from ${RECRAWL}`);
   }
   if (!robotsNoindex(p) && !fullSitemap.has(url)) fail(`${url}: missing from the full sitemap`);
 
@@ -127,6 +147,11 @@ for (const p of site) {
   }
 }
 for (const url of fullSitemap) if (!byUrl.has(url)) fail(`full sitemap lists ${url}, which is not built`);
+for (const url of recrawl.keys()) {
+  const p = byUrl.get(url);
+  if (!p) fail(`${RECRAWL} lists ${url}, which is not built`);
+  else if (!googleSkipped(p)) fail(`${RECRAWL} lists ${url}, which has no googlebot noindex`);
+}
 
 // Internal links that resolve to nothing in dist.
 const exists = (path) => {
@@ -148,13 +173,14 @@ for (const [path, from] of broken) warnings.push(`link to ${path} has no file in
 const skipped = site.filter(googleSkipped);
 const byPrefix = {};
 for (const p of skipped) {
-  const [, first, second] = new URL(p.url).pathname.split('/');
-  const key = first === 'en' || first === 'ja' ? `${first} /${second}/` : `zh /${first}/`;
+  const [, first] = new URL(p.url).pathname.split('/');
+  const key = first === 'en' || first === 'ja' ? first : 'zh';
   byPrefix[key] = (byPrefix[key] ?? 0) + 1;
 }
 console.log(`pages built (without 404):     ${site.length}`);
 console.log(`Google sitemap (robots.txt):   ${googleSitemap.size}`);
 console.log(`full sitemap (Bing and others): ${fullSitemap.size}`);
+console.log(`Google recrawl sitemap:        ${recrawl.size}`);
 console.log(`googlebot noindex:             ${skipped.length}`, byPrefix);
 console.log(`robots noindex:                ${site.filter(robotsNoindex).length}`);
 for (const w of warnings) console.log(`warning: ${w}`);

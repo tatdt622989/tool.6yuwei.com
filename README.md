@@ -55,7 +55,8 @@ npm run preview
 - 內部連結：麵包屑、分類頁、側欄同類工具、「你可能也需要」相關工具。
 - 首頁有 `WebSite` + `SearchAction`（`/?q=` 會直接篩選工具）與 `ItemList`。
 - `@astrojs/sitemap` 產生兩份 sitemap：`/sitemap-index.xml` 只列 Google 可收錄的頁面，`/robots.txt` 指向它；`/sitemap-all-index.xml` 列出全部頁面，給 Bing Webmaster Tools 等其他搜尋引擎。
-- Google 收錄範圍集中在 `src/config/google-index.ts` 的 `GOOGLE_NOINDEX`（目前是 `/convert/` 與各語系 `/category/`）。列在裡面的頁面輸出 `<meta name="googlebot" content="noindex, follow">`，只有 Googlebot 會讀這個標籤，其他搜尋引擎照常收錄；頁面、網址與內部連結都不變。這些頁面不列入 `/sitemap-index.xml`，Google 可收錄頁面的 `hreflang` 也不會指向它們。
+- Google 收錄範圍是 `src/config/google-index.ts` 的白名單 `GOOGLE_INDEX`（完整路徑，含語系前綴）。不在名單上的頁面（包括新工具）輸出 `<meta name="googlebot" content="noindex, follow">`，只有 Googlebot 會讀這個標籤，其他搜尋引擎照常收錄；頁面、網址與內部連結都不變。這些頁面不列入 Google 用的 `sitemap-0.xml`，Google 可收錄頁面的 `hreflang` 也不會指向它們。新工具有人實際使用後，再加進名單。
+- `/sitemap-index.xml` 另外列出 `/sitemap-google-recrawl.xml`：所有被排除的頁面，`lastmod` 是開始 noindex 的日期，讓 Google 重新抓取、看到 noindex。Search Console 顯示這些頁面都在那之後被爬過，就可以拿掉（`customSitemaps` 與 astro.config.mjs 裡的 `googleRecrawl`）。
 - `npm run build && npm run check:index` 檢查 dist：兩份 sitemap、googlebot 標籤、canonical、hreflang 與 JSON-LD 彼此一致，並列出站內失效連結。Docker build 也會跑這一步，失敗就不產出映像檔。
 - 純靜態 HTML、無框架 runtime、系統字型，Core Web Vitals 友善。
 
