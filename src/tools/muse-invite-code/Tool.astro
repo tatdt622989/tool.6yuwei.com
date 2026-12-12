@@ -379,7 +379,7 @@ const s = pickStrings(i18n, locale);
 
   function report(code: string, result: Report) {
     if (result !== 'copy' && reported[code]) return;
-    reportCode(code, result);
+    reportCode(code, result).then((updated) => updated && showCounts(updated));
     if (result !== 'copy') {
       reported[code] = result;
       savePref(REPORTED_KEY, reported);
@@ -397,6 +397,28 @@ const s = pickStrings(i18n, locale);
     card.classList.remove('is-copied');
     void card.offsetWidth;
     card.classList.add('is-copied');
+  }
+
+  function fillMeta(meta: HTMLElement, item: PoolCode) {
+    meta.replaceChildren();
+    // Each part stays on one line, so a narrow card wraps only between parts
+    [ageText(item), t(s.copies, { n: item.served }), item.ok ? `✓ ${item.ok}` : '']
+      .filter(Boolean)
+      .forEach((text, i) => {
+        if (i) meta.append(' · ');
+        const part = document.createElement('span');
+        part.textContent = text;
+        meta.append(part);
+      });
+  }
+
+  /** Puts the counts from the server, everyone's copies and reports, on the code's card. */
+  function showCounts(item: PoolCode) {
+    const i = codes.findIndex((c) => c.code === item.code);
+    if (i < 0) return;
+    codes[i] = { ...codes[i], served: item.served, ok: item.ok, dead: item.dead };
+    const meta = list.querySelector<HTMLElement>(`[data-code="${item.code}"] .ml-meta`);
+    if (meta) fillMeta(meta, codes[i]);
   }
 
   function cardFor(item: PoolCode): HTMLLIElement {
@@ -429,15 +451,7 @@ const s = pickStrings(i18n, locale);
 
     const meta = document.createElement('div');
     meta.className = 'ml-meta';
-    // Each part stays on one line, so a narrow card wraps only between parts
-    [ageText(item), t(s.copies, { n: item.served }), item.ok ? `✓ ${item.ok}` : '']
-      .filter(Boolean)
-      .forEach((text, i) => {
-        if (i) meta.append(' · ');
-        const part = document.createElement('span');
-        part.textContent = text;
-        meta.append(part);
-      });
+    fillMeta(meta, item);
 
     const acts = document.createElement('div');
     acts.className = 'ml-acts';
@@ -475,7 +489,9 @@ const s = pickStrings(i18n, locale);
     list.replaceChildren(...codes.map(cardFor));
   }
 
+  let loadedAt = 0;
   async function load() {
+    loadedAt = Date.now();
     countEl.textContent = s.loading;
     refreshBtn.disabled = true;
     try {
@@ -492,6 +508,18 @@ const s = pickStrings(i18n, locale);
       refreshBtn.disabled = false;
     }
   }
+
+  // Back on the page after a while: bring other people's copies onto the cards, without reordering them
+  const COUNTS_AFTER_MS = 60_000;
+  document.addEventListener('visibilitychange', async () => {
+    if (document.hidden || !codes.length || Date.now() - loadedAt < COUNTS_AFTER_MS) return;
+    loadedAt = Date.now();
+    try {
+      (await listLibrary()).codes.forEach(showCounts);
+    } catch {
+      // Keep the counts already shown
+    }
+  });
 
   // Fetched ahead, so the click can copy at once: browsers only allow copying right after a tap
   let next: PoolCode | null = null;

@@ -68,12 +68,17 @@ export async function shareCode(code: string, elapsed: number, hp: string): Prom
   return data.created ? 'created' : data.bumped ? 'bumped' : 'already';
 }
 
-/** Fire and forget: a lost report only means one count less. */
-export function reportCode(code: string, result: Report): void {
-  fetch(`${BASE}${encodeURIComponent(code)}/report`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ result }),
-    keepalive: true,
-  }).catch(() => {});
+/** The code's counts after the report, from everyone's reports; null when it failed. A lost report only means one count less. */
+export async function reportCode(code: string, result: Report): Promise<PoolCode | null> {
+  try {
+    const res = await fetch(`${BASE}${encodeURIComponent(code)}/report`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ result }),
+      keepalive: true,
+    });
+    return res.ok ? ((await res.json()) as PoolCode) : null;
+  } catch {
+    return null;
+  }
 }
