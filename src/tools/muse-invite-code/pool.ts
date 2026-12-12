@@ -3,6 +3,8 @@
 const API = (import.meta.env.PUBLIC_CARD_PACK_API as string | undefined) || 'https://api.6yuwei.com';
 const BASE = `${API.replace(/\/$/, '')}/muse-codes/`;
 const TIMEOUT_MS = 8000;
+// The API takes at most this many codes to skip
+const MAX_SKIP = 30;
 
 export interface PoolCode {
   code: string;
@@ -23,6 +25,19 @@ export async function listLibrary(): Promise<Library> {
   const res = await fetch(BASE, { cache: 'no-store', signal: AbortSignal.timeout(TIMEOUT_MS) });
   if (!res.ok) throw new Error(`library ${res.status}`);
   return (await res.json()) as Library;
+}
+
+/** The code the pool offers next to someone who tried skip; null when none is left. Counts nothing. */
+export async function drawNext(skip: string[]): Promise<PoolCode | null> {
+  const res = await fetch(`${BASE}draw`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ skip: skip.slice(-MAX_SKIP) }),
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`draw ${res.status}`);
+  return (await res.json()) as PoolCode;
 }
 
 /** The small proof of work the API asks for: sha256("muse:<code>:<nonce>") starting with 000. */

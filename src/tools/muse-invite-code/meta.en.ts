@@ -37,7 +37,7 @@ export default defineTool({
       heading: 'How the library works',
       body: [
         'Old codes leave the list on their own. Each code works only 30 times, so popular codes run out fast: every card shows when the code was shared, how many times it was copied and how many people said it worked.',
-        'Tap ✗ to report a used-up or invalid code. Once 3 or more people report it and no more say it worked, it leaves the list. “Copy a random code” prefers codes copied the fewest times, so uses spread out.',
+        'Tap ✗ to report a used-up or invalid code. Once 3 or more people report it and no more say it worked, it leaves the list.',
       ],
     },
     {

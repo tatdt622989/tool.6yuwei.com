@@ -323,7 +323,7 @@ const s = pickStrings(i18n, locale);
   import { LOCALE_INFO } from '../../i18n/locales';
   import type { Strings } from './i18n';
   import { ageOf, isValidCode, normalizeCode, pickCode } from './logic';
-  import { listLibrary, reportCode, shareCode, type PoolCode, type Report } from './pool';
+  import { drawNext, listLibrary, reportCode, shareCode, type PoolCode, type Report } from './pool';
 
   const TRIED_KEY = 'muse-invite-code:tried';
   const REPORTED_KEY = 'muse-invite-code:reported';
@@ -484,6 +484,7 @@ const s = pickStrings(i18n, locale);
       countEl.textContent = t(s.count, { n: library.live });
       showMsg(msg, codes.length ? '' : s.empty);
       render();
+      fetchNext();
     } catch {
       countEl.textContent = '';
       showMsg(msg, s.offline, 'error');
@@ -492,15 +493,26 @@ const s = pickStrings(i18n, locale);
     }
   }
 
+  // Fetched ahead, so the click can copy at once: browsers only allow copying right after a tap
+  let next: PoolCode | null = null;
+  async function fetchNext() {
+    try {
+      next = await drawNext(tried);
+    } catch {
+      next = null;
+    }
+  }
+
   randomBtn.addEventListener('click', () => {
     const usable = codes.filter((c) => reported[c.code] !== 'dead');
-    const pick = pickCode(usable, tried);
+    const ahead = next && !tried.includes(next.code) && reported[next.code] !== 'dead' ? next : null;
+    const pick = ahead ?? pickCode(usable, tried);
     if (!pick) {
       showToast(s.noneLeft);
       return;
     }
     const card = list.querySelector<HTMLElement>(`[data-code="${pick.code}"]`) ?? undefined;
-    copyCode(pick.code, card);
+    copyCode(pick.code, card).then(fetchNext);
     for (const el of list.querySelectorAll('.is-picked')) el.classList.remove('is-picked');
     card?.classList.add('is-picked');
     card?.scrollIntoView({ block: 'center', behavior: 'smooth' });
