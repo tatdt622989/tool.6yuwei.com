@@ -1,0 +1,1405 @@
+---
+// zh-TW only: Taiwan Lottery's scratch-off games, so the strings are written in Chinese here and in the script.
+import Icon from '../../components/Icon.astro';
+import type { ToolProps } from '../../i18n/tool';
+import { findTool, toolPath } from '../registry';
+import { BUDGETS, DEFAULT_BUDGET, gameStats, toneOf } from './logic';
+import { DATA_SEASON, DEFAULT_GAME_ID, GAMES } from './games';
+
+type Props = ToolProps;
+const { locale = 'zh-TW' } = Astro.props;
+
+const rows = GAMES.map((game) => ({ game, stats: gameStats(game) }));
+const scratchCard = findTool('scratch-card', locale);
+const int = (n: number) => Math.round(n).toLocaleString('en-US');
+const pct = (v: number) => `${(v * 100).toFixed(v >= 0.995 ? 0 : 1)}%`;
+const wan = (n: number) => (n >= 10_000 ? `${(n / 10_000).toLocaleString('en-US')} 萬` : int(n));
+const COUNTS = [10, 100, 1_000, 10_000];
+const options = GAMES.map((g) => ({ id: g.id, label: `${int(g.price)} 元｜${g.name}` }));
+---
+
+<div class="tool so" data-tool="scratch-off-simulator">
+  <canvas class="so-confetti" id="so-confetti" aria-hidden="true"></canvas>
+
+  <p class="so-badge">
+    <Icon name="ShieldCheck" size={16} />
+    <span>純模擬：不是真的彩券，不能購買也不能兌獎。每張結果照台灣彩券公布的獎項張數隨機抽出。</span>
+  </p>
+
+  <div class="seg so-modes" role="radiogroup" aria-label="玩法">
+    <label><input type="radio" name="so-mode" value="challenge" checked /><span>紅包錢挑戰</span></label>
+    <label><input type="radio" name="so-mode" value="bulk" /><span>一次刮很多張</span></label>
+    <label><input type="radio" name="so-mode" value="top" /><span>刮到頭獎為止</span></label>
+  </div>
+
+  <!-- ---------- Red-envelope challenge ---------- -->
+  <section class="so-panel" id="so-challenge" data-mode="challenge">
+    <div class="so-start" id="so-start">
+      <p class="so-friend" id="so-friend" hidden></p>
+      <div class="field">
+        <span class="label" id="so-budget-label">拿多少紅包錢來刮</span>
+        <div class="seg" role="radiogroup" aria-labelledby="so-budget-label">
+          {
+            BUDGETS.map((b) => (
+              <label>
+                <input type="radio" name="so-budget" value={b} checked={b === DEFAULT_BUDGET} />
+                <span>{b >= 10_000 ? `${b / 10_000} 萬元` : `${int(b)} 元`}</span>
+              </label>
+            ))
+          }
+        </div>
+      </div>
+      <p class="hint">一張一張挑款式、用手指刮開。錢不夠再買或按「收手結算」就算總帳，看你剩多少、手氣贏過多少人，再把結果分享出去讓朋友挑戰。</p>
+      <button class="btn primary so-go" type="button" id="so-start-go">開始刮</button>
+    </div>
+
+    <div class="so-play" id="so-play" hidden>
+      <div class="so-hud">
+        <div><span class="so-hud-label">紅包錢剩</span><span class="so-hud-value" id="so-balance">0</span></div>
+        <div><span class="so-hud-label">已刮</span><span class="so-hud-value" id="so-count">0 張</span></div>
+        <div><span class="so-hud-label">最大一張</span><span class="so-hud-value" id="so-best">—</span></div>
+      </div>
+
+      <div class="so-picker" id="so-picker" role="radiogroup" aria-label="選一款刮刮樂">
+        {
+          GAMES.map((g) => (
+            <label class="so-chip" data-tone={toneOf(g.price)} data-price={g.price}>
+              <input type="radio" name="so-pick" value={g.id} checked={g.id === DEFAULT_GAME_ID} />
+              <span class="so-chip-price">{int(g.price)} 元</span>
+              <span class="so-chip-name">{g.name}</span>
+            </label>
+          ))
+        }
+      </div>
+
+      <div class="so-ticket" id="so-ticket" data-tone="gold">
+        <div class="so-ticket-top">
+          <span class="so-ticket-name" id="so-ticket-name"></span>
+          <span class="so-ticket-price" id="so-ticket-price"></span>
+        </div>
+        <div class="so-area">
+          <canvas class="so-canvas" id="so-canvas" role="img" aria-label="刮刮樂的塗層，用手指或滑鼠刮開"></canvas>
+          <div class="so-face" id="so-face" aria-hidden="true">
+            <div class="so-lucky-row">
+              <span class="so-tag">幸運號碼</span>
+              <span class="so-lucky" id="so-lucky"></span>
+            </div>
+            <div class="so-cells" id="so-cells"></div>
+          </div>
+          <div class="so-empty" id="so-empty">
+            <Icon name="Ticket" size={30} />
+            <span>選一款，按「買一張」</span>
+          </div>
+        </div>
+        <p class="so-rule">你的號碼對中任一個幸運號碼，就得到號碼下方的獎金</p>
+      </div>
+      <p class="so-verdict" id="so-verdict" aria-live="polite"></p>
+
+      <div class="so-actions">
+        <button class="btn primary so-buy" type="button" id="so-buy">買一張</button>
+        <button class="btn" type="button" id="so-reveal" disabled>直接刮開</button>
+        <button class="btn" type="button" id="so-ten">快速刮 10 張</button>
+        <button class="btn ghost" type="button" id="so-stop">收手結算</button>
+      </div>
+    </div>
+
+    <div class="so-end" id="so-end" hidden>
+      <div class="so-end-card">
+        <p class="so-end-kicker">紅包錢挑戰結果</p>
+        <p class="so-end-title" id="so-end-title"></p>
+        <p class="so-end-lead" id="so-end-lead"></p>
+        <p class="so-end-big" id="so-end-big"></p>
+        <p class="so-end-vs" id="so-end-vs" hidden></p>
+      </div>
+      <div class="stats">
+        <div class="stat"><span class="stat-value" id="so-end-won"></span><span class="stat-label">中回總額</span></div>
+        <div class="stat"><span class="stat-value" id="so-end-best"></span><span class="stat-label">最大一張</span></div>
+        <div class="stat"><span class="stat-value" id="so-end-luck"></span><span class="stat-label">手氣贏過的人</span></div>
+        <div class="stat"><span class="stat-value" id="so-end-expected"></span><span class="stat-label">照機率平均會剩</span></div>
+      </div>
+      <p class="hint" id="so-end-note"></p>
+      <div class="row">
+        <button class="btn primary" type="button" id="so-end-share"><Icon name="Share2" size={18} />分享到社群</button>
+        <button class="btn" type="button" id="so-again">再玩一次</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ---------- Many at once ---------- -->
+  <section class="so-panel" id="so-bulk" data-mode="bulk" hidden>
+    <div class="so-pair">
+      <div class="field">
+        <label for="so-bulk-game">哪一款</label>
+        <select id="so-bulk-game">
+          {options.map((o) => <option value={o.id} selected={o.id === DEFAULT_GAME_ID}>{o.label}</option>)}
+        </select>
+      </div>
+      <div class="field">
+        <span class="label" id="so-n-label">刮幾張</span>
+        <div class="seg" role="radiogroup" aria-labelledby="so-n-label">
+          {
+            COUNTS.map((n) => (
+              <label>
+                <input type="radio" name="so-n" value={n} checked={n === 100} />
+                <span>{int(n)}</span>
+              </label>
+            ))
+          }
+        </div>
+      </div>
+    </div>
+    <button class="btn primary so-go" type="button" id="so-bulk-go">一次刮開</button>
+    <div class="so-out" id="so-bulk-out" hidden>
+      <div class="result">
+        <div class="result-label" id="so-bulk-label"></div>
+        <div class="result-value" id="so-bulk-net"></div>
+      </div>
+      <div class="stats">
+        <div class="stat"><span class="stat-value" id="so-bulk-spent"></span><span class="stat-label">花了</span></div>
+        <div class="stat"><span class="stat-value" id="so-bulk-won"></span><span class="stat-label">中回</span></div>
+        <div class="stat"><span class="stat-value" id="so-bulk-wins"></span><span class="stat-label">中獎張數</span></div>
+        <div class="stat"><span class="stat-value" id="so-bulk-best"></span><span class="stat-label">最大一張</span></div>
+      </div>
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr><th>獎金</th><th class="num">你刮到</th><th class="num">照機率約</th></tr>
+          </thead>
+          <tbody id="so-bulk-rows"></tbody>
+        </table>
+      </div>
+      <div class="row">
+        <button class="btn primary" type="button" id="so-bulk-share"><Icon name="Share2" size={18} />分享到社群</button>
+        <button class="btn" type="button" id="so-bulk-again">再刮一次</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ---------- Until the top prize ---------- -->
+  <section class="so-panel" id="so-top" data-mode="top" hidden>
+    <div class="field">
+      <label for="so-top-game">哪一款</label>
+      <select id="so-top-game">
+        {options.map((o) => <option value={o.id} selected={o.id === DEFAULT_GAME_ID}>{o.label}</option>)}
+      </select>
+    </div>
+    <p class="hint" id="so-top-hint"></p>
+    <div class="row">
+      <button class="btn primary so-go" type="button" id="so-top-go">一直刮到中頭獎</button>
+      <button class="btn" type="button" id="so-top-stop" hidden>停下來</button>
+    </div>
+    <div class="so-out" id="so-top-out" hidden>
+      <div class="so-counter">
+        <span class="so-counter-value" id="so-top-count">0</span>
+        <span class="so-counter-label" id="so-top-status">張，還沒中頭獎</span>
+      </div>
+      <div class="stats">
+        <div class="stat"><span class="stat-value" id="so-top-spent"></span><span class="stat-label">花了</span></div>
+        <div class="stat"><span class="stat-value" id="so-top-won"></span><span class="stat-label">中回（含頭獎）</span></div>
+        <div class="stat"><span class="stat-value" id="so-top-net"></span><span class="stat-label">淨賺賠</span></div>
+      </div>
+      <p class="so-top-done" id="so-top-done" hidden></p>
+      <div class="row">
+        <button class="btn primary" type="button" id="so-top-share" hidden><Icon name="Share2" size={18} />分享到社群</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ---------- Odds of every game ---------- -->
+  <section class="so-odds">
+    <h2 class="so-odds-h">春節刮刮樂中獎率與期望值</h2>
+    <p class="hint so-odds-sub">{DATA_SEASON}上市的 {GAMES.length} 款，依售價排列。表格可以左右滑動。</p>
+    <div class="table-wrap">
+      <table class="table so-table">
+        <thead>
+          <tr>
+            <th>名稱</th>
+            <th class="num">售價</th>
+            <th class="num">中獎率</th>
+            <th class="num">至少回本</th>
+            <th class="num">100 元平均拿回</th>
+            <th class="num">頭獎</th>
+            <th class="num">頭獎機率</th>
+          </tr>
+        </thead>
+        <tbody>
+          {
+            rows.map(({ game, stats }) => (
+              <tr>
+                <td>{game.name}</td>
+                <td class="num">{int(game.price)}</td>
+                <td class="num">{pct(stats.winRate)}</td>
+                <td class="num">{pct(stats.breakEvenRate)}</td>
+                <td class="num">{stats.returnPer100.toFixed(1)} 元</td>
+                <td class="num">{wan(stats.topPrize)} × {stats.topCount}</td>
+                <td class="num">1 / {int(stats.topOneIn)}</td>
+              </tr>
+            ))
+          }
+        </tbody>
+      </table>
+    </div>
+    <p class="hint">
+      中獎率包含獎金比售價低的獎；「至少回本」只算獎金不低於售價的票。資料來自台灣彩券發行機構中國信託商業銀行的上市公告（2026 年 1 月 6 日、1 月 20
+      日、2 月 3 日上市的三波），這些款式都已下市。
+    </p>
+    {
+      scratchCard && (
+        <p class="so-cross">
+          想自己寫字、傳給朋友刮？試試 <a href={toolPath(scratchCard.slug, locale)}>{scratchCard.name}</a>。
+        </p>
+      )
+    }
+  </section>
+
+  <dialog class="so-dialog" id="so-dialog" aria-labelledby="so-dialog-h">
+    <div class="so-dialog-head">
+      <h2 id="so-dialog-h">分享到社群</h2>
+      <button class="btn ghost small" type="button" id="so-close" aria-label="關閉"><Icon name="X" size={18} /></button>
+    </div>
+    <img class="so-shot" id="so-shot" alt="" width="1080" height="1350" />
+    <div class="so-dialog-actions">
+      <button class="btn primary" type="button" id="so-share-native" hidden><Icon name="Share2" size={18} />分享</button>
+      <button class="btn" type="button" id="so-share-copy">複製文字和連結</button>
+      <button class="btn" type="button" id="so-share-save">存成圖片</button>
+    </div>
+    <p class="hint">IG 限時動態、Threads：先存圖再上傳，連結貼在文字裡。LINE、Facebook：按「分享」或貼上文字和連結。</p>
+  </dialog>
+</div>
+
+<script>
+  import { $, $$, copyText, downloadBlob, flashButton, loadPref, savePref } from '../../lib/client';
+  import { track as trackEvent } from '../../lib/analytics';
+  import { confetti } from '../birthday-candles/confetti';
+  import { ScratchLayer } from '../scratch-card/scratch';
+  import {
+    buyTicket,
+    canBuy,
+    cashOut,
+    cellMoney,
+    decodeChallengeLink,
+    encodeChallengeLink,
+    gameStats,
+    isBudget,
+    isOver,
+    luckPercentile,
+    makeRng,
+    normalizeChallenge,
+    rankOf,
+    Sampler,
+    scratchMany,
+    shortMoney,
+    startChallenge,
+    ticketFace,
+    toneOf,
+    TopRun,
+    DEFAULT_BUDGET,
+    type Challenge,
+    type ChallengeLink,
+    type Game,
+    type Rank,
+    type TicketFace,
+  } from './logic';
+  import { DEFAULT_GAME_ID, GAMES } from './games';
+  import type { ShareCardText } from './share';
+
+  const root = $<HTMLElement>('[data-tool="scratch-off-simulator"]');
+  const SAVE_KEY = 'scratch-off-simulator:challenge';
+  const CONFETTI = ['#e2343a', '#f6c453', '#ffdf8e', '#f0522e', '#b3141c'];
+  const NOTE = '純模擬・不是真的彩券・機率照 2026 春節檔公告';
+  const RANKS: Record<Rank, string> = {
+    god: '財神爺附身',
+    up: '小賺收工',
+    even: '不賺不賠',
+    half: '回本一半',
+    little: '只剩零頭',
+    broke: '紅包錢全刮光',
+  };
+  const LOSE_LINES = ['沒中。', '沒中，下一張的機率跟這張一模一樣。', '槓龜。', '沒中，彩券不會記得你輸了幾張。', '這張沒有獎。'];
+
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const rng = makeRng(crypto.getRandomValues(new Uint32Array(4)));
+  const byId = new Map(GAMES.map((g) => [g.id, g]));
+  const samplers = new Map(GAMES.map((g) => [g.id, new Sampler(g)]));
+  const maxPrize = Math.max(...GAMES.map((g) => g.prizes[0].amount));
+  const gameOf = (id: string): Game => byId.get(id) ?? byId.get(DEFAULT_GAME_ID)!;
+  /** 3,200 元 / 1.8 萬元 / 2,000 萬元 */
+  const money = (n: number) => {
+    const short = shortMoney(n);
+    return /[萬億]$/.test(short) ? `${short}元` : `${short} 元`;
+  };
+  const budgetText = (b: number) => money(b);
+  /** Averages are shown to the nearest 10: 「約 5,000 元」, not 4,999. */
+  const round10 = (n: number) => Math.round(n / 10) * 10;
+  const pageUrl = () => location.origin + location.pathname;
+
+  /* ---------- Confetti ---------- */
+
+  const confettiCanvas = $<HTMLCanvasElement>('#so-confetti', root);
+  let stopConfetti: (() => void) | null = null;
+  function celebrate() {
+    if (reducedMotion.matches) return;
+    stopConfetti?.();
+    stopConfetti = confetti(confettiCanvas, CONFETTI, 3600);
+  }
+
+  /* ---------- Modes ---------- */
+
+  const panels = $$<HTMLElement>('.so-panel', root);
+  for (const input of $$<HTMLInputElement>('input[name="so-mode"]', root)) {
+    input.addEventListener('change', () => {
+      for (const panel of panels) panel.hidden = panel.dataset.mode !== input.value;
+      if (input.value !== 'top') stopTop();
+    });
+  }
+
+  /* ---------- Share dialog ---------- */
+
+  const dialog = $<HTMLDialogElement>('#so-dialog', root);
+  const shot = $<HTMLImageElement>('#so-shot', root);
+  const nativeBtn = $<HTMLButtonElement>('#so-share-native', root);
+  const copyBtn = $<HTMLButtonElement>('#so-share-copy', root);
+  let share: { file: File; text: string; url: string; kind: string } | null = null;
+
+  async function openShare(kind: string, card: Omit<ShareCardText, 'note' | 'host' | 'font'>, text: string, url: string) {
+    const { drawShareCard } = await import('./share');
+    const canvas = drawShareCard({ ...card, note: NOTE, host: location.host, font: getComputedStyle(root).fontFamily });
+    const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/jpeg', 0.9));
+    if (!blob) return;
+    share = { file: new File([blob], `scratch-off-${kind}.jpg`, { type: blob.type }), text, url, kind };
+    if (shot.src) URL.revokeObjectURL(shot.src);
+    shot.src = URL.createObjectURL(blob);
+    shot.alt = text;
+    nativeBtn.hidden = typeof navigator.share !== 'function';
+    dialog.showModal();
+  }
+
+  $('#so-close', root).addEventListener('click', () => dialog.close());
+  dialog.addEventListener('click', (e) => e.target === dialog && dialog.close());
+  nativeBtn.addEventListener('click', () => {
+    if (!share) return;
+    const { file, text, url, kind } = share;
+    // Apps that take a picture often drop the separate link field, so the link goes in the text.
+    const withImage = { files: [file], text: `${text} ${url}` };
+    navigator
+      .share(navigator.canShare?.(withImage) ? withImage : { text, url })
+      .then(() => trackEvent('share', { method: 'native', content_type: kind }))
+      .catch(() => {});
+  });
+  copyBtn.addEventListener('click', async () => {
+    if (!share || !(await copyText(`${share.text} ${share.url}`, { track: false }))) return;
+    flashButton(copyBtn);
+    trackEvent('share', { method: 'copy', content_type: share.kind });
+  });
+  $('#so-share-save', root).addEventListener('click', () => {
+    if (!share) return;
+    downloadBlob(share.file, share.file.name);
+    trackEvent('share', { method: 'download', content_type: share.kind });
+  });
+
+  /* ---------- Red-envelope challenge ---------- */
+
+  const startEl = $('#so-start', root);
+  const playEl = $('#so-play', root);
+  const endEl = $('#so-end', root);
+  const friendEl = $('#so-friend', root);
+  const balanceEl = $('#so-balance', root);
+  const countEl = $('#so-count', root);
+  const bestEl = $('#so-best', root);
+  const ticketEl = $('#so-ticket', root);
+  const luckyEl = $('#so-lucky', root);
+  const cellsEl = $('#so-cells', root);
+  const emptyEl = $('#so-empty', root);
+  const verdictEl = $('#so-verdict', root);
+  const buyBtn = $<HTMLButtonElement>('#so-buy', root);
+  const revealBtn = $<HTMLButtonElement>('#so-reveal', root);
+  const tenBtn = $<HTMLButtonElement>('#so-ten', root);
+  const chips = $$<HTMLLabelElement>('.so-chip', root);
+
+  let state: Challenge | null = null;
+  /** The ticket on screen that has not been scratched open yet; its prize is already in state. */
+  let pending: { game: Game; prize: number } | null = null;
+  let shownBest = 0;
+  let streak = 0;
+  let friend: ChallengeLink | null = decodeChallengeLink(location.hash, maxPrize);
+  let endShare: { card: Omit<ShareCardText, 'note' | 'host' | 'font'>; text: string; url: string } | null = null;
+  let finishTimer = 0;
+
+  /** Money ran out: show the result after the last ticket has had a moment on screen. */
+  function finishSoon() {
+    window.clearTimeout(finishTimer);
+    finishTimer = window.setTimeout(finish, 1300);
+  }
+
+  const layer = new ScratchLayer({ canvas: $<HTMLCanvasElement>('#so-canvas', root), label: '刮開這裡', onReveal: () => settle() });
+
+  const picked = (): Game => gameOf($<HTMLInputElement>('input[name="so-pick"]:checked', root).value);
+  const budgetPicked = (): number => {
+    const v = Number($<HTMLInputElement>('input[name="so-budget"]:checked', root).value);
+    return isBudget(v) ? v : DEFAULT_BUDGET;
+  };
+
+  function save() {
+    savePref(SAVE_KEY, state && !isOver(state, GAMES) ? state : null);
+  }
+
+  function renderHud() {
+    if (!state) return;
+    const shown = state.balance - (pending?.prize ?? 0);
+    balanceEl.textContent = money(shown);
+    countEl.textContent = `${state.tickets} 張`;
+    bestEl.textContent = shownBest > 0 ? money(shownBest) : '—';
+    const game = picked();
+    // Before the first ticket the empty ticket shows the game that is picked.
+    if (!emptyEl.hidden) drawHeader(game);
+    for (const chip of chips) chip.classList.toggle('is-off', Number(chip.dataset.price) > shown);
+    buyBtn.textContent = `買一張（${game.price.toLocaleString('en-US')} 元）`;
+    buyBtn.disabled = pending !== null || shown < game.price;
+    revealBtn.disabled = pending === null;
+    // Quick ten first opens the ticket on screen, so its prize counts.
+    tenBtn.disabled = state.balance < game.price;
+  }
+
+  function drawHeader(game: Game) {
+    ticketEl.dataset.tone = toneOf(game.price);
+    $('#so-ticket-name', root).textContent = game.name;
+    $('#so-ticket-price', root).textContent = `${game.price.toLocaleString('en-US')} 元`;
+  }
+
+  function drawFace(game: Game, face: TicketFace) {
+    drawHeader(game);
+    luckyEl.replaceChildren(
+      ...face.lucky.map((n) => {
+        const b = document.createElement('b');
+        b.textContent = String(n);
+        return b;
+      }),
+    );
+    cellsEl.replaceChildren(
+      ...face.cells.map((c) => {
+        const cell = document.createElement('span');
+        cell.className = 'so-cell';
+        if (c.win) cell.dataset.win = '';
+        const num = document.createElement('b');
+        num.textContent = String(c.number);
+        const amt = document.createElement('small');
+        amt.textContent = cellMoney(c.amount);
+        cell.append(num, amt);
+        return cell;
+      }),
+    );
+    ticketEl.classList.remove('is-won');
+    emptyEl.hidden = true;
+  }
+
+  function showStart() {
+    stopConfetti?.();
+    startEl.hidden = false;
+    playEl.hidden = true;
+    endEl.hidden = true;
+    if (friend) {
+      friendEl.hidden = false;
+      friendEl.textContent = `朋友拿 ${budgetText(friend.budget)}紅包錢，刮了 ${friend.tickets} 張，最後剩 ${friend.balance.toLocaleString('en-US')} 元。用一樣的錢，你能剩更多嗎？`;
+      const input = root.querySelector<HTMLInputElement>(`input[name="so-budget"][value="${friend.budget}"]`);
+      if (input) input.checked = true;
+    } else {
+      friendEl.hidden = true;
+    }
+  }
+
+  function showPlay() {
+    startEl.hidden = true;
+    endEl.hidden = true;
+    playEl.hidden = false;
+    renderHud();
+  }
+
+  function start() {
+    window.clearTimeout(finishTimer);
+    state = startChallenge(budgetPicked());
+    pending = null;
+    shownBest = 0;
+    streak = 0;
+    verdictEl.textContent = '';
+    emptyEl.hidden = false;
+    luckyEl.replaceChildren();
+    cellsEl.replaceChildren();
+    layer.reset('gold', 55);
+    save();
+    showPlay();
+    trackEvent('scratch_start', { budget: state.budget, via: friend ? 'friend' : 'direct' });
+  }
+
+  function buy() {
+    if (!state || pending) return;
+    const game = picked();
+    if (!canBuy(state, game)) return;
+    const prize = samplers.get(game.id)!.draw(rng);
+    state = buyTicket(state, game, prize);
+    pending = { game, prize };
+    save();
+    drawFace(game, ticketFace(game, prize, rng));
+    layer.reset('gold', 55);
+    verdictEl.textContent = '用手指或滑鼠刮開塗層。';
+    renderHud();
+  }
+
+  /** The pending ticket has been scratched open. */
+  function settle() {
+    if (!state || !pending) return;
+    const { game, prize } = pending;
+    pending = null;
+    shownBest = Math.max(shownBest, prize);
+    if (prize === 0) {
+      streak++;
+      verdictEl.textContent = streak >= 5 ? `連續 ${streak} 張沒中。` : LOSE_LINES[Math.floor(rng() * LOSE_LINES.length)];
+    } else {
+      streak = 0;
+      ticketEl.classList.add('is-won');
+      for (const b of $$('.so-lucky b', root)) if ($$('.so-cell[data-win] b', root).some((w) => w.textContent === b.textContent)) b.dataset.win = '';
+      verdictEl.textContent =
+        prize < game.price
+          ? `中 ${money(prize)}，比票價少 ${money(game.price - prize)}。`
+          : prize === game.price
+            ? `中 ${money(prize)}，剛好回本。`
+            : `中 ${money(prize)}！`;
+      if (prize >= game.price * 10) celebrate();
+    }
+    renderHud();
+    if (isOver(state, GAMES)) finishSoon();
+  }
+
+  function quickTen() {
+    if (!state) return;
+    if (pending) layer.revealAll();
+    const game = picked();
+    let n = 0;
+    let wins = 0;
+    let won = 0;
+    let best = 0;
+    let last = 0;
+    while (n < 10 && canBuy(state, game)) {
+      const prize = samplers.get(game.id)!.draw(rng);
+      state = buyTicket(state, game, prize);
+      n++;
+      last = prize;
+      won += prize;
+      best = Math.max(best, prize);
+      if (prize > 0) wins++;
+      streak = prize === 0 ? streak + 1 : 0;
+    }
+    if (n === 0) return;
+    shownBest = Math.max(shownBest, best);
+    save();
+    drawFace(game, ticketFace(game, last, rng));
+    if (last > 0) ticketEl.classList.add('is-won');
+    layer.revealAll();
+    verdictEl.textContent = `快速刮 ${n} 張，花 ${money(n * game.price)}：中 ${wins} 張，共 ${money(won)}${best >= game.price * 10 ? `，最大一張 ${money(best)}！` : '。'}`;
+    if (best >= game.price * 10) celebrate();
+    renderHud();
+    if (isOver(state, GAMES)) finishSoon();
+  }
+
+  function finish() {
+    window.clearTimeout(finishTimer);
+    if (!state) return;
+    if (pending) layer.revealAll();
+    if (state.tickets === 0) {
+      state = null;
+      save();
+      showStart();
+      return;
+    }
+    if (!isOver(state, GAMES)) state = cashOut(state);
+    const s = state;
+    const runs = Math.max(200, Math.min(2000, Math.floor(2_000_000 / s.tickets)));
+    const luck = luckPercentile(s.bought, s.won, GAMES, rng, runs);
+    const luckPct = Math.round(luck * 100);
+    const rank = rankOf(s.budget, s.balance);
+    const title = RANKS[rank];
+    const lead = `拿 ${budgetText(s.budget)}紅包錢，刮了 ${s.tickets} 張`;
+    const big = s.balance > 0 ? `剩 ${money(s.balance)}` : '一毛不剩';
+    $('#so-end-title', root).textContent = title;
+    $('#so-end-lead', root).textContent = lead;
+    $('#so-end-big', root).textContent = big;
+    $('#so-end-won', root).textContent = money(s.won);
+    $('#so-end-best', root).textContent = s.best > 0 ? money(s.best) : '—';
+    $('#so-end-luck', root).textContent = `${luckPct}%`;
+    const expectedLeft = Math.max(0, round10(s.expected));
+    $('#so-end-expected', root).textContent = money(expectedLeft);
+    const lost = round10(s.budget - s.expected);
+    $('#so-end-note', root).textContent =
+      `「手氣贏過的人」是把你買的同樣 ${s.tickets} 張重新模擬 ${runs.toLocaleString('en-US')} 次，看有多少次中得比你少。照獎項結構，這些票平均會讓你少掉約 ${money(lost)}，` +
+      (s.balance >= s.expected ? '你這次比平均幸運。' : '你這次比平均倒楣一點。');
+
+    const vsEl = $('#so-end-vs', root);
+    let call = '你能剩更多嗎？';
+    if (friend && friend.budget === s.budget) {
+      vsEl.hidden = false;
+      const diff = s.balance - friend.balance;
+      vsEl.textContent =
+        diff > 0
+          ? `朋友剩 ${money(friend.balance)}，你多剩 ${money(diff)}，你贏了！`
+          : diff < 0
+            ? `朋友剩 ${money(friend.balance)}，你少了 ${money(-diff)}，這局朋友贏。`
+            : `你和朋友一樣剩 ${money(s.balance)}，平手。`;
+      call = diff > 0 ? '我贏過朋友了，換你' : '換你來挑戰';
+    } else {
+      vsEl.hidden = true;
+    }
+
+    const link: ChallengeLink = { budget: s.budget, balance: s.balance, tickets: s.tickets };
+    endShare = {
+      card: {
+        kicker: '刮刮樂模擬・紅包錢挑戰',
+        title,
+        lead,
+        big,
+        facts: [`中回 ${money(s.won)}`, `最大一張 ${s.best > 0 ? money(s.best) : '沒有'}`, `手氣贏過 ${luckPct}% 的人`, `平均會剩 ${money(expectedLeft)}`],
+        call,
+      },
+      text: `我拿 ${budgetText(s.budget)}紅包錢玩刮刮樂模擬，刮了 ${s.tickets} 張，${s.balance > 0 ? `剩 ${money(s.balance)}` : '全部刮光'}【${title}】，手氣贏過 ${luckPct}% 的人。用一樣的錢，你能剩更多嗎？`,
+      url: `${pageUrl()}#${encodeChallengeLink(link)}`,
+    };
+
+    playEl.hidden = true;
+    startEl.hidden = true;
+    endEl.hidden = false;
+    if (rank === 'god' || rank === 'up') celebrate();
+    trackEvent('scratch_end', { rank, tickets: s.tickets, budget: s.budget, method: s.cashedOut ? 'cashout' : 'broke' });
+    state = null;
+    save();
+    endEl.scrollIntoView({ block: 'nearest', behavior: reducedMotion.matches ? 'auto' : 'smooth' });
+  }
+
+  $('#so-start-go', root).addEventListener('click', start);
+  buyBtn.addEventListener('click', buy);
+  revealBtn.addEventListener('click', () => layer.revealAll());
+  tenBtn.addEventListener('click', quickTen);
+  $('#so-stop', root).addEventListener('click', finish);
+  $('#so-again', root).addEventListener('click', () => {
+    friend = null;
+    showStart();
+  });
+  $('#so-end-share', root).addEventListener('click', () => endShare && void openShare('challenge', endShare.card, endShare.text, endShare.url));
+  for (const input of $$<HTMLInputElement>('input[name="so-pick"]', root)) input.addEventListener('change', renderHud);
+
+  // A friend's link starts a fresh round with the same money; otherwise an unfinished round comes back.
+  const saved = normalizeChallenge(loadPref<unknown>(SAVE_KEY, null), GAMES);
+  if (friend) {
+    trackEvent('scratch_friend_open', { budget: friend.budget });
+    showStart();
+  } else if (saved && !isOver(saved, GAMES)) {
+    state = saved;
+    shownBest = saved.best;
+    showPlay();
+  } else {
+    showStart();
+  }
+  // Opening a friend's link in a tab that already shows the tool changes only the hash.
+  window.addEventListener('hashchange', () => {
+    const link = decodeChallengeLink(location.hash, maxPrize);
+    if (!link || state) return;
+    friend = link;
+    trackEvent('scratch_friend_open', { budget: link.budget });
+    showStart();
+  });
+
+  /* ---------- Many at once ---------- */
+
+  const bulkGame = $<HTMLSelectElement>('#so-bulk-game', root);
+  const bulkOut = $('#so-bulk-out', root);
+  let bulkShare: { card: Omit<ShareCardText, 'note' | 'host' | 'font'>; text: string } | null = null;
+
+  function runBulk() {
+    const game = gameOf(bulkGame.value);
+    const count = Number($<HTMLInputElement>('input[name="so-n"]:checked', root).value) || 100;
+    const t = scratchMany(game, count, rng);
+    const wins = t.tierCounts.reduce((a, b) => a + b, 0);
+    $('#so-bulk-label', root).textContent = `${game.name}，一次刮 ${count.toLocaleString('en-US')} 張`;
+    const netText = t.net >= 0 ? `淨賺 ${money(t.net)}` : `淨賠 ${money(-t.net)}`;
+    $('#so-bulk-net', root).textContent = netText;
+    $('#so-bulk-spent', root).textContent = money(t.spent);
+    $('#so-bulk-won', root).textContent = money(t.won);
+    $('#so-bulk-wins', root).textContent = `${wins.toLocaleString('en-US')} 張`;
+    $('#so-bulk-best', root).textContent = t.best > 0 ? money(t.best) : '—';
+    const expect = (n: number) => {
+      const v = (count * n) / game.tickets;
+      return v >= 10 ? Math.round(v).toLocaleString('en-US') : v >= 0.1 ? v.toFixed(1) : v.toPrecision(1);
+    };
+    const tierRows = game.prizes.map((p, i) => [money(p.amount), t.tierCounts[i].toLocaleString('en-US'), expect(p.count)]);
+    const misses = game.tickets - gameStats(game).winners;
+    tierRows.push(['沒中', (count - wins).toLocaleString('en-US'), expect(misses)]);
+    $('#so-bulk-rows', root).replaceChildren(
+      ...tierRows.map((cells) => {
+        const tr = document.createElement('tr');
+        cells.forEach((text, i) => {
+          const td = document.createElement('td');
+          td.textContent = text;
+          if (i > 0) td.className = 'num';
+          tr.append(td);
+        });
+        return tr;
+      }),
+    );
+    bulkOut.hidden = false;
+    if (t.best >= game.price * 100) celebrate();
+    bulkShare = {
+      card: {
+        kicker: '刮刮樂模擬・一次刮很多張',
+        title: game.name,
+        lead: `一口氣刮 ${count.toLocaleString('en-US')} 張`,
+        big: netText,
+        facts: [`花了 ${money(t.spent)}`, `中回 ${money(t.won)}`, `中獎 ${wins.toLocaleString('en-US')} 張`, `最大一張 ${t.best > 0 ? money(t.best) : '沒有'}`],
+        call: '你敢刮幾張？',
+      },
+      text: `我在刮刮樂模擬器一口氣刮了 ${count.toLocaleString('en-US')} 張「${game.name}」，花 ${money(t.spent)}，中回 ${money(t.won)}，${netText}。`,
+    };
+    trackEvent('scratch_bulk', { item_id: game.id, count });
+  }
+
+  $('#so-bulk-go', root).addEventListener('click', runBulk);
+  $('#so-bulk-again', root).addEventListener('click', runBulk);
+  $('#so-bulk-share', root).addEventListener('click', () => bulkShare && void openShare('bulk', bulkShare.card, bulkShare.text, pageUrl()));
+
+  /* ---------- Until the top prize ---------- */
+
+  const topGame = $<HTMLSelectElement>('#so-top-game', root);
+  const topGo = $<HTMLButtonElement>('#so-top-go', root);
+  const topStop = $<HTMLButtonElement>('#so-top-stop', root);
+  const topShareBtn = $<HTMLButtonElement>('#so-top-share', root);
+  let topRun: TopRun | null = null;
+  let topFrame = 0;
+  let topStart = 0;
+  /** Tickets scratched after t seconds: A·(e^(k·t) − 1), about 36,000 after 1 s, a million after 3 s and ten million after 4.5 s. */
+  const TOP_A = 10_000;
+  const TOP_K = Math.LN10 / 1.5;
+  /** Most tickets one frame draws, so a slow frame never freezes the page. */
+  const TOP_FRAME_MAX = 400_000;
+
+  function topHint() {
+    const game = gameOf(topGame.value);
+    const s = gameStats(game);
+    $('#so-top-hint', root).textContent = `頭獎 ${money(s.topPrize)}，整批 ${game.tickets.toLocaleString('en-US')} 張裡只有 ${s.topCount} 張，平均每 ${Math.round(s.topOneIn).toLocaleString('en-US')} 張才有一張。`;
+  }
+
+  function renderTop() {
+    if (!topRun) return;
+    const t = topRun.tally;
+    $('#so-top-count', root).textContent = t.tickets.toLocaleString('en-US');
+    $('#so-top-spent', root).textContent = money(t.spent);
+    $('#so-top-won', root).textContent = money(t.won);
+    $('#so-top-net', root).textContent = t.net >= 0 ? `+${money(t.net)}` : `-${money(-t.net)}`;
+  }
+
+  function tickTop() {
+    if (!topRun) return;
+    // Paced by time, not frames: a background tab gets few frames, and each one catches up.
+    const elapsed = (performance.now() - topStart) / 1000;
+    const target = Math.floor(TOP_A * (Math.exp(TOP_K * elapsed) - 1));
+    const done = topRun.step(rng, Math.max(1, Math.min(TOP_FRAME_MAX, target - topRun.tally.tickets)));
+    renderTop();
+    if (done) endTop(true);
+    else topFrame = requestAnimationFrame(tickTop);
+  }
+
+  function endTop(hit: boolean) {
+    cancelAnimationFrame(topFrame);
+    topFrame = 0;
+    topGo.disabled = false;
+    topStop.hidden = true;
+    if (!topRun) return;
+    const game = topRun.game;
+    const t = topRun.tally;
+    const s = gameStats(game);
+    const doneEl = $('#so-top-done', root);
+    doneEl.hidden = false;
+    $('#so-top-status', root).textContent = hit ? '張，中頭獎了！' : '張，還沒中頭獎';
+    doneEl.textContent = hit
+      ? `第 ${t.tickets.toLocaleString('en-US')} 張中了 ${money(s.topPrize)}。一路刮下來花了 ${money(t.spent)}，連頭獎在內中回 ${money(t.won)}，${t.net >= 0 ? `淨賺 ${money(t.net)}` : `還是淨賠 ${money(-t.net)}`}。`
+      : `刮了 ${t.tickets.toLocaleString('en-US')} 張還沒中頭獎，已經花了 ${money(t.spent)}。`;
+    topShareBtn.hidden = false;
+    if (hit) celebrate();
+  }
+
+  function stopTop() {
+    if (topFrame) endTop(false);
+  }
+
+  topGo.addEventListener('click', () => {
+    const game = gameOf(topGame.value);
+    topRun = new TopRun(game);
+    topStart = performance.now();
+    $('#so-top-out', root).hidden = false;
+    $('#so-top-done', root).hidden = true;
+    $('#so-top-status', root).textContent = '張，還沒中頭獎';
+    topShareBtn.hidden = true;
+    topGo.disabled = true;
+    trackEvent('scratch_top', { item_id: game.id });
+    if (reducedMotion.matches) {
+      while (!topRun.step(rng, 1_000_000));
+      renderTop();
+      endTop(true);
+      return;
+    }
+    topStop.hidden = false;
+    topFrame = requestAnimationFrame(tickTop);
+  });
+  topStop.addEventListener('click', stopTop);
+  topGame.addEventListener('change', topHint);
+  topShareBtn.addEventListener('click', () => {
+    if (!topRun) return;
+    const game = topRun.game;
+    const t = topRun.tally;
+    const hit = t.tierCounts[0] > 0;
+    const s = gameStats(game);
+    const n = t.tickets.toLocaleString('en-US');
+    void openShare(
+      'top',
+      {
+        kicker: '刮刮樂模擬・刮到頭獎為止',
+        title: game.name,
+        lead: hit ? `第 ${n} 張才中頭獎` : `刮了 ${n} 張還沒中頭獎`,
+        big: `花了 ${money(t.spent)}`,
+        facts: [`中回 ${money(t.won)}`, t.net >= 0 ? `淨賺 ${money(t.net)}` : `淨賠 ${money(-t.net)}`, `頭獎 ${money(s.topPrize)}`, `平均 ${Math.round(s.topOneIn).toLocaleString('en-US')} 張一個`],
+        call: '你猜你要刮幾張？',
+      },
+      hit
+        ? `刮刮樂模擬「${game.name}」一路刮到頭獎：第 ${n} 張才中，花了 ${money(t.spent)}。你猜你要刮幾張？`
+        : `刮刮樂模擬「${game.name}」刮了 ${n} 張還沒中頭獎，已經花了 ${money(t.spent)}。`,
+      pageUrl(),
+    );
+  });
+  topHint();
+</script>
+
+<style>
+  .so {
+    --so-red: #b3141c;
+    --so-red-deep: #7a0b12;
+    --so-gold: #f6c453;
+    --so-cream: #fff6e0;
+  }
+  [data-tool='scratch-off-simulator'] .so-confetti {
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+  .so-badge {
+    display: flex;
+    gap: 8px;
+    align-items: flex-start;
+    margin: 0;
+    padding: 10px 14px;
+    font-size: 14px;
+    color: var(--text-2);
+    background: var(--surface-2);
+    border-radius: var(--radius-sm);
+  }
+  .so-badge :global(svg) {
+    flex: none;
+    margin-top: 2px;
+    color: var(--success);
+  }
+  .so-modes {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    justify-self: stretch;
+  }
+  @media (min-width: 640px) {
+    .so-modes {
+      justify-self: start;
+      grid-template-columns: repeat(3, auto);
+    }
+  }
+  .so-modes span {
+    padding: 7px 6px;
+    text-align: center;
+    white-space: nowrap;
+  }
+  .so-panel,
+  .so-start,
+  .so-play,
+  .so-end,
+  .so-out {
+    display: grid;
+    gap: 16px;
+  }
+  .so-panel[hidden],
+  .so-start[hidden],
+  .so-play[hidden],
+  .so-end[hidden],
+  .so-out[hidden] {
+    display: none;
+  }
+  .so-go {
+    justify-self: start;
+    min-width: 160px;
+  }
+  .so-friend {
+    margin: 0;
+    padding: 12px 16px;
+    font-weight: 600;
+    color: var(--so-red-deep);
+    background: #fff1e6;
+    border: 1px solid #f6c9a8;
+    border-radius: var(--radius-sm);
+  }
+  .so-pair {
+    display: grid;
+    gap: 16px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  @media (min-width: 720px) {
+    .so-pair {
+      grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    }
+  }
+
+  /* ---------- HUD and picker ---------- */
+  .so-hud {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .so-hud > div {
+    display: grid;
+    gap: 2px;
+    padding: 10px 12px;
+    background: linear-gradient(160deg, var(--so-red), var(--so-red-deep));
+    border-radius: var(--radius-sm);
+    color: var(--so-cream);
+    container-type: inline-size;
+  }
+  .so-hud-label {
+    font-size: 12px;
+    opacity: 0.85;
+  }
+  .so-hud-value {
+    font-size: clamp(14px, 14cqi, 22px);
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    color: var(--so-gold);
+    white-space: nowrap;
+  }
+  .so-picker {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    padding: 2px 2px 8px;
+    scroll-snap-type: x proximity;
+    -webkit-overflow-scrolling: touch;
+  }
+  .so-chip {
+    flex: none;
+    display: grid;
+    gap: 1px;
+    min-width: 120px;
+    padding: 8px 12px;
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    border-radius: 10px;
+    cursor: pointer;
+    scroll-snap-align: start;
+  }
+  .so-chip input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .so-chip-price {
+    font-size: 15px;
+    font-weight: 800;
+    color: var(--tone, var(--so-red));
+  }
+  .so-chip-name {
+    font-size: 13px;
+    color: var(--text-2);
+    white-space: nowrap;
+  }
+  .so-chip:has(input:checked) {
+    border-color: var(--tone, var(--so-red));
+    box-shadow: 0 0 0 2px color-mix(in oklab, var(--tone, var(--so-red)) 35%, transparent);
+  }
+  .so-chip:has(input:focus-visible) {
+    box-shadow: var(--focus);
+  }
+  .so-chip.is-off {
+    opacity: 0.45;
+  }
+
+  /* ---------- Ticket ---------- */
+  [data-tone='gold'] {
+    --tone: #b07a12;
+    --t1: #c8102e;
+    --t2: #7d0a1a;
+  }
+  [data-tone='red'] {
+    --tone: #c8102e;
+    --t1: #e0303c;
+    --t2: #8e0f1d;
+  }
+  [data-tone='jade'] {
+    --tone: #0f7a5a;
+    --t1: #17936c;
+    --t2: #0b4f3b;
+  }
+  [data-tone='violet'] {
+    --tone: #6a3fb5;
+    --t1: #7d52c7;
+    --t2: #44247f;
+  }
+  [data-tone='orange'] {
+    --tone: #d4621a;
+    --t1: #ee7d2b;
+    --t2: #a2440c;
+  }
+  [data-tone='rose'] {
+    --tone: #c93a6a;
+    --t1: #e45386;
+    --t2: #96204a;
+  }
+  .so-ticket {
+    position: relative;
+    display: grid;
+    gap: 12px;
+    width: 100%;
+    max-width: 520px;
+    justify-self: center;
+    padding: 16px;
+    color: var(--so-cream);
+    background:
+      radial-gradient(circle at 12% 18%, rgb(255 255 255 / 0.12) 0 18px, transparent 19px),
+      radial-gradient(circle at 88% 82%, rgb(255 255 255 / 0.1) 0 26px, transparent 27px),
+      linear-gradient(155deg, var(--t1), var(--t2));
+    border: 3px solid var(--so-gold);
+    border-radius: 18px;
+    box-shadow:
+      inset 0 0 0 3px var(--t2),
+      inset 0 0 0 5px color-mix(in oklab, var(--so-gold) 60%, transparent),
+      var(--shadow-lg);
+  }
+  .so-ticket.is-won {
+    animation: so-pop 0.55s ease-out;
+  }
+  @keyframes so-pop {
+    40% {
+      transform: scale(1.03);
+    }
+  }
+  .so-ticket-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+  }
+  .so-ticket-name {
+    font-family: var(--display);
+    font-size: clamp(20px, 5.4vw, 26px);
+    font-weight: 900;
+    color: var(--so-gold);
+    text-shadow: 0 2px 0 rgb(0 0 0 / 0.25);
+  }
+  .so-ticket-price {
+    flex: none;
+    padding: 2px 10px;
+    font-size: 14px;
+    font-weight: 800;
+    color: var(--t2);
+    background: var(--so-gold);
+    border-radius: 999px;
+  }
+  .so-area {
+    position: relative;
+    min-height: 200px;
+    border-radius: 12px;
+    background: var(--so-cream);
+    overflow: hidden;
+  }
+  .so-canvas {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+    cursor: grab;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+    transition: opacity 0.5s ease;
+  }
+  .so-canvas.is-gone {
+    opacity: 0;
+    pointer-events: none;
+  }
+  /* The numbers stay hidden until the coating has been painted over them. */
+  .so-canvas:not([data-painted]) + .so-face {
+    visibility: hidden;
+  }
+  .so-face {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    gap: 10px;
+    padding: 14px;
+    color: #3d1d06;
+    /* A drag that keeps going after the coating is gone must not select the numbers. */
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .so-lucky-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+  }
+  .so-tag {
+    font-size: 13px;
+    font-weight: 800;
+    color: var(--t2);
+  }
+  .so-lucky {
+    display: flex;
+    gap: 8px;
+  }
+  .so-lucky :global(b),
+  .so-cell :global(b) {
+    display: grid;
+    place-items: center;
+    font-variant-numeric: tabular-nums;
+  }
+  .so-lucky :global(b) {
+    width: 46px;
+    height: 46px;
+    font-size: 22px;
+    color: var(--so-cream);
+    background: var(--t1);
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 3px var(--so-gold);
+  }
+  .so-lucky :global(b[data-win]) {
+    background: var(--so-gold);
+    color: var(--t2);
+  }
+  .so-cells {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .so-cells :global(.so-cell) {
+    display: grid;
+    justify-items: center;
+    gap: 0;
+    padding: 6px 2px;
+    background: #fff;
+    border: 1px dashed color-mix(in oklab, var(--t2) 30%, transparent);
+    border-radius: 8px;
+  }
+  .so-cells :global(.so-cell b) {
+    font-size: 20px;
+    line-height: 1.2;
+  }
+  .so-cells :global(.so-cell small) {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--text-2);
+    white-space: nowrap;
+  }
+  .so-ticket.is-won :global(.so-cell[data-win]) {
+    background: var(--so-gold);
+    border: 2px solid var(--t2);
+  }
+  .so-ticket.is-won :global(.so-cell[data-win] small) {
+    color: var(--t2);
+  }
+  .so-empty {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 8px;
+    font-weight: 700;
+    color: var(--t2);
+    background: var(--so-cream);
+  }
+  .so-empty[hidden] {
+    display: none;
+  }
+  .so-rule {
+    margin: 0;
+    font-size: 12px;
+    text-align: center;
+    opacity: 0.9;
+  }
+  .so-verdict {
+    min-height: 1.5em;
+    margin: 0;
+    font-size: 18px;
+    font-weight: 800;
+    text-align: center;
+  }
+  .so-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+  }
+  .so-buy {
+    min-width: 180px;
+  }
+
+  /* ---------- Result ---------- */
+  .so-end-card {
+    display: grid;
+    gap: 6px;
+    justify-items: center;
+    padding: 24px 18px;
+    text-align: center;
+    color: var(--so-cream);
+    background: radial-gradient(circle at 50% 30%, #d8262e, var(--so-red) 55%, var(--so-red-deep));
+    border: 3px solid var(--so-gold);
+    border-radius: 18px;
+  }
+  .so-end-card p {
+    margin: 0;
+  }
+  .so-end-kicker {
+    padding: 2px 12px;
+    font-size: 13px;
+    font-weight: 800;
+    color: var(--so-red-deep);
+    background: var(--so-gold);
+    border-radius: 999px;
+  }
+  .so-end-title {
+    font-family: var(--display);
+    font-size: clamp(30px, 8vw, 44px);
+    font-weight: 900;
+    color: var(--so-gold);
+  }
+  .so-end-lead {
+    font-weight: 600;
+  }
+  .so-end-big {
+    padding: 6px 20px;
+    font-size: clamp(26px, 7vw, 38px);
+    font-weight: 900;
+    color: var(--so-red);
+    background: var(--so-cream);
+    border-radius: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+  .so-end-vs {
+    font-weight: 700;
+    color: var(--so-gold);
+  }
+  .so-counter {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 8px;
+  }
+  .so-counter-value {
+    font-family: var(--display);
+    font-size: clamp(34px, 10vw, 52px);
+    font-weight: 900;
+    font-variant-numeric: tabular-nums;
+    color: var(--so-red);
+  }
+  .so-counter-label {
+    font-weight: 700;
+    color: var(--text-2);
+  }
+  .so-top-done {
+    margin: 0;
+    font-weight: 700;
+  }
+
+  /* ---------- Odds table ---------- */
+  .so-odds {
+    display: grid;
+    gap: 10px;
+    margin-top: 8px;
+  }
+  .so-odds-h {
+    margin: 0;
+    font-size: 18px;
+    text-wrap: balance;
+  }
+  .so-odds-sub {
+    margin: -6px 0 0;
+  }
+  .so-table td:first-child {
+    white-space: nowrap;
+    font-weight: 600;
+  }
+  .so-table td,
+  .so-table th {
+    white-space: nowrap;
+  }
+  .so-cross {
+    margin: 0;
+    font-size: 14px;
+  }
+
+  /* ---------- Share dialog ---------- */
+  .so-dialog {
+    width: min(440px, calc(100vw - 24px));
+    max-height: calc(100dvh - 24px);
+    padding: 16px;
+    border: 0;
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-lg);
+  }
+  .so-dialog::backdrop {
+    background: rgb(15 17 24 / 0.6);
+  }
+  .so-dialog[open] {
+    display: grid;
+    gap: 12px;
+  }
+  .so-dialog-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .so-dialog-head h2 {
+    margin: 0;
+    font-size: 18px;
+  }
+  .so-shot {
+    width: 100%;
+    height: auto;
+    max-height: 52dvh;
+    object-fit: contain;
+    border-radius: var(--radius-sm);
+    background: var(--surface-2);
+  }
+  .so-dialog-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .so-dialog-actions .btn {
+    flex: 1 1 auto;
+  }
+  .so-dialog .hint {
+    margin: 0;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .so-canvas {
+      transition: none;
+    }
+    .so-ticket.is-won {
+      animation: none;
+    }
+  }
+</style>

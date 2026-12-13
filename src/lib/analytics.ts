@@ -45,6 +45,11 @@
 // gacha_friend_link (someone landed on a shared result; count = cards shown), gacha_sound (on = true | false) and
 // gacha_motion (a phone was asked for gyroscope tilt; granted = true | false).
 
+// scratch-off-simulator sends scratch_start (a red-envelope round began; budget, via = direct | friend), scratch_end
+// (it was settled; rank, tickets, budget, method = cashout | broke), scratch_bulk (many tickets at once; item_id = game,
+// count), scratch_top (a run until the top prize; item_id = game), scratch_friend_open (someone opened a friend's #sr=
+// result) and share (content_type = challenge | bulk | top, method = native | copy | download) for the result picture.
+
 // crush-simulator sends press_run (the press started; method = single | mix | duel, items = how many things), and
 // share (content_type = teaser, method = native | copy) for the picture that asks friends to guess.
 

@@ -157,7 +157,7 @@ const manifest = localePath(locale, '/manifest.webmanifest');
               });
               // Links a tool makes for friends (a scratch card, an invite, a card pack) keep their data after
               // #key=. They count as friend-share / referral, unless the link has its own tags (Shorts do).
-              if (!utm.has('utm_source') && /^#(card|gift|hb|won|amida|p|s)=/.test(location.hash)) {
+              if (!utm.has('utm_source') && /^#(card|gift|hb|won|amida|p|s|sr)=/.test(location.hash)) {
                 utm.set('utm_source', 'friend-share');
                 utm.set('utm_medium', 'referral');
               }
