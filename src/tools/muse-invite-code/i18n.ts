@@ -25,6 +25,7 @@ export interface Strings {
     already: string;
     tooFast: string;
     limited: string;
+    full: string;
     copied: string;
     noneLeft: string;
     thanks: string;
@@ -62,6 +63,7 @@ export default defineToolI18n<Strings>({
       already: '你的邀請碼已經在邀請碼庫裡了（6 小時內只能置頂一次）。',
       tooFast: '送出太快了，請再按一次。',
       limited: '分享次數太多了，請稍後再試。',
+      full: '這組邀請碼已經被複製 30 次，也就是 Muse 的使用上限，所以不會再放進邀請碼庫。',
       copied: '已複製 {code}，到 Muse 的「設定」兌換',
       noneLeft: '每一組你都試過了，按「重新整理」看看有沒有新的。',
       thanks: '謝謝回報！',
@@ -97,6 +99,7 @@ export default defineToolI18n<Strings>({
       already: 'Your code is already in the library (it can move back to the top once every 6 hours).',
       tooFast: 'That was too fast. Please press Share again.',
       limited: 'Too many shares from your network. Please try again later.',
+      full: 'This code has already been copied 30 times, the most Muse allows, so it stays out of the library.',
       copied: 'Copied {code}. Redeem it in Muse Settings',
       noneLeft: 'You have tried every code. Press Refresh to look for new ones.',
       thanks: 'Thanks for reporting!',
@@ -132,6 +135,7 @@ export default defineToolI18n<Strings>({
       already: 'あなたのコードはすでに一覧にあります（一番上に戻せるのは 6 時間に 1 回です）。',
       tooFast: '送信が早すぎました。もう一度「シェア」を押してください。',
       limited: 'シェアの回数が多すぎます。しばらくしてからお試しください。',
+      full: 'このコードはすでに 30 回コピーされていて、Muse の上限に達しているため、一覧には載せません。',
       copied: '{code} をコピーしました。Muse の［設定］で入力',
       noneLeft: 'すべてのコードを試しました。「更新」で新しいコードを探してください。',
       thanks: '報告ありがとうございます！',

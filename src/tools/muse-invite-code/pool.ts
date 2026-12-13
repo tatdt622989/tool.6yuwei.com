@@ -5,6 +5,8 @@ const BASE = `${API.replace(/\/$/, '')}/muse-codes/`;
 const TIMEOUT_MS = 8000;
 // The API takes at most this many codes to skip
 const MAX_SKIP = 30;
+// Muse takes a code at most this many times; the library stops offering it after that many copies
+export const MAX_COPIES = 30;
 
 export interface PoolCode {
   code: string;
@@ -51,7 +53,7 @@ async function solve(code: string): Promise<number> {
   throw new Error('no proof');
 }
 
-export type ShareResult = 'created' | 'bumped' | 'already' | 'tooFast' | 'invalid' | 'limited';
+export type ShareResult = 'created' | 'bumped' | 'already' | 'full' | 'tooFast' | 'invalid' | 'limited';
 
 export async function shareCode(code: string, elapsed: number, hp: string): Promise<ShareResult> {
   const nonce = await solve(code);
@@ -62,9 +64,10 @@ export async function shareCode(code: string, elapsed: number, hp: string): Prom
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
   if (res.status === 429) return 'limited';
-  const data = (await res.json().catch(() => ({}))) as { created?: boolean; bumped?: boolean; error?: string };
+  const data = (await res.json().catch(() => ({}))) as { created?: boolean; bumped?: boolean; full?: boolean; error?: string };
   if (res.status === 400) return data.error === 'too fast' ? 'tooFast' : 'invalid';
   if (!res.ok) throw new Error(`share ${res.status}`);
+  if (data.full) return 'full';
   return data.created ? 'created' : data.bumped ? 'bumped' : 'already';
 }
 

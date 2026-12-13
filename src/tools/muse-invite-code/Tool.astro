@@ -323,7 +323,7 @@ const s = pickStrings(i18n, locale);
   import { LOCALE_INFO } from '../../i18n/locales';
   import type { Strings } from './i18n';
   import { ageOf, isValidCode, normalizeCode, pickCode } from './logic';
-  import { drawNext, listLibrary, reportCode, shareCode, type PoolCode, type Report } from './pool';
+  import { MAX_COPIES, drawNext, listLibrary, reportCode, shareCode, type PoolCode, type Report } from './pool';
 
   const TRIED_KEY = 'muse-invite-code:tried';
   const REPORTED_KEY = 'muse-invite-code:reported';
@@ -417,7 +417,10 @@ const s = pickStrings(i18n, locale);
     const i = codes.findIndex((c) => c.code === item.code);
     if (i < 0) return;
     codes[i] = { ...codes[i], served: item.served, ok: item.ok, dead: item.dead };
-    const meta = list.querySelector<HTMLElement>(`[data-code="${item.code}"] .ml-meta`);
+    const card = list.querySelector<HTMLElement>(`[data-code="${item.code}"]`);
+    if (!card) return;
+    if (item.served >= MAX_COPIES) card.classList.add('is-dead');
+    const meta = card.querySelector<HTMLElement>('.ml-meta');
     if (meta) fillMeta(meta, codes[i]);
   }
 
@@ -426,7 +429,7 @@ const s = pickStrings(i18n, locale);
     li.className = 'ml-card';
     li.dataset.code = item.code;
     if (tried.includes(item.code)) li.classList.add('is-tried');
-    if (reported[item.code] === 'dead') li.classList.add('is-dead');
+    if (reported[item.code] === 'dead' || item.served >= MAX_COPIES) li.classList.add('is-dead');
 
     const code = document.createElement('button');
     code.type = 'button';
@@ -532,7 +535,7 @@ const s = pickStrings(i18n, locale);
   }
 
   randomBtn.addEventListener('click', () => {
-    const usable = codes.filter((c) => reported[c.code] !== 'dead');
+    const usable = codes.filter((c) => reported[c.code] !== 'dead' && c.served < MAX_COPIES);
     const ahead = next && !tried.includes(next.code) && reported[next.code] !== 'dead' ? next : null;
     const pick = ahead ?? pickCode(usable, tried);
     if (!pick) {
@@ -576,7 +579,7 @@ const s = pickStrings(i18n, locale);
     submitBtn.disabled = true;
     try {
       const result = await shareCode(code, performance.now() - shownAt, hpIn.value);
-      const text = { created: s.created, bumped: s.bumped, already: s.already, tooFast: s.tooFast, limited: s.limited, invalid: s.invalid }[result];
+      const text = { created: s.created, bumped: s.bumped, already: s.already, full: s.full, tooFast: s.tooFast, limited: s.limited, invalid: s.invalid }[result];
       const good = result === 'created' || result === 'bumped' || result === 'already';
       showMsg(addMsg, text, good ? 'ok' : 'error');
       if (good) {
