@@ -106,7 +106,7 @@ const options = GAMES.map((g) => ({ id: g.id, label: `${int(g.price)} 元｜${g.
     <div class="so-end" id="so-end" hidden>
       <div class="so-end-card">
         <p class="so-end-kicker">紅包錢挑戰結果</p>
-        <p class="so-end-title" id="so-end-title"></p>
+        <p class="so-end-title" id="so-end-title" tabindex="-1"></p>
         <p class="so-end-lead" id="so-end-lead"></p>
         <p class="so-end-big" id="so-end-big"></p>
         <p class="so-end-vs" id="so-end-vs" hidden></p>
@@ -304,7 +304,8 @@ const options = GAMES.map((g) => ({ id: g.id, label: `${int(g.price)} 元｜${g.
   import type { ShareCardText } from './share';
 
   const root = $<HTMLElement>('[data-tool="scratch-off-simulator"]');
-  const SAVE_KEY = 'scratch-off-simulator:challenge';
+  /** The round in progress, the ticket not yet scratched and the friend being challenged; cleared once the result shows. */
+  const SAVE_KEY = 'scratch-off-simulator:round';
   const CONFETTI = ['#e2343a', '#f6c453', '#ffdf8e', '#f0522e', '#b3141c'];
   const NOTE = '純模擬・不是真的彩券・機率照 2026 春節檔公告';
   const RANKS: Record<Rank, string> = {
@@ -421,7 +422,7 @@ const options = GAMES.map((g) => ({ id: g.id, label: `${int(g.price)} 元｜${g.
   let pending: { game: Game; prize: number } | null = null;
   let shownBest = 0;
   let streak = 0;
-  let friend: ChallengeLink | null = decodeChallengeLink(location.hash, maxPrize);
+  let friend: ChallengeLink | null = null;
   let endShare: { card: Omit<ShareCardText, 'note' | 'host' | 'font'>; text: string; url: string } | null = null;
   let finishTimer = 0;
 
@@ -440,7 +441,40 @@ const options = GAMES.map((g) => ({ id: g.id, label: `${int(g.price)} 元｜${g.
   };
 
   function save() {
-    savePref(SAVE_KEY, state && !isOver(state, GAMES) ? state : null);
+    savePref(
+      SAVE_KEY,
+      state
+        ? {
+            round: state,
+            pending: pending && { id: pending.game.id, prize: pending.prize },
+            friend: friend ? `#${encodeChallengeLink(friend)}` : null,
+            shownBest,
+          }
+        : null,
+    );
+  }
+
+  function loadRound(): { round: Challenge; pending: { game: Game; prize: number } | null; friend: ChallengeLink | null; shownBest: number } | null {
+    const raw = loadPref<Record<string, unknown> | null>(SAVE_KEY, null);
+    if (!raw || typeof raw !== 'object') return null;
+    const round = normalizeChallenge(raw.round, GAMES);
+    if (!round) return null;
+    const p = raw.pending && typeof raw.pending === 'object' ? (raw.pending as { id?: unknown; prize?: unknown }) : null;
+    const game = p && typeof p.id === 'string' ? byId.get(p.id) : undefined;
+    const prize = p?.prize;
+    const valid = game && typeof prize === 'number' && (prize === 0 || game.prizes.some((t) => t.amount === prize));
+    const best = typeof raw.shownBest === 'number' && raw.shownBest >= 0 ? Math.min(raw.shownBest, round.best) : round.best;
+    return {
+      round,
+      pending: valid ? { game, prize } : null,
+      friend: typeof raw.friend === 'string' ? decodeChallengeLink(raw.friend, maxPrize) : null,
+      shownBest: best,
+    };
+  }
+
+  /** Once a round starts, the friend's result lives in the saved round, so a reload resumes instead of starting over. */
+  function dropFriendHash() {
+    if (location.hash.startsWith('#sr=')) history.replaceState(history.state, '', location.pathname + location.search);
   }
 
   function renderHud() {
@@ -525,8 +559,10 @@ const options = GAMES.map((g) => ({ id: g.id, label: `${int(g.price)} 元｜${g.
     luckyEl.replaceChildren();
     cellsEl.replaceChildren();
     layer.reset('gold', 55);
+    dropFriendHash();
     save();
     showPlay();
+    buyBtn.focus({ preventScroll: true });
     trackEvent('scratch_start', { budget: state.budget, via: friend ? 'friend' : 'direct' });
   }
 
@@ -565,13 +601,20 @@ const options = GAMES.map((g) => ({ id: g.id, label: `${int(g.price)} 元｜${g.
             : `中 ${money(prize)}！`;
       if (prize >= game.price * 10) celebrate();
     }
+    save();
     renderHud();
     if (isOver(state, GAMES)) finishSoon();
   }
 
   function quickTen() {
     if (!state) return;
-    if (pending) layer.revealAll();
+    // A ticket still on screen is opened first, and its result leads the message.
+    let first = '';
+    if (pending) {
+      const prize = pending.prize;
+      layer.revealAll();
+      first = prize > 0 ? `這張中 ${money(prize)}；` : '這張沒中；';
+    }
     const game = picked();
     let n = 0;
     let wins = 0;
@@ -594,7 +637,7 @@ const options = GAMES.map((g) => ({ id: g.id, label: `${int(g.price)} 元｜${g.
     drawFace(game, ticketFace(game, last, rng));
     if (last > 0) ticketEl.classList.add('is-won');
     layer.revealAll();
-    verdictEl.textContent = `快速刮 ${n} 張，花 ${money(n * game.price)}：中 ${wins} 張，共 ${money(won)}${best >= game.price * 10 ? `，最大一張 ${money(best)}！` : '。'}`;
+    verdictEl.textContent = `${first}${first ? '再' : ''}快速刮 ${n} 張，花 ${money(n * game.price)}：中 ${wins} 張，共 ${money(won)}${best >= game.price * 10 ? `，最大一張 ${money(best)}！` : '。'}`;
     if (best >= game.price * 10) celebrate();
     renderHud();
     if (isOver(state, GAMES)) finishSoon();
@@ -666,6 +709,7 @@ const options = GAMES.map((g) => ({ id: g.id, label: `${int(g.price)} 元｜${g.
     startEl.hidden = true;
     endEl.hidden = false;
     if (rank === 'god' || rank === 'up') celebrate();
+    $('#so-end-title', root).focus({ preventScroll: true });
     trackEvent('scratch_end', { rank, tickets: s.tickets, budget: s.budget, method: s.cashedOut ? 'cashout' : 'broke' });
     state = null;
     save();
@@ -676,24 +720,49 @@ const options = GAMES.map((g) => ({ id: g.id, label: `${int(g.price)} 元｜${g.
   buyBtn.addEventListener('click', buy);
   revealBtn.addEventListener('click', () => layer.revealAll());
   tenBtn.addEventListener('click', quickTen);
-  $('#so-stop', root).addEventListener('click', finish);
+  $('#so-stop', root).addEventListener('click', () => finish());
   $('#so-again', root).addEventListener('click', () => {
     friend = null;
+    dropFriendHash();
     showStart();
+    $('#so-start-go', root).focus({ preventScroll: true });
   });
   $('#so-end-share', root).addEventListener('click', () => endShare && void openShare('challenge', endShare.card, endShare.text, endShare.url));
   for (const input of $$<HTMLInputElement>('input[name="so-pick"]', root)) input.addEventListener('change', renderHud);
 
-  // A friend's link starts a fresh round with the same money; otherwise an unfinished round comes back.
-  const saved = normalizeChallenge(loadPref<unknown>(SAVE_KEY, null), GAMES);
-  if (friend) {
-    trackEvent('scratch_friend_open', { budget: friend.budget });
-    showStart();
-  } else if (saved && !isOver(saved, GAMES)) {
-    state = saved;
-    shownBest = saved.best;
-    showPlay();
+  /** Picks up a saved round: the unscratched ticket comes back to scratch, and a round already over shows its result. */
+  function resume(saved: NonNullable<ReturnType<typeof loadRound>>) {
+    state = saved.round;
+    friend = saved.friend;
+    shownBest = saved.shownBest;
+    pending = null;
+    if (saved.pending) {
+      const { game, prize } = saved.pending;
+      const input = root.querySelector<HTMLInputElement>(`input[name="so-pick"][value="${game.id}"]`);
+      if (input) input.checked = true;
+      pending = { game, prize };
+      drawFace(game, ticketFace(game, prize, rng));
+      layer.reset('gold', 55);
+      verdictEl.textContent = '上次買的這張還沒刮，刮開看看。';
+      showPlay();
+    } else {
+      showPlay();
+      if (isOver(state, GAMES)) finish();
+    }
+  }
+
+  // An unfinished round comes back, unless the page was opened from a different friend's link: that one starts fresh.
+  const sameLink = (a: ChallengeLink | null, b: ChallengeLink | null) =>
+    !!a && !!b && a.budget === b.budget && a.balance === b.balance && a.tickets === b.tickets;
+  const linked = decodeChallengeLink(location.hash, maxPrize);
+  const saved = loadRound();
+  if (saved && (!linked || sameLink(linked, saved.friend))) {
+    resume(saved);
   } else {
+    if (linked) {
+      friend = linked;
+      trackEvent('scratch_friend_open', { budget: linked.budget });
+    }
     showStart();
   }
   // Opening a friend's link in a tab that already shows the tool changes only the hash.
@@ -799,7 +868,7 @@ const options = GAMES.map((g) => ({ id: g.id, label: `${int(g.price)} 元｜${g.
     const target = Math.floor(TOP_A * (Math.exp(TOP_K * elapsed) - 1));
     const done = topRun.step(rng, Math.max(1, Math.min(TOP_FRAME_MAX, target - topRun.tally.tickets)));
     renderTop();
-    if (done) endTop(true);
+    if (done) endTop(topRun.tally.tierCounts[0] > 0);
     else topFrame = requestAnimationFrame(tickTop);
   }
 
@@ -839,7 +908,7 @@ const options = GAMES.map((g) => ({ id: g.id, label: `${int(g.price)} 元｜${g.
     if (reducedMotion.matches) {
       while (!topRun.step(rng, 1_000_000));
       renderTop();
-      endTop(true);
+      endTop(topRun.tally.tierCounts[0] > 0);
       return;
     }
     topStop.hidden = false;
@@ -916,9 +985,16 @@ const options = GAMES.map((g) => ({ id: g.id, label: `${int(g.price)} 元｜${g.
     }
   }
   .so-modes span {
-    padding: 7px 6px;
+    padding: 7px 2px;
+    /* Three labels of up to six characters still fit side by side on a 320px phone. */
+    font-size: clamp(11.5px, 3.5vw, 14px);
     text-align: center;
     white-space: nowrap;
+  }
+  @media (min-width: 640px) {
+    .so-modes span {
+      padding: 6px 12px;
+    }
   }
   .so-panel,
   .so-start,
@@ -986,6 +1062,7 @@ const options = GAMES.map((g) => ({ id: g.id, label: `${int(g.price)} 元｜${g.
     white-space: nowrap;
   }
   .so-picker {
+    position: relative;
     display: flex;
     gap: 8px;
     overflow-x: auto;
@@ -994,6 +1071,8 @@ const options = GAMES.map((g) => ({ id: g.id, label: `${int(g.price)} 元｜${g.
     -webkit-overflow-scrolling: touch;
   }
   .so-chip {
+    /* Holds the hidden radio: without it the radio is placed against the page and widens it past the scrolling row. */
+    position: relative;
     flex: none;
     display: grid;
     gap: 1px;
@@ -1092,15 +1171,18 @@ const options = GAMES.map((g) => ({ id: g.id, label: `${int(g.price)} 元｜${g.
   }
   .so-ticket-top {
     display: flex;
+    flex-wrap: wrap;
     justify-content: space-between;
     align-items: baseline;
-    gap: 12px;
+    gap: 4px 12px;
   }
   .so-ticket-name {
     font-family: var(--display);
-    font-size: clamp(20px, 5.4vw, 26px);
+    font-size: clamp(17px, 5.4vw, 26px);
     font-weight: 900;
     color: var(--so-gold);
+    /* A game name stays on one line; the price moves below it on a narrow phone. */
+    white-space: nowrap;
     text-shadow: 0 2px 0 rgb(0 0 0 / 0.25);
   }
   .so-ticket-price {
@@ -1131,11 +1213,16 @@ const options = GAMES.map((g) => ({ id: g.id, label: `${int(g.price)} 元｜${g.
     -webkit-user-select: none;
     -webkit-touch-callout: none;
     -webkit-tap-highlight-color: transparent;
-    transition: opacity 0.5s ease;
+    /* A new ticket is covered at once: a fade-in would show its numbers for a moment. Only scratching it away fades. */
+    transition: none;
   }
   .so-canvas.is-gone {
     opacity: 0;
     pointer-events: none;
+    transition: opacity 0.5s ease;
+  }
+  .so-end-title:focus {
+    outline: none;
   }
   /* The numbers stay hidden until the coating has been painted over them. */
   .so-canvas:not([data-painted]) + .so-face {
@@ -1395,7 +1482,7 @@ const options = GAMES.map((g) => ({ id: g.id, label: `${int(g.price)} 元｜${g.
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .so-canvas {
+    .so-canvas.is-gone {
       transition: none;
     }
     .so-ticket.is-won {
