@@ -2,15 +2,12 @@
 // zh-TW only: Taiwan Lottery's scratch-off games, so the strings are written in Chinese here and in the script.
 import Icon from '../../components/Icon.astro';
 import type { ToolProps } from '../../i18n/tool';
-import { findTool, toolPath } from '../registry';
 import { BUDGETS, DEFAULT_BUDGET, gameStats, toneOf } from './logic';
 import { DATA_SEASON, DEFAULT_GAME_ID, GAMES } from './games';
 
 type Props = ToolProps;
-const { locale = 'zh-TW' } = Astro.props;
 
 const rows = GAMES.map((game) => ({ game, stats: gameStats(game) }));
-const scratchCard = findTool('scratch-card', locale);
 const int = (n: number) => Math.round(n).toLocaleString('en-US');
 const pct = (v: number) => `${(v * 100).toFixed(v >= 0.995 ? 0 : 1)}%`;
 const wan = (n: number) => (n >= 10_000 ? `${(n / 10_000).toLocaleString('en-US')} 萬` : int(n));
@@ -23,7 +20,7 @@ const options = GAMES.map((g) => ({ id: g.id, label: `${int(g.price)} 元｜${g.
 
   <p class="so-badge">
     <Icon name="ShieldCheck" size={16} />
-    <span>純模擬：不是真的彩券，不能購買也不能兌獎。每張結果照台灣彩券公布的獎項張數隨機抽出。</span>
+    <span>純模擬，不能購買也不能兌獎。</span>
   </p>
 
   <div class="seg so-modes" role="radiogroup" aria-label="玩法">
@@ -49,7 +46,6 @@ const options = GAMES.map((g) => ({ id: g.id, label: `${int(g.price)} 元｜${g.
           }
         </div>
       </div>
-      <p class="hint">一張一張挑款式、用手指刮開。錢不夠再買或按「收手結算」就算總帳，看你剩多少、手氣贏過多少人，再把結果分享出去讓朋友挑戰。</p>
       <button class="btn primary so-go" type="button" id="so-start-go">開始刮</button>
     </div>
 
@@ -91,7 +87,7 @@ const options = GAMES.map((g) => ({ id: g.id, label: `${int(g.price)} 元｜${g.
             <span>選一款，按「買一張」</span>
           </div>
         </div>
-        <p class="so-rule">你的號碼對中任一個幸運號碼，就得到號碼下方的獎金</p>
+        <p class="so-rule">號碼對中幸運號碼，就得到下方獎金</p>
       </div>
       <p class="so-verdict" id="so-verdict" aria-live="polite"></p>
 
@@ -117,7 +113,6 @@ const options = GAMES.map((g) => ({ id: g.id, label: `${int(g.price)} 元｜${g.
         <div class="stat"><span class="stat-value" id="so-end-luck"></span><span class="stat-label">手氣贏過的人</span></div>
         <div class="stat"><span class="stat-value" id="so-end-expected"></span><span class="stat-label">照機率平均會剩</span></div>
       </div>
-      <p class="hint" id="so-end-note"></p>
       <div class="row">
         <button class="btn primary" type="button" id="so-end-share"><Icon name="Share2" size={18} />分享到社群</button>
         <button class="btn" type="button" id="so-again">再玩一次</button>
@@ -208,7 +203,6 @@ const options = GAMES.map((g) => ({ id: g.id, label: `${int(g.price)} 元｜${g.
   <!-- ---------- Odds of every game ---------- -->
   <section class="so-odds">
     <h2 class="so-odds-h">春節刮刮樂中獎率與期望值</h2>
-    <p class="hint so-odds-sub">{DATA_SEASON}上市的 {GAMES.length} 款，依售價排列。表格可以左右滑動。</p>
     <div class="table-wrap">
       <table class="table so-table">
         <thead>
@@ -240,16 +234,8 @@ const options = GAMES.map((g) => ({ id: g.id, label: `${int(g.price)} 元｜${g.
       </table>
     </div>
     <p class="hint">
-      中獎率包含獎金比售價低的獎；「至少回本」只算獎金不低於售價的票。資料來自台灣彩券發行機構中國信託商業銀行的上市公告（2026 年 1 月 6 日、1 月 20
-      日、2 月 3 日上市的三波），這些款式都已下市。
+      資料：中國信託商業銀行{DATA_SEASON}三波上市公告，這 {GAMES.length} 款都已下市。
     </p>
-    {
-      scratchCard && (
-        <p class="so-cross">
-          想自己寫字、傳給朋友刮？試試 <a href={toolPath(scratchCard.slug, locale)}>{scratchCard.name}</a>。
-        </p>
-      )
-    }
   </section>
 
   <dialog class="so-dialog" id="so-dialog" aria-labelledby="so-dialog-h">
@@ -263,7 +249,7 @@ const options = GAMES.map((g) => ({ id: g.id, label: `${int(g.price)} 元｜${g.
       <button class="btn" type="button" id="so-share-copy">複製文字和連結</button>
       <button class="btn" type="button" id="so-share-save">存成圖片</button>
     </div>
-    <p class="hint">IG 限時動態、Threads：先存圖再上傳，連結貼在文字裡。LINE、Facebook：按「分享」或貼上文字和連結。</p>
+    <p class="hint">IG、Threads：先存圖再上傳。</p>
   </dialog>
 </div>
 
@@ -533,7 +519,7 @@ const options = GAMES.map((g) => ({ id: g.id, label: `${int(g.price)} 元｜${g.
     endEl.hidden = true;
     if (friend) {
       friendEl.hidden = false;
-      friendEl.textContent = `朋友拿 ${budgetText(friend.budget)}紅包錢，刮了 ${friend.tickets} 張，最後剩 ${friend.balance.toLocaleString('en-US')} 元。用一樣的錢，你能剩更多嗎？`;
+      friendEl.textContent = `朋友拿 ${budgetText(friend.budget)}刮了 ${friend.tickets} 張，剩 ${friend.balance.toLocaleString('en-US')} 元。你能剩更多嗎？`;
       const input = root.querySelector<HTMLInputElement>(`input[name="so-budget"][value="${friend.budget}"]`);
       if (input) input.checked = true;
     } else {
@@ -670,10 +656,6 @@ const options = GAMES.map((g) => ({ id: g.id, label: `${int(g.price)} 元｜${g.
     $('#so-end-luck', root).textContent = `${luckPct}%`;
     const expectedLeft = Math.max(0, round10(s.expected));
     $('#so-end-expected', root).textContent = money(expectedLeft);
-    const lost = round10(s.budget - s.expected);
-    $('#so-end-note', root).textContent =
-      `「手氣贏過的人」是把你買的同樣 ${s.tickets} 張重新模擬 ${runs.toLocaleString('en-US')} 次，看有多少次中得比你少。照獎項結構，這些票平均會讓你少掉約 ${money(lost)}，` +
-      (s.balance >= s.expected ? '你這次比平均幸運。' : '你這次比平均倒楣一點。');
 
     const vsEl = $('#so-end-vs', root);
     let call = '你能剩更多嗎？';
@@ -849,7 +831,7 @@ const options = GAMES.map((g) => ({ id: g.id, label: `${int(g.price)} 元｜${g.
   function topHint() {
     const game = gameOf(topGame.value);
     const s = gameStats(game);
-    $('#so-top-hint', root).textContent = `頭獎 ${money(s.topPrize)}，整批 ${game.tickets.toLocaleString('en-US')} 張裡只有 ${s.topCount} 張，平均每 ${Math.round(s.topOneIn).toLocaleString('en-US')} 張才有一張。`;
+    $('#so-top-hint', root).textContent = `頭獎 ${money(s.topPrize)}，平均每 ${Math.round(s.topOneIn).toLocaleString('en-US')} 張才一張。`;
   }
 
   function renderTop() {
@@ -1420,9 +1402,6 @@ const options = GAMES.map((g) => ({ id: g.id, label: `${int(g.price)} 元｜${g.
     font-size: 18px;
     text-wrap: balance;
   }
-  .so-odds-sub {
-    margin: -6px 0 0;
-  }
   .so-table td:first-child {
     white-space: nowrap;
     font-weight: 600;
@@ -1430,10 +1409,6 @@ const options = GAMES.map((g) => ({ id: g.id, label: `${int(g.price)} 元｜${g.
   .so-table td,
   .so-table th {
     white-space: nowrap;
-  }
-  .so-cross {
-    margin: 0;
-    font-size: 14px;
   }
 
   /* ---------- Share dialog ---------- */
