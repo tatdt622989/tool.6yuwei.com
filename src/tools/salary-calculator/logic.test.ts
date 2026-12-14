@@ -165,6 +165,18 @@ describe('2027（民國 116 年）', () => {
     expect(t.estimated).toBe(true);
     expect(INSURANCE_2026.estimated).toBe(false);
   });
+  it('勞保、職災、勞退 match the official 116 tables', () => {
+    expect(t.laborGrades).toEqual([30_900, 31_800, 33_300, 34_800, 36_300, 38_200, 40_100, 42_000, 43_900, 45_800]);
+    expect(t.laborPartTimeGrades).toEqual([
+      11_100, 12_540, 13_500, 15_840, 16_500, 17_280, 17_880, 19_047, 20_008, 21_009, 22_000, 23_100, 24_000, 25_250,
+      26_400, 27_600, 28_590, 29_500,
+    ]);
+    expect(t.occupationalGrades).toHaveLength(20);
+    expect(t.occupationalGrades[0]).toBe(30_900);
+    expect(t.occupationalGrades.at(-1)).toBe(72_800);
+    expect(t.pensionGrades.slice(23, 28)).toEqual([28_590, 29_500, 30_900, 31_800, 33_300]);
+    expect(t.pensionGrades.at(-1)).toBe(150_000);
+  });
   it('derived tables start at 30,900 and keep the 2026 grades above it', () => {
     for (const [g27, g26] of [
       [t.laborGrades, INSURANCE_2026.laborGrades],

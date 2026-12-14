@@ -226,7 +226,7 @@
     const yearName = `${t.year} 年`;
     estimate.hidden = !t.estimated;
     estimate.textContent = t.estimated
-      ? `2027 年最低工資 ${formatInteger(t.minWage)} 元與勞保費率 ${laborPct}%（另就保 1%）已確定，健保費率 ${healthPct}% 衛福部表示不調整；勞保、健保、勞退投保級距依最低工資調整預估，正式分級表公告後更新。`
+      ? `2027 年最低工資 ${formatInteger(t.minWage)} 元、勞保費率 ${laborPct}%（另就保 1%），以及勞保、職災、勞退的投保級距都已正式公告；健保費率 ${healthPct}% 衛福部表示不調整，健保投保金額分級表還沒公告，先依最低工資調整預估，正式公告後更新。`
       : '';
     $('#sc-other-hint', root).textContent =
       t.year === 2026
@@ -234,7 +234,7 @@
         : '所得稅預扣、福利金等。2027 年薪資扣繳稅額表由財政部於年底公告，可先填薪資單上的金額。';
     $('#sc-foot', root).textContent =
       `依 ${t.label}勞保、健保、勞退投保級距與費率計算：勞保 ${laborPct}% + 就保 1%（自付 20%）、健保 ${healthPct}%（自付 30%）、雇主勞退提繳 6%。` +
-      (t.estimated ? '2027 年投保級距為依最低工資調整預估，正式分級表公告後更新。' : '') +
+      (t.estimated ? '2027 年健保投保金額分級表尚未公告，為依最低工資調整的預估，正式公告後更新。' : '') +
       '結果僅供參考，實際扣款以公司薪資單與勞保局、健保署公告為準。所有計算在你的瀏覽器內完成，薪資資料不會上傳。';
 
     const problem = validateSalary(input);
