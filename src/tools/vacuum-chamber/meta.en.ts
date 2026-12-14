@@ -11,11 +11,11 @@ export default defineTool({
   keywords: ['vacuum chamber simulator', 'vacuum chamber experiment', 'marshmallow in a vacuum', 'water boiling in a vacuum', 'chip bag in vacuum chamber', 'drone in a vacuum chamber', 'candle in a vacuum', 'feather and ball vacuum', 'egg in a bottle', 'bell jar experiment', 'what happens in a vacuum', 'physics simulator'],
   intro: 'Put it in, pump out the air, and see what it turns into.',
   howTo: [
-    'Pick something to put under the glass from the tiles below the picture.',
-    'Press “Pump it out”. The display shows the pressure and how high up the air is that thin. Press again to pause.',
-    'When the pump is done, press “Let air in”. Some things only get strange now, and a short note tells you why.',
-    'For a better look, turn on “Slow motion”, switch the camera with the button at the top left, or drag the picture.',
-    'Choose “Versus” to put two things in together and see which one gets bigger.',
+    'Pick something to put under the glass.',
+    'Press “Pump it out” to see the pressure and the matching altitude; press again to pause.',
+    'Press “Let air in” when the pump is done; some things only get strange now.',
+    'Turn on “Slow motion”, switch the camera or drag the picture for a better look.',
+    'Choose “Versus” to see which of two things gets bigger.',
     'Use “Stop at” to halt at the air of Denali, Everest or a cruising airliner.',
     'Press “Dare a friend” for a picture and link that keep the answer hidden.',
   ],
@@ -23,37 +23,37 @@ export default defineTool({
     {
       heading: 'Why do things swell when the air is gone?',
       body: [
-        'At sea level the air pushes on everything with about 14.7 pounds per square inch. Marshmallows, shaving foam and chip bags have gas inside that pushes back just as hard, so you never notice.',
-        'Pump the outside air away and only the inside push is left, so the gas expands. At a steady temperature, half the pressure means twice the volume. That is Boyle’s law. A diamond has no gas and no liquid inside, so it looks the same from start to finish.',
+        'At sea level the air pushes on everything with about 14.7 pounds per square inch, and the gas inside marshmallows or chip bags pushes back just as hard.',
+        'Pump the outside air away and the gas inside expands: at a steady temperature, half the pressure means twice the volume (Boyle’s law). A diamond has no gas and no liquid inside, so it stays the same.',
       ],
     },
     {
       heading: 'How can water boil and freeze without a stove or a freezer?',
       body: [
-        'Water boils at 212°F only because the air at sea level presses on it with 101 kPa. Lower the pressure and the boiling point drops. At about 62,000 ft, called the Armstrong limit, water boils at body temperature. At around 2.6 kPa it boils at 72°F.',
-        'Boiling takes heat, and with no stove the water takes it from itself, so it gets colder as it boils. Near 32°F the rest turns to ice. The real experiment takes several minutes; here it is sped up.',
+        'Lower pressure means a lower boiling point: 212°F at sea level’s 101 kPa, body temperature at about 62,000 ft (the Armstrong limit), and 72°F at around 2.6 kPa.',
+        'Boiling takes heat, so the water cools itself as it boils and the rest turns to ice near 32°F. The real experiment takes several minutes; here it is sped up.',
       ],
     },
     {
       heading: 'How real are the numbers?',
       body: [
         'Altitude comes from the 1976 US Standard Atmosphere: about 31 kPa on top of Everest and 24 kPa at 34,800 ft, where airliners cruise. Real pressure changes with the weather.',
-        'Gas expansion, boiling points and the fading bell follow physics formulas. When a bag bursts, how far a marshmallow stretches and how thin the air gets before a drone drops or a candle goes out all vary, so those points are estimates. Everything runs in your browser and nothing is uploaded.',
+        'Gas expansion, boiling points and the fading bell follow physics formulas. When a bag bursts, how far a marshmallow stretches and when a drone drops or a candle goes out all vary, so those points are estimates.',
       ],
     },
   ],
   faq: [
     {
       q: 'What happens to a marshmallow in a vacuum chamber?',
-      a: 'It swells to roughly two or three times its volume as its air bubbles expand. Then the bubbles tear and leak, and when the air comes back the marshmallow shrivels to less than its original size.',
+      a: 'It swells to roughly two or three times its volume, then its bubbles tear and leak, so when the air comes back it shrivels to less than its original size.',
     },
     {
       q: 'Will a bag of chips explode on a plane?',
-      a: 'Usually not. Airliner cabins are pressurized to about 6,000 to 8,000 ft, so the bag puffs up but normally holds. This simulator exposes the bag to the air outside the plane.',
+      a: 'Usually not. Cabins are pressurized to about 6,000 to 8,000 ft, so the bag puffs up but normally holds; this simulator uses the air outside the plane.',
     },
     {
       q: 'Do a feather and a steel ball really land together in a vacuum?',
-      a: 'Yes. How fast something falls does not depend on its weight. A feather is slow only because air drag matters so much to it. In 1971 an Apollo 15 astronaut dropped a hammer and a feather on the Moon, and they landed together.',
+      a: 'Yes. Falling speed does not depend on weight; a feather is slow only because of air drag.',
     },
     {
       q: 'Can I try this at home?',
@@ -61,7 +61,7 @@ export default defineTool({
     },
     {
       q: 'Why can’t I hear anything?',
-      a: 'Browsers only play sound after you tap or click something. Check the speaker button at the top right and your phone’s silent switch. If you picked the alarm clock, going silent is the whole point.',
+      a: 'Browsers only play sound after you tap or click something; also check the speaker button and your phone’s silent switch. With the alarm clock, going silent is the whole point.',
     },
   ],
   related: ['crush-simulator', 'earthquake-simulator', 'reaction-test'],

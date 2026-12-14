@@ -19,58 +19,50 @@ export default defineTool({
     'how much tax refund in japan',
   ],
   intro:
-    'Enter what you spent at each store in Japan and see how much consumption tax you get back under the refund system that started in November 2026, which receipts fall short of the ¥5,000 minimum, and the customs deadline for each.',
+    'Enter what you spent at each store in Japan to see your consumption tax refund under the system that started in November 2026, which receipts fall short of the ¥5,000 minimum, and the customs deadline.',
   howTo: [
-    'Under "Receipts", enter the "Purchase date" and the amounts for "General goods (10%)" and "Food and drink (8%)". Price tags in Japan include tax, so keep "Tax included (price tag)" selected.',
-    'Use "Add receipt" for each separate checkout. The store name is optional.',
-    'Under "Departure and refund", enter your departure date and any refund fee, and pick the currency to show.',
-    'The summary shows your estimated refund after the fee, the status of each receipt and the first customs deadline. Receipts under the minimum show how much more you would need to buy.',
+    'Add one receipt per checkout: the "Purchase date" and the tax-included amounts for "General goods (10%)" and "Food and drink (8%)".',
+    'Use "Add receipt" for each separate checkout.',
+    'Enter your departure date and any refund fee, and pick the currency to show.',
   ],
   sections: [
     {
       heading: 'How the new refund system works',
       body: [
-        "Since 1 November 2026, Japan's tax-free shopping for tourists uses a refund method. You pay the full tax-inclusive price at the store. When you leave Japan, customs confirms at the airport or seaport that you are taking the goods with you, and the store, or the refund company it uses, then pays back the consumption tax. Showing your passport to pay the tax-free price at the till is no longer possible.",
-        'What counts is the purchase date, not the departure date. Goods bought on or before 31 October 2026 follow the old rules: they were already tax-free at the till, so there is nothing to refund. The new system also drops the separate counting of general goods and consumables, the ¥500,000 cap on consumables and the sealed packaging for consumables.',
-        'Get the customs check before you check in your bags, at a tax-free kiosk in the departure lobby or, at some airports, online through Visit Japan Web. Once your bags are checked in, it is too late.',
+        'Since 1 November 2026 you pay the full tax-inclusive price at the store. When you leave Japan, customs confirms you are taking the goods with you, and the store or its refund company then pays back the consumption tax.',
+        'Get the customs check before you check in your bags, at a tax-free kiosk in the departure lobby or, at some airports, through Visit Japan Web. Once your bags are checked in, it is too late.',
       ],
     },
     {
       heading: 'How much tax you get back',
       body: [
-        'The refund is the consumption tax inside the price, not 10% of the price. General goods are taxed at 10%, so the refund is the tax-included price × 10/110. Food and non-alcoholic drinks are taxed at 8%, so the refund is the price × 8/108.',
-        'For example, cosmetics for ¥11,000 including tax are ¥10,000 before tax and get ¥1,000 back. Snacks for ¥5,400 are ¥5,000 before tax and get ¥400 back. A receipt with ¥3,300 of general goods and ¥2,160 of food comes to ¥3,000 + ¥2,000 = ¥5,000 before tax, just enough to qualify, and refunds ¥300 + ¥160 = ¥460.',
-        "The government charges no fee, but most stores hand refunds to a refund agent. The Japan Tourism Agency's FAQ for tax-free shops says there is no rule on whether the traveler or the store pays that fee, and that travelers usually pay it in other countries. Enter the fee percentage here to see what reaches you.",
+        'The refund is the tax inside the price, not 10% of the price: general goods return the tax-included price × 10/110 (about 9.09%), and food and non-alcoholic drinks × 8/108 (about 7.4%).',
+        'For example, cosmetics for ¥11,000 including tax get ¥1,000 back, and snacks for ¥5,400 get ¥400 back.',
       ],
     },
     {
-      heading: 'The ¥5,000 minimum and the 90-day deadline',
+      heading: 'The ¥5,000 minimum',
       body: [
-        'You need ¥5,000 or more before tax at one store on one day, with general goods and food added together. That is ¥5,500 including tax for general goods only, or ¥5,400 for food only. A receipt with ¥3,300 of general goods and ¥1,080 of food is ¥4,000 before tax, so ¥1,100 more of general goods on the same checkout would make it qualify. Department stores and malls with a tax-free procedure counter that handles several shops can add up your same-day purchases there.',
-        "Customs must confirm the goods within 90 days of the purchase date, counted from the next day. The National Tax Agency's example: goods bought on 1 November must be confirmed by 30 January. Customs checks each receipt as a whole, so if one item from a receipt is missing, the whole receipt loses its refund.",
+        'You need ¥5,000 or more before tax at one store on one day, with general goods and food added together. That is ¥5,500 including tax for general goods only, or ¥5,400 for food only.',
+        'Department stores and malls with a tax-free procedure counter that handles several shops can add up your same-day purchases there.',
+      ],
+    },
+    {
+      heading: 'The 90-day deadline',
+      body: [
+        'Customs must confirm the goods within 90 days of the purchase date, counted from the next day according to the National Tax Agency. Goods bought on 15 December 2026 must be confirmed by 15 March 2027.',
+        'Customs checks each receipt as a whole, so if one item from a receipt is missing, the whole receipt loses its refund.',
       ],
     },
   ],
   faq: [
     {
-      q: 'What is the minimum purchase for a tax refund in Japan?',
-      a: '¥5,000 before tax at one store on one day, with general goods and food counted together. That is about ¥5,500 including tax for general goods or ¥5,400 for food.',
-    },
-    {
-      q: 'Is the Japan tax refund 10%?',
-      a: 'Not quite. For general goods you get the price × 10/110, about 9.09% of what you paid. For food and drink it is × 8/108, about 7.4%. A ¥11,000 purchase returns ¥1,000.',
-    },
-    {
       q: 'Are there fees with the new refund system?',
-      a: "The government charges nothing, but the refund agent a store uses may take a fee, and there is no rule on who pays it. Travelers usually pay it in other countries. Ask the store at checkout, because rates differ.",
+      a: 'The government charges nothing, but the store\'s refund agent may take a fee. The Japan Tourism Agency\'s FAQ says there is no rule on who pays it, travelers usually pay it in other countries, and rates differ, so ask the store at checkout.',
     },
     {
       q: 'I bought something in late October 2026. Do I get a refund?',
       a: 'No. Purchases on or before 31 October 2026 follow the old system, so they were already tax-free at the till. Customs still checks those goods when you leave.',
-    },
-    {
-      q: 'How long do I have to leave Japan?',
-      a: 'Customs must confirm the goods within 90 days, counted from the day after purchase. Goods bought on 15 December 2026 must be confirmed by 15 March 2027.',
     },
     {
       q: 'How accurate is this calculator?',
