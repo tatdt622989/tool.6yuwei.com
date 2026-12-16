@@ -81,7 +81,7 @@ export default defineTool({
       a: 'A link holds a couple of hundred winners; for more, use “Copy results”.',
     },
   ],
-  related: ['bingo', 'random-picker', 'spin-wheel', 'gift-exchange', 'ichiban-kuji', 'scratch-card'],
+  related: ['bingo', 'amidakuji', 'random-picker', 'spin-wheel', 'gift-exchange', 'scratch-card', 'ichiban-kuji'],
   priority: 80,
   updated: '2026-12-07',
 });

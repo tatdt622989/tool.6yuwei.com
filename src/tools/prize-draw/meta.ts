@@ -85,7 +85,7 @@ export default defineTool({
       a: '名單最多 10,000 人，獎項最多 100 項，每個獎項最多 999 個名額，所有獎項的名額合計上限是 10,000 個。',
     },
   ],
-  related: ['bingo', 'random-picker', 'spin-wheel', 'gift-exchange', 'ichiban-kuji', 'scratch-card'],
+  related: ['bingo', 'lucky-red-envelope', 'seating-chart', 'amidakuji', 'random-picker', 'gift-exchange', 'spin-wheel', 'scratch-card', 'ichiban-kuji'],
   priority: 80,
   updated: '2026-12-07',
 });

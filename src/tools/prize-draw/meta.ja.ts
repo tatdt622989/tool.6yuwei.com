@@ -82,7 +82,7 @@ export default defineTool({
       a: '参加者は 10,000 人まで、景品は 100 種類まで、1 つの景品の当選人数は 999 名まで、当選人数の合計は 10,000 名までです。',
     },
   ],
-  related: ['bingo', 'random-picker', 'spin-wheel', 'gift-exchange', 'ichiban-kuji', 'scratch-card'],
+  related: ['bingo', 'amidakuji', 'seating-chart', 'random-picker', 'spin-wheel', 'gift-exchange', 'ichiban-kuji', 'scratch-card'],
   priority: 80,
   updated: '2026-12-07',
 });
