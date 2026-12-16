@@ -157,6 +157,13 @@ const defs = [
         description:
           '時間と日付に関するツールです。日付の間の日数計算、満年齢の計算、世界の時差の変換のほか、ストップウォッチ、カウントダウンタイマー、ポモドーロタイマーもブラウザですぐに使えます。',
       },
+      es: {
+        name: 'Tiempo y fecha',
+        blurb: 'Cuenta regresiva y temporizador',
+        title: 'Cuenta regresiva y temporizador online gratis',
+        description:
+          'Herramientas de tiempo que se abren en el navegador: una cuenta regresiva con alarma para cocinar, estudiar, hacer ejercicio o jugar. Sin instalar nada y sin registro.',
+      },
     },
   },
   {
@@ -212,10 +219,10 @@ const defs = [
       },
       es: {
         name: 'Fiestas y sorteos',
-        blurb: 'Amigo secreto y tarjetas para raspar',
-        title: 'Herramientas gratis para fiestas: sorteo de amigo secreto y tarjetas para raspar',
+        blurb: 'Amigo secreto, ruleta, bingo y sorteos',
+        title: 'Herramientas gratis para fiestas: amigo secreto, ruleta, bingo y sorteos',
         description:
-          'Herramientas para posadas, fiestas de fin de año, la oficina y la familia: un sorteo de amigo secreto que le manda a cada quien su propio enlace y tarjetas para raspar con tu mensaje o tus premios. Se abren en el navegador, sin registro.',
+          'Herramientas para posadas, fiestas de fin de año, la oficina, el salón de clases y la familia: sorteo de amigo secreto con enlaces privados, juegos para el intercambio, ruleta de nombres, sorteo de nombres al azar, tómbola de bingo y tarjetas para raspar. Se abren en el navegador, sin registro, y se ven bien en pantalla grande.',
       },
     },
   },
@@ -242,6 +249,13 @@ const defs = [
         title: '無料ジェネレーター：パスワード・QR コード・乱数',
         description:
           'ランダムな値や自動生成が必要なときに。強力なパスワード生成、QR コード作成、乱数生成に対応しています。ブラウザ標準の暗号論的乱数を使うため、公平で予測できない結果が得られます。',
+      },
+      es: {
+        name: 'Generadores y códigos',
+        blurb: 'Códigos de invitación',
+        title: 'Generadores y códigos gratis',
+        description:
+          'Listas y generadores que se usan con un toque: códigos de invitación de Muse para copiar y canjear. Todo funciona en el navegador, sin registro.',
       },
     },
   },

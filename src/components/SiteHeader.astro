@@ -18,6 +18,9 @@ const { locale = DEFAULT_LOCALE, alternates = {}, activeCategory } = Astro.props
 const s = getUi(locale).header;
 const brand = getBrand(locale);
 const languages = switcherLinks(locale, alternates);
+// Spanish speakers often arrive on the English page (AI assistants link to it). When this page also exists in
+// Spanish, a script offers it to visitors whose browser prefers Spanish.
+const spanish = locale === 'es' ? undefined : languages.find((l) => l.locale === 'es' && l.samePage);
 ---
 
 <header class="site-header">
@@ -58,6 +61,18 @@ const languages = switcherLinks(locale, alternates);
       </details>
     </nav>
   </div>
+  {
+    spanish && (
+      <div class="lang-suggest" data-lang-suggest hidden lang="es">
+        <div class="container lang-suggest-bar">
+          <a href={spanish.href} hreflang={spanish.hreflang} data-lang-suggest-go>
+            Ver esta página en español
+          </a>
+          <button type="button" data-lang-suggest-close aria-label="Cerrar">×</button>
+        </div>
+      </div>
+    )
+  }
   <nav class="container cats" aria-label={s.categoriesAria} data-cats>
     {
       populatedCategories(locale).map((c) => (
@@ -70,6 +85,34 @@ const languages = switcherLinks(locale, alternates);
 </header>
 
 <script>
+  import { track } from '../lib/analytics';
+  import { localeFromTag } from '../i18n/locales';
+
+  // Offer the Spanish version of this page to visitors whose browser prefers Spanish, until they close it.
+  const suggest = document.querySelector<HTMLElement>('[data-lang-suggest]');
+  const DISMISS_KEY = 'lang-suggest-es-closed';
+  if (suggest) {
+    let closed = false;
+    try {
+      closed = localStorage.getItem(DISMISS_KEY) === '1';
+    } catch {
+      /* storage blocked */
+    }
+    if (!closed && localeFromTag(navigator.languages?.[0] ?? navigator.language) === 'es') {
+      suggest.hidden = false;
+      track('lang_suggest_show', { method: 'es' });
+      suggest.querySelector('[data-lang-suggest-go]')?.addEventListener('click', () => track('lang_suggest_click', { method: 'es' }));
+      suggest.querySelector('[data-lang-suggest-close]')?.addEventListener('click', () => {
+        suggest.hidden = true;
+        try {
+          localStorage.setItem(DISMISS_KEY, '1');
+        } catch {
+          /* storage blocked */
+        }
+      });
+    }
+  }
+
   // The category row scrolls sideways on small screens. Fade the edge that has more items behind it,
   // and bring the current category into view so it is not hidden off-screen.
   const cats = document.querySelector<HTMLElement>('[data-cats]');
@@ -87,6 +130,35 @@ const languages = switcherLinks(locale, alternates);
 </script>
 
 <style>
+  .lang-suggest {
+    border-top: 1px solid var(--border);
+    background: color-mix(in oklab, var(--accent) 8%, var(--surface));
+  }
+  .lang-suggest[hidden] {
+    display: none;
+  }
+  .lang-suggest-bar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    min-height: 40px;
+  }
+  .lang-suggest a {
+    color: var(--accent);
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .lang-suggest button {
+    border: 0;
+    background: none;
+    color: var(--muted);
+    font-size: 20px;
+    line-height: 1;
+    padding: 4px 8px;
+    cursor: pointer;
+  }
   .site-header {
     position: sticky;
     top: 0;

@@ -1,6 +1,6 @@
 // Spin wheel (轉盤抽獎). Pure, DOM-free: parsing, weighted draw, geometry, easing and colors.
 // The winner is drawn first with crypto randomness; the animation is then computed to land on it.
-import type { Locale } from '../../i18n/locales';
+import { forLocale, type Locale, type LocaleTable } from '../../i18n/locales';
 
 /** Fills the array with uniformly random 32-bit integers. Injected for testability. */
 export type RandomSource = (array: Uint32Array) => Uint32Array;
@@ -282,11 +282,40 @@ export const PRESETS_JA: readonly Preset[] = [
   { id: 'prize', name: '景品抽選（重み付き）', options: ['1等*1', '2等*3', '3等*6', '参加賞*20', 'はずれ*10'] },
 ];
 
+/** Latin America-oriented starter wheels for /es/. */
+export const PRESETS_ES: readonly Preset[] = [
+  {
+    id: 'lunch',
+    name: '¿Qué comemos hoy?',
+    options: ['Tacos', 'Tortas', 'Enchiladas', 'Pozole', 'Pizza', 'Hamburguesas', 'Sushi', 'Pollo asado', 'Comida corrida', 'Quesadillas', 'Pupusas', 'Chilaquiles'],
+  },
+  {
+    id: 'dinner',
+    name: '¿Qué cenamos?',
+    options: ['Tacos al pastor', 'Tamales', 'Pan dulce', 'Quesadillas', 'Sopa', 'Pizza', 'Hot dogs', 'Molletes', 'Flautas', 'Hamburguesas', 'Ensalada', 'Lo que haya'],
+  },
+  { id: 'yesno', name: 'Sí o no', options: ['Sí', 'No'] },
+  { id: 'names', name: 'Ruleta de nombres', options: ['Sofía', 'Mateo', 'Valentina', 'Santiago', 'Camila', 'Diego', 'Ximena', 'Emiliano'] },
+  { id: 'num10', name: 'Números del 1 al 10', options: ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'] },
+  {
+    id: 'weekend',
+    name: 'Plan del fin de semana',
+    options: ['Ir al cine', 'Carne asada', 'Ir a la playa', 'Juegos de mesa', 'Ir al parque', 'Visitar a la familia', 'Ir al mercado', 'Quedarse en casa'],
+  },
+  { id: 'truth', name: 'Verdad o reto', options: ['Verdad', 'Reto', 'Verdad', 'Reto', 'Paso', 'Elige a alguien'] },
+  { id: 'prize', name: 'Ruleta de premios', options: ['Premio mayor*1', 'Tarjeta de regalo*3', 'Playera*6', 'Calcomanía*20', 'Sigue participando*10'] },
+];
+
+const PRESETS_BY_LOCALE: LocaleTable<readonly Preset[]> = {
+  'zh-TW': PRESETS,
+  en: PRESETS_EN,
+  ja: PRESETS_JA,
+  es: PRESETS_ES,
+};
+
 /** Starter wheels for a locale; zh-TW keeps the original Taiwan presets. */
 export function presetsFor(locale: Locale = 'zh-TW'): readonly Preset[] {
-  if (locale === 'en') return PRESETS_EN;
-  if (locale === 'ja') return PRESETS_JA;
-  return PRESETS;
+  return forLocale(PRESETS_BY_LOCALE, locale);
 }
 
 // Characters that are turned 90° when a label is stacked vertically (縦書き), e.g. the 「ー」 in 「ラーメン」.

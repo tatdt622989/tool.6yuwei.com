@@ -209,10 +209,11 @@ describe('localized presets', () => {
     expect(presetsFor('zh-TW')[0].name).toBe('午餐吃什麼');
   });
 
-  it('offers local starter wheels for en and ja', () => {
+  it('offers local starter wheels for en, ja and es', () => {
     expect(presetsFor('en')[0].options).toContain('Pizza');
     expect(presetsFor('ja')[0].options).toContain('ラーメン');
-    for (const locale of ['en', 'ja'] as const) {
+    expect(presetsFor('es')[0].options).toContain('Tacos');
+    for (const locale of ['en', 'ja', 'es'] as const) {
       const presets = presetsFor(locale);
       expect(new Set(presets.map((p) => p.id)).size).toBe(presets.length);
       for (const p of presets) expect(parseOptions(p.options.join('\n')).length).toBeGreaterThanOrEqual(2);
