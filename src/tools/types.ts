@@ -39,6 +39,8 @@ export interface ToolMeta {
   blogPosts?: { title: string; url: string }[];
   /** Higher shows earlier on the home page. Default 0. */
   priority?: number;
+  /** Custom share image dimensions when different from the default 1200 × 630. */
+  ogSize?: [number, number];
   /** ISO date the tool was last meaningfully updated (sitemap / JSON-LD). */
   updated: string;
   /**

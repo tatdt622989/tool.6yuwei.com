@@ -1,0 +1,279 @@
+---
+import { i18nAttrs, pickStrings, type ToolProps } from '../../i18n/tool';
+import Icon from '../../components/Icon.astro';
+import i18n from './i18n';
+import { rounds } from './logic';
+
+type Props = ToolProps;
+const { locale = 'zh-TW' } = Astro.props;
+const s = pickStrings(i18n, locale);
+---
+<div class="tool fq" data-tool="friendship-quiz" {...i18nAttrs(locale, s)}>
+  <div id="fq-home">
+    <h2 tabindex="-1">{s.choose}</h2>
+    <div class="topics">
+      {s.decks.map((deck, i) => (
+        <button class="topic" type="button">
+          <Icon name={['MessagesSquare','BriefcaseBusiness','Plane'][i]} size={28} />
+          <strong>{deck.title}</strong>
+          <span>{deck.hint}</span>
+        </button>
+      ))}
+    </div>
+    <form>
+      <input type="text" inputmode="numeric" maxlength="6" autocomplete="off" required aria-label={s.code} placeholder={s.code} />
+      <button class="btn" type="submit">{s.join}</button>
+    </form>
+    <p id="fq-error" role="alert" hidden>{s.error}</p>
+  </div>
+  <div id="fq-round" hidden>
+    <div class="caption"><strong id="fq-mode"></strong><b id="fq-count"></b></div>
+    <div class="steps" aria-hidden="true">{Array.from({length:rounds}, () => <span></span>)}</div>
+    <h2 tabindex="-1"></h2>
+    <div class="choices">
+      {['A','B','C','D'].map(letter => <button type="button" aria-pressed="false"><b>{letter}</b><span></span></button>)}
+    </div>
+    <div class="actions">
+      <button class="btn ghost" id="fq-back">{s.back}</button>
+      <button class="btn advance" id="fq-next"></button>
+    </div>
+  </div>
+  <div id="fq-share" hidden>
+    <h2 tabindex="-1">{s.ready}</h2>
+    <div class="ticket"><span>{s.code}</span><strong id="fq-code"></strong></div>
+    <p>{s.note}</p>
+    <input readonly id="fq-url" aria-label={s.copy} />
+    <div class="actions">
+      <button class="btn advance" id="fq-copy">{s.copy}</button>
+      <button class="btn" id="fq-native" hidden>{s.share}</button>
+      <button class="btn" id="fq-pass">{s.pass}</button>
+      <button class="btn ghost" id="fq-edit">{s.edit}</button>
+    </div>
+  </div>
+  <div id="fq-result" hidden>
+    <div class="ticket"><h2 tabindex="-1"></h2><strong id="fq-score"></strong></div>
+    <div class="actions">
+      <button class="btn advance" id="fq-reply">{s.reply}</button>
+      <button class="btn" id="fq-send">{s.send}</button>
+    </div>
+    <input readonly id="fq-text" hidden aria-label={s.send} />
+    <ol>{Array.from({length:rounds}, () => <li><strong></strong><span></span><small></small></li>)}</ol>
+    <button class="btn" id="fq-again">{s.again}</button>
+  </div>
+  <button class="btn ghost small" id="fq-reset" hidden>{s.reset}</button>
+</div>
+
+<script>
+  import { $, $$, copyText, flashButton } from '../../lib/client';
+  import { track } from '../../lib/analytics';
+  import { readI18n } from '../../i18n/client';
+  import type { Strings } from './i18n';
+  import { encode, decode, rounds, score, type Quiz } from './logic';
+
+  const root = $('[data-tool="friendship-quiz"]');
+  const { s } = readI18n<Strings>(root);
+  const home = $('#fq-home'), round = $('#fq-round'), share = $('#fq-share'), result = $('#fq-result');
+  const reset = $('#fq-reset'), error = $('#fq-error');
+  const input = $<HTMLInputElement>('form input', home);
+  const url = $<HTMLInputElement>('#fq-url'), text = $<HTMLInputElement>('#fq-text');
+  const choices = $$<HTMLButtonElement>('.choices button', round);
+  const next = $<HTMLButtonElement>('#fq-next');
+  const native = $('#fq-native');
+  const languages = $$<HTMLAnchorElement>('[data-lang-menu] a, [data-lang-suggest-go]');
+  let theme = 0;
+  let target: Quiz | null = null;
+  let answers: number[] = [];
+  let step = 0;
+
+  function show(panel: HTMLElement, focus = true) {
+    for (const node of [home, round, share, result]) node.hidden = node !== panel;
+    reset.hidden = panel === home;
+    if (focus) {
+      const heading = $('h2', panel);
+      heading.focus({ preventScroll: true });
+      if (root.getBoundingClientRect().top < 90) root.scrollIntoView({ block: 'start' });
+    }
+  }
+
+  function ask(focus = true) {
+    const deck = s.decks[theme];
+    const q = deck.questions[step];
+    $('#fq-mode').textContent = deck.title + ' · ' + (target ? s.guess : s.own);
+    $('#fq-count').textContent = (step + 1) + ' / ' + rounds;
+    $$('.steps span', round).forEach((el, i) => el.classList.toggle('filled', i <= step));
+    $('h2', round).textContent = q[0];
+    choices.forEach((btn, i) => {
+      $('span', btn).textContent = q[i + 1];
+      btn.setAttribute('aria-pressed', String(answers[step] === i));
+    });
+    $('#fq-back').hidden = step === 0;
+    next.disabled = answers[step] === undefined;
+    next.textContent = step < rounds - 1 ? s.next : target ? s.check : s.finish;
+    show(round, focus);
+  }
+
+  function start(index: number, quiz: Quiz | null = null, focus = true) {
+    theme = index;
+    target = quiz;
+    answers = [];
+    step = 0;
+    error.hidden = true;
+    ask(focus);
+  }
+
+  function route(focus = false) {
+    const code = location.hash.startsWith('#quiz=') ? location.hash.slice(6) : '';
+    const quiz = decode(code);
+    for (const link of languages) link.hash = quiz ? location.hash : '';
+    if (quiz) {
+      start(quiz.theme, quiz, focus);
+      track('quiz_open', { theme });
+    } else {
+      error.hidden = !location.hash.startsWith('#quiz=');
+      input.value = '';
+      show(home, focus);
+    }
+  }
+
+  function clearInvite() {
+    history.replaceState(history.state, '', location.pathname + location.search);
+    for (const link of languages) link.hash = '';
+  }
+  reset.onclick = () => { clearInvite(); route(true); };
+  $$('.topic', home).forEach((button, i) => button.onclick = () => {
+    clearInvite();
+    start(i);
+  });
+  $('form', home).onsubmit = e => {
+    e.preventDefault();
+    const code = input.value.trim();
+    if (!decode(code)) {
+      error.hidden = false;
+      input.select();
+      return;
+    }
+    history.replaceState(history.state, '', '#quiz=' + code);
+    route(true);
+  };
+  choices.forEach((btn, i) => btn.onclick = () => {
+    answers[step] = i;
+    choices.forEach((choice, j) => choice.setAttribute('aria-pressed', String(i === j)));
+    next.disabled = false;
+  });
+  $('#fq-back').onclick = () => { step--; ask(); };
+  next.onclick = () => {
+    if (step < rounds - 1) { step++; ask(); return; }
+    if (!target) {
+      const code = encode({ theme, answers });
+      $('#fq-code').textContent = code;
+      url.value = location.origin + location.pathname + '#quiz=' + code;
+      native.hidden = typeof navigator.share !== 'function';
+      show(share);
+      track('quiz_create', { theme });
+      return;
+    }
+    const points = score(target, answers);
+    const tally = points + ' / ' + rounds;
+    $('h2', result).textContent = s.ratings[points];
+    $('#fq-score').textContent = tally;
+    const deck = s.decks[theme];
+    text.hidden = true;
+    text.value = deck.title + ' · ' + s.result + ' ' + tally;
+    $$('li', result).forEach((item, i) => {
+      const q = deck.questions[i], key = target!.answers[i];
+      const match = key === answers[i];
+      item.classList.toggle('match', match);
+      $('strong', item).textContent = (match ? '✓ ' : '× ') + q[0];
+      $('span', item).textContent = s.friend + ' · ' + q[key + 1];
+      $('small', item).textContent = match ? '' : s.you + ' · ' + q[answers[i] + 1];
+    });
+    show(result);
+    track('quiz_finish', { theme, score: points });
+  };
+  $('#fq-edit').onclick = () => ask();
+  $('#fq-pass').onclick = () => start(theme, { theme, answers });
+  $('#fq-again').onclick = () => start(theme, target);
+  $('#fq-reply').onclick = () => {
+    clearInvite();
+    track('quiz_make_own', { theme });
+    start(theme);
+  };
+
+  function bindCopy(id: string, field: HTMLInputElement) {
+    const button = $(id);
+    button.onclick = async () => {
+      if (await copyText(field.value, { track: field === text }).catch(() => false)) {
+        flashButton(button);
+        if (field === url) track('share', { method: 'copy_link', content_type: 'quiz' });
+      } else {
+        field.hidden = false;
+        field.select();
+      }
+    };
+  }
+  bindCopy('#fq-copy', url);
+  bindCopy('#fq-send', text);
+  native.onclick = async () => {
+    try {
+      await navigator.share({ text: s.invite, url: url.value });
+      track('share', { method: 'native', content_type: 'quiz' });
+    } catch (e) {
+      if (!(e instanceof DOMException && e.name === 'AbortError')) url.select();
+    }
+  };
+  window.addEventListener('hashchange', () => route(true));
+  route();
+</script>
+
+<style>
+  .fq { color: #162655; max-width: 660px; margin: auto; }
+  .fq h2 { font-size: clamp(20px, 4vw, 26px); margin: 0 0 18px; line-height: 1.4; outline: none; }
+  .topics, .choices { display: grid; gap: 12px; }
+  .topics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .topic, .choices button {
+    color: inherit; text-align: left; padding: 16px; font-size: 16px; line-height: 1.4;
+    border: 2px solid; border-radius: 14px; box-shadow: 0 3px #162655; background: white;
+    display: grid; align-content: start; gap: 6px;
+  }
+  .topic:first-child { background: #dde7ff; }
+  .topic:nth-child(2) { background: #ffe0d5; }
+  .topic:last-child { background: #ffecab; }
+  .topic strong { font-size: 18px; }
+  .topic span { font-size: 14px; }
+  .topic :global(svg) { margin-bottom: 10px; }
+  form, .actions, .caption, .ticket { display: flex; gap: 10px; align-items: center; }
+  form { padding-top: 20px; border-top: 1px dashed #a4acc0; margin-top: 26px; }
+  input { width: 100%; min-width: 0; border: 1px solid #a4acc0; border-radius: 10px; padding: 11px; font: inherit; }
+  #fq-error { color: #ad233b; }
+  .actions { margin: 20px 0 4px; flex-wrap: wrap; }
+  .fq .btn { min-height: 46px; height: auto; white-space: normal; }
+  form .btn { flex-shrink: 0; }
+  .fq .advance { background: #253fba; color: white; flex: 1 1 auto; }
+  .fq .advance:hover { background: #1c308c; }
+  #fq-reset { justify-self: center; }
+  .caption, .ticket { justify-content: space-between; }
+  .caption b { white-space: nowrap; }
+  .steps { display: flex; gap: 5px; margin: 12px 0 20px; }
+  .steps span { height: 6px; border-radius: 5px; flex: 1; background: #dee5f5; }
+  .steps .filled { background: #253fba; }
+  .choices button { grid-template-columns: 28px 1fr; padding: 12px; font-weight: 600; align-items: center; }
+  .choices b { text-align: center; }
+  .choices button[aria-pressed=true] { background: #ffdf72; }
+  .ticket { background: #dde7ff; border: 2px dashed #20376b; padding: 15px; border-radius: 12px; flex-wrap: wrap; }
+  .ticket h2 { margin: 0; }
+  .ticket strong { font: 800 32px var(--mono); letter-spacing: .05em; }
+  ol { padding-left: 22px; }
+  li { padding: 12px 0; border-bottom: 1px solid var(--border); }
+  li span, li small { display: block; }
+  li strong { color: #a53320; }
+  .match strong { color: #087552; }
+  @media (hover: hover) {
+    .topic:hover, .choices button:hover { box-shadow: 0 5px #162655; transform: translateY(-2px); }
+  }
+  @media (max-width: 660px) {
+    .topics { grid-template-columns: 1fr; }
+    .topic { grid-template-columns: 36px 1fr; gap: 2px 10px; padding: 12px; }
+    .topic :global(svg) { grid-row: span 2; align-self: center; margin: 0; }
+    .actions .btn { flex-grow: 1; }
+  }
+</style>

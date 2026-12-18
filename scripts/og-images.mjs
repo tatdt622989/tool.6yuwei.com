@@ -13,7 +13,7 @@ import sharp from 'sharp';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const only = process.argv.slice(2);
-const HANDMADE = new Set(['youtuber-gacha', 'vacuum-chamber', 'crush-simulator', 'earthquake-simulator', 'shredder-simulator', 'liquid-nitrogen']);
+const HANDMADE = new Set(['friendship-quiz', 'youtuber-gacha', 'vacuum-chamber', 'crush-simulator', 'earthquake-simulator', 'shredder-simulator', 'liquid-nitrogen']);
 
 const LOCALES = {
   'zh-TW': {

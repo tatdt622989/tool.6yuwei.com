@@ -92,7 +92,7 @@ export default defineTool({
       a: 'No. Funciona en el navegador de cualquier celular o computadora, y quien recibe un enlace solo lo abre y raspa.',
     },
   ],
-  related: ['gift-exchange-game', 'scratch-card', 'bingo', 'prize-draw', 'spin-wheel'],
+  related: ['gift-exchange-game', 'friendship-quiz', 'scratch-card', 'bingo', 'prize-draw', 'spin-wheel'],
   priority: 85,
   updated: '2026-12-10',
 });

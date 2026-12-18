@@ -24,6 +24,7 @@ interface Props {
   path?: string;
   /** Share image; defaults to this locale's generic card in public/og/. */
   ogImage?: string;
+  ogSize?: [number, number];
   ogType?: 'website' | 'article';
   jsonLd?: (Record<string, unknown> | null)[];
   noindex?: boolean;
@@ -38,6 +39,7 @@ const {
   description,
   path = Astro.url.pathname,
   ogImage,
+  ogSize = [1200, 630],
   ogType = 'website',
   jsonLd = [],
   noindex = false,
@@ -91,8 +93,8 @@ const manifest = localePath(locale, '/manifest.webmanifest');
     <meta property="og:description" content={description} />
     <meta property="og:url" content={canonical} />
     <meta property="og:image" content={image} />
-    <meta property="og:image:width" content="1200" />
-    <meta property="og:image:height" content="630" />
+    <meta property="og:image:width" content={String(ogSize[0])} />
+    <meta property="og:image:height" content={String(ogSize[1])} />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content={fullTitle} />
     <meta name="twitter:description" content={description} />
@@ -157,7 +159,7 @@ const manifest = localePath(locale, '/manifest.webmanifest');
               });
               // Links a tool makes for friends (a scratch card, an invite, a card pack) keep their data after
               // #key=. They count as friend-share / referral, unless the link has its own tags (Shorts do).
-              if (!utm.has('utm_source') && /^#(card|gift|hb|won|amida|p|s|sr)=/.test(location.hash)) {
+              if (!utm.has('utm_source') && /^#(card|gift|quiz|hb|won|amida|p|s|sr)=/.test(location.hash)) {
                 utm.set('utm_source', 'friend-share');
                 utm.set('utm_medium', 'referral');
               }
