@@ -57,8 +57,12 @@ export default defineTool({
       q: 'What is made public when I share my code?',
       a: 'Only the code. No name or account details are kept. Codes are automatically deleted 30 days after they were last shared.',
     },
+    {
+      q: 'How do I remove a Muse invite code I shared?',
+      a: 'Email contact@6yuwei.com with the 6-character code you shared and ask us to remove it from this site. You don’t need to send your account details or password.',
+    },
   ],
   related: ['qr-code-generator', 'fancy-text', 'url-encoder'],
   priority: 60,
-  updated: '2026-12-18',
+  updated: '2026-12-19',
 });

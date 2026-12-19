@@ -58,8 +58,12 @@ export default defineTool({
       q: '¿Qué se publica cuando comparto mi código?',
       a: 'Solo el código. No se guarda ningún nombre ni dato de la cuenta. El código se elimina automáticamente 30 días después de la última vez que se compartió.',
     },
+    {
+      q: '¿Cómo retiro un código de invitación de Muse que compartí?',
+      a: 'Escribe a contact@6yuwei.com, incluye el código de 6 caracteres que compartiste y pide que lo retiremos de este sitio. No hace falta enviar los datos de tu cuenta ni tu contraseña.',
+    },
   ],
   related: ['gift-exchange', 'scratch-card', 'random-picker'],
   priority: 60,
-  updated: '2026-12-18',
+  updated: '2026-12-19',
 });

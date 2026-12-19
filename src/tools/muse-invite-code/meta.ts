@@ -58,8 +58,12 @@ export default defineTool({
       q: '分享邀請碼會公開什麼？',
       a: '只公開邀請碼本身，不記錄暱稱或帳號。最後一次分享滿 30 天後，系統會自動刪除邀請碼。',
     },
+    {
+      q: '如何撤回我分享的 Muse 邀請碼？',
+      a: '請寄信到 contact@6yuwei.com，附上你分享的 6 碼邀請碼，並註明希望從本站移除。無需提供帳號或密碼。',
+    },
   ],
   related: ['qr-code-generator', 'fancy-text', 'url-encoder'],
   priority: 60,
-  updated: '2026-12-18',
+  updated: '2026-12-19',
 });
