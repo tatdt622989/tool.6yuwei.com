@@ -56,10 +56,10 @@ export default defineTool({
     },
     {
       q: '分享邀請碼會公開什麼？',
-      a: '只公開邀請碼本身，不記錄暱稱或帳號；10 天沒有再分享就會下架。',
+      a: '只公開邀請碼本身，不記錄暱稱或帳號。最後一次分享滿 30 天後，系統會自動刪除邀請碼。',
     },
   ],
   related: ['qr-code-generator', 'fancy-text', 'url-encoder'],
   priority: 60,
-  updated: '2026-12-10',
+  updated: '2026-12-18',
 });

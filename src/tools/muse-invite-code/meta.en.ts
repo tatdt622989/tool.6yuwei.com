@@ -55,10 +55,10 @@ export default defineTool({
     },
     {
       q: 'What is made public when I share my code?',
-      a: 'Only the code. No name or account details are kept, and it leaves the list after 10 days unless shared again.',
+      a: 'Only the code. No name or account details are kept. Codes are automatically deleted 30 days after they were last shared.',
     },
   ],
   related: ['qr-code-generator', 'fancy-text', 'url-encoder'],
   priority: 60,
-  updated: '2026-12-10',
+  updated: '2026-12-18',
 });

@@ -56,10 +56,10 @@ export default defineTool({
     },
     {
       q: '¿Qué se publica cuando comparto mi código?',
-      a: 'Solo el código. No se guarda ningún nombre ni dato de la cuenta, y sale de la lista a los 10 días si no lo vuelves a compartir.',
+      a: 'Solo el código. No se guarda ningún nombre ni dato de la cuenta. El código se elimina automáticamente 30 días después de la última vez que se compartió.',
     },
   ],
   related: ['gift-exchange', 'scratch-card', 'random-picker'],
   priority: 60,
-  updated: '2026-12-17',
+  updated: '2026-12-18',
 });
