@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { GOOGLE_INDEX, googleNoindexSince, googleRecrawlSitemap, isGoogleIndexable } from './google-index';
 
 const TOOLS = new URL('../tools/', import.meta.url).pathname;
-const META_FILE: Record<string, string> = { '': 'meta.ts', en: 'meta.en.ts', ja: 'meta.ja.ts' };
+const META_FILE: Record<string, string> = { '': 'meta.ts', en: 'meta.en.ts', ja: 'meta.ja.ts', es: 'meta.es.ts' };
 
 describe('GOOGLE_INDEX', () => {
   it('lists each path once, with a trailing slash', () => {
@@ -24,6 +24,7 @@ describe('GOOGLE_INDEX', () => {
 describe('isGoogleIndexable', () => {
   it('keeps the listed pages in their own locale only', () => {
     expect(isGoogleIndexable('/')).toBe(true);
+    expect(isGoogleIndexable('/es/gift-exchange/')).toBe(true);
     expect(isGoogleIndexable('/gift-exchange/')).toBe(true);
     expect(isGoogleIndexable('/en/scratch-card/')).toBe(true);
     expect(isGoogleIndexable('/ja/japan-time/')).toBe(true);
