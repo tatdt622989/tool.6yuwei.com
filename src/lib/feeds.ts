@@ -24,7 +24,7 @@ export function toolsFeed(locale: Locale): Response {
   });
 }
 
-const ICON = { src: '/icon-192.png', sizes: '192x192', type: 'image/png' };
+const ICON = { src: '/icon-192.png?v=keys', sizes: '192x192', type: 'image/png' };
 
 /** zh-TW shortcuts are hand-picked; other locales use their highest-priority tools. */
 function shortcuts(locale: Locale): { name: string; url: string }[] {
@@ -59,9 +59,9 @@ export function webManifest(locale: Locale): Response {
       background_color: '#f7f7f8',
       theme_color: '#f0522e',
       icons: [
-        { src: '/icon-192.png', sizes: '192x192', type: 'image/png' },
-        { src: '/icon-512.png', sizes: '512x512', type: 'image/png' },
-        { src: '/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+        { src: '/icon-192.png?v=keys', sizes: '192x192', type: 'image/png' },
+        { src: '/icon-512.png?v=keys', sizes: '512x512', type: 'image/png' },
+        { src: '/icon-maskable-512.png?v=keys', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
       ],
       shortcuts: shortcuts(locale).map((s) => ({ ...s, icons: [ICON] })),
     }),

@@ -1,5 +1,4 @@
 ---
-// Text-only brand: 「隨手」 plus a descriptor so the name explains itself. Text comes from brands in config/site.ts.
 import { getBrand } from '../config/site';
 import { DEFAULT_LOCALE, type Locale } from '../i18n/locales';
 
@@ -12,6 +11,7 @@ const brand = getBrand(locale);
 ---
 
 <span class:list={['wordmark', size, `wordmark--${locale}`]}>
+  <img src="/icon-192.png?v=keys" width={size === 'lg' ? 42 : 36} height={size === 'lg' ? 42 : 36} alt="" />
   <span class="name">{brand.mark}</span>
   <span class="desc">{brand.markDesc}</span>
 </span>
@@ -29,15 +29,10 @@ const brand = getBrand(locale);
     font-size: 22px;
     letter-spacing: 0.04em;
   }
-  .name::after {
-    content: '';
-    display: inline-block;
-    width: 6px;
-    height: 6px;
-    margin-left: 3px;
-    border-radius: 50%;
-    background: var(--accent);
-    vertical-align: baseline;
+  @media (max-width: 380px) {
+    .md .desc {
+      display: none;
+    }
   }
   .desc {
     padding-left: 10px;
@@ -51,10 +46,12 @@ const brand = getBrand(locale);
     font-size: 26px;
   }
   /* Latin wordmark: tighter tracking reads better than the CJK spacing. */
-  .wordmark--en .name {
+  .wordmark--en .name,
+  .wordmark--es .name {
     letter-spacing: -0.01em;
   }
-  .wordmark--en .desc {
+  .wordmark--en .desc,
+  .wordmark--es .desc {
     letter-spacing: 0.04em;
   }
 </style>

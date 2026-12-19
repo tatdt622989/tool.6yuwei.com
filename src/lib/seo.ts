@@ -11,7 +11,7 @@ function publisher(locale: Locale) {
     '@type': 'Organization',
     name: getBrand(locale).name,
     url: site.url,
-    logo: absoluteUrl('/icon-512.png'),
+    logo: absoluteUrl('/icon-512.png?v=keys'),
   };
 }
 
