@@ -59,7 +59,7 @@ export default defineTool({
     },
     {
       q: '抽獎模式每次打開都是同一個結果嗎？',
-      a: '不是，每次打開都會重抽；同一支手機會先出現還沒刮到的結果，不同的人可能抽到一樣的。',
+      a: '要看有沒有勾選「不重複」。一般抽獎每次打開都會重抽，同一支手機會先出現還沒刮到的結果，不同的人可能抽到一樣的。勾選「不重複」後，每支手機固定一張，重新打開還是同一張。',
     },
     {
       q: '傳出去之後還能修改內容嗎？',
@@ -76,5 +76,5 @@ export default defineTool({
   ],
   related: ['gift-exchange', 'spin-wheel', 'ichiban-kuji', 'random-picker', 'qr-code-generator', 'fancy-text', 'countdown-timer'],
   priority: 50,
-  updated: '2026-12-08',
+  updated: '2026-12-22',
 });

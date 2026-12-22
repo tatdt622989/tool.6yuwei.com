@@ -54,7 +54,7 @@ export default defineTool({
     },
     {
       q: 'くじ引きモードは毎回同じ結果になりますか？',
-      a: 'なりません。開くたびに抽選し直し、同じスマホでは全部の結果が出るまで重複しません。別の人とは同じ結果になることもあります。',
+      a: '「重複なし」にするかどうかで変わります。通常は開くたびに抽選し直し、同じスマホでは全部の結果が出るまで重複しません。別の人とは同じ結果になることもあります。「重複なし」にチェックを入れると、カードはスマホ1台につき1枚に決まり、リンクを開き直しても同じカードが出ます。',
     },
     {
       q: '送ったあとで内容を変えられますか？',
@@ -71,5 +71,5 @@ export default defineTool({
   ],
   related: ['gift-exchange', 'spin-wheel', 'ichiban-kuji', 'random-picker', 'qr-code-generator', 'fancy-text', 'countdown-timer'],
   priority: 50,
-  updated: '2026-12-08',
+  updated: '2026-12-22',
 });

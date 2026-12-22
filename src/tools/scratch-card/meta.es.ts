@@ -52,7 +52,7 @@ export default defineTool({
     },
     {
       q: '¿Una tarjeta de premios muestra siempre el mismo resultado?',
-      a: 'No. Cada vez que se abre se sortea de nuevo; el mismo celular ve todos los resultados antes de que se repita alguno, y dos personas pueden sacar el mismo.',
+      a: 'Depende del modo. Normalmente, cada vez que se abre se sortea de nuevo: el mismo celular ve todos los resultados antes de que se repita alguno, y dos personas pueden sacar el mismo. Con “Sin repetir”, a cada celular le toca una sola tarjeta, así que al volver a abrir el enlace aparece esa misma.',
     },
     {
       q: '¿Puedo editar una tarjeta después de enviarla?',
@@ -69,5 +69,5 @@ export default defineTool({
   ],
   related: ['gift-exchange', 'spin-wheel', 'random-picker'],
   priority: 50,
-  updated: '2026-12-10',
+  updated: '2026-12-22',
 });

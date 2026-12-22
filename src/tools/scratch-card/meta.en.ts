@@ -53,7 +53,7 @@ export default defineTool({
     },
     {
       q: 'Does a prize card show the same result every time?',
-      a: 'No. Each open draws again; the same phone sees every result once before one repeats, and different people can get the same result.',
+      a: 'It depends on the mode. Normally, each open draws again: the same phone sees every result once before one repeats, and different people can get the same result. With “No repeats” on, each phone keeps one ticket, so reopening the link shows that same ticket.',
     },
     {
       q: 'Can I edit a card after sending it?',
@@ -70,5 +70,5 @@ export default defineTool({
   ],
   related: ['gift-exchange', 'spin-wheel', 'ichiban-kuji', 'random-picker', 'qr-code-generator', 'fancy-text', 'countdown-timer'],
   priority: 50,
-  updated: '2026-12-08',
+  updated: '2026-12-22',
 });

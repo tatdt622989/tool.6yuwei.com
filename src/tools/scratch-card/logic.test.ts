@@ -306,6 +306,20 @@ describe('prize draw', () => {
     expect(drawn.sort()).toEqual(prizes);
   });
 
+  it('shows A, B and C once each in three scratched opens, then repeats an earlier one', () => {
+    const c = card({ message: '', prizes: ['A', 'B', 'C'] });
+    let saved = '[]'; // what the browser keeps between opens
+    const openAndScratch = () => {
+      const dealt = JSON.parse(saved) as number[];
+      const text = hiddenText(c, undefined, dealt);
+      saved = JSON.stringify(dealt);
+      return text;
+    };
+    const first = [openAndScratch(), openAndScratch(), openAndScratch()];
+    expect([...first].sort()).toEqual(['A', 'B', 'C']);
+    expect(first.slice(0, 2)).toContain(openAndScratch());
+  });
+
   it('cardId tells cards apart', () => {
     expect(cardId(card())).toBe(cardId(card()));
     expect(cardId(card())).not.toBe(cardId(card({ prizes: ['a', 'b'] })));
