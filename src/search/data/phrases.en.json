@@ -43,7 +43,7 @@
   "image-resizer": ["make picture smaller", "change dimensions", "pixels", "enlarge photo"],
   "japan-tax-refund": ["shopping in japan", "tokyo trip", "duty free", "tourist tax", "osaka"],
   "keyboard-tester": ["key not working", "stuck key", "broken laptop keyboard", "ghosting"],
-  "random-picker": ["make teams", "split class into groups", "pick a student", "draw a name", "who presents"],
+  "random-picker": ["make teams", "split class into groups", "pick a student", "draw a name", "who presents", "save my class list", "skip absent students", "pick without repeats"],
   "reaction-test": ["reflexes", "how quick am I", "gaming speed"],
   "age-calculator": ["how old am I", "birthday", "years since birth", "born"],
   "base64": ["decode string", "developer", "encoded text"],

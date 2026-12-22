@@ -18,6 +18,21 @@ export interface Strings {
   groupBySize: string;
   dedupe: string;
   copyResult: string;
+  classTitle: string;
+  classEmpty: string;
+  classPrivacy: string;
+  classSwitchAria: string;
+  absentHint: string;
+  rosterCopy: string;
+  rosterRename: string;
+  manualCopy: string;
+  roundMemory: string;
+  roundReset: string;
+  saveOpen: string;
+  rosterName: string;
+  rosterNamePlaceholder: string;
+  save: string;
+  cancel: string;
   client: {
     /** How pasted lists are split into entries. */
     split: SplitMode;
@@ -46,6 +61,32 @@ export interface Strings {
     /** Copied line: {n} group number, {size} members, {names} joined with nameSeparator */
     copyGroupLine: string;
     nameSeparator: string;
+    /** Switches from the saved lists back to the text box. */
+    newList: string;
+    /** {present} {absent} */
+    attendance: string;
+    absentTag: string;
+    rosterDelete: string;
+    rosterDeleteConfirm: string;
+    /** {n} people, {name} */
+    saved: PluralForms;
+    /** Nobody drawn yet in this round: {drawn} {total} */
+    roundStart: string;
+    /** {drawn} {total} {left} */
+    roundProgress: string;
+    /** Everyone has been drawn: {drawn} {total} */
+    roundDone: string;
+    /** Fewer people were left than asked for, so all {n} were drawn. */
+    roundShort: PluralForms;
+    errorNobody: string;
+    /** {total} {count} */
+    errorClassPick: string;
+    /** {total} {groups} */
+    errorClassGroup: string;
+    errorNameEmpty: string;
+    errorNameTaken: string;
+    errorNotSaved: string;
+    errorChangeNotSaved: string;
   };
 }
 
@@ -66,6 +107,22 @@ export default defineToolI18n<Strings>({
     groupBySize: '依每組人數',
     dedupe: '移除重複的項目',
     copyResult: '複製結果',
+    classTitle: '我的班級',
+    classEmpty: '貼上名單抽一次，再按「存成我的名單」取個名字，下次直接點班級就能抽。',
+    classPrivacy:
+      '名單只存在這台裝置的瀏覽器，不會上傳，清除瀏覽資料會消失。無痕視窗或 Safari 太久沒來也可能消失，請用「複製名單」另存一份。',
+    classSwitchAria: '選擇名單',
+    absentHint: '點一下今天不在的人，抽籤和分組都會略過，明天自動恢復。',
+    rosterCopy: '複製名單',
+    rosterRename: '重新命名',
+    manualCopy: '瀏覽器沒有開放自動複製，請全選下面的名單自行複製',
+    roundMemory: '本輪記憶：抽過的人不重複抽',
+    roundReset: '重設本輪',
+    saveOpen: '存成我的名單，下次不用再貼',
+    rosterName: '名單名稱',
+    rosterNamePlaceholder: '例如：三年二班',
+    save: '儲存',
+    cancel: '取消',
     client: {
       split: 'lines',
       sample: ['王小明', '李小華', '陳小美', '林志明', '張春嬌', '黃建宏', '吳怡君', '劉家豪', '蔡雅婷', '鄭宇翔'],
@@ -86,6 +143,23 @@ export default defineToolI18n<Strings>({
       members: { other: '{n} 人' },
       copyGroupLine: '第 {n} 組（{size} 人）：{names}',
       nameSeparator: '、',
+      newList: '貼上新名單',
+      attendance: '可用 {present} 人、{absent} 人今天不在',
+      absentTag: '今天不在',
+      rosterDelete: '刪除名單',
+      rosterDeleteConfirm: '再按一次確認',
+      saved: { other: '已存成「{name}」，共 {n} 人。' },
+      roundStart: '本輪已抽 {drawn} / {total} 人',
+      roundProgress: '本輪已抽 {drawn} / {total} 人、剩餘 {left} 人',
+      roundDone: '本輪已抽 {drawn} / {total} 人，已全數抽完',
+      roundShort: { other: '本輪只剩 {n} 人，這次全部抽出。' },
+      errorNobody: '目前沒有可抽的人，請先把今天有來的人點回來。',
+      errorClassPick: '今天可用的只有 {total} 人，無法抽出 {count} 人。',
+      errorClassGroup: '今天可用的只有 {total} 人，無法分成 {groups} 組。',
+      errorNameEmpty: '請先輸入名單名稱。',
+      errorNameTaken: '已經有同名的名單，請換一個名稱。',
+      errorNotSaved: '沒有存成功：瀏覽器封鎖了儲存功能，或空間已滿。名單還在上面，可以照常抽籤。',
+      errorChangeNotSaved: '沒有存成功：瀏覽器封鎖了儲存功能，或空間已滿。現在可以照常使用，但重新整理後這次的變更會消失。',
     },
   },
   en: {
@@ -104,6 +178,22 @@ export default defineToolI18n<Strings>({
     groupBySize: 'People per team',
     dedupe: 'Ignore duplicate entries',
     copyResult: 'Copy results',
+    classTitle: 'My classes',
+    classEmpty: 'Paste a list and draw once, then save it under a name. Next time, just tap the class.',
+    classPrivacy:
+      'Your lists stay in this browser on this device and are never uploaded. Clearing your browsing data deletes them. Private windows, or Safari after a long break, can lose them too, so keep a copy with “Copy list”.',
+    classSwitchAria: 'Choose a list',
+    absentHint: 'Tap anyone who’s out today to leave them out of draws and teams. They’re back automatically tomorrow.',
+    rosterCopy: 'Copy list',
+    rosterRename: 'Rename',
+    manualCopy: 'Your browser blocked copying. Select the list below and copy it yourself',
+    roundMemory: 'No repeats until everyone has been picked',
+    roundReset: 'Reset round',
+    saveOpen: 'Save this list for next time',
+    rosterName: 'List name',
+    rosterNamePlaceholder: 'e.g. Period 3',
+    save: 'Save',
+    cancel: 'Cancel',
     client: {
       split: 'lines',
       sample: ['Alex', 'Jordan', 'Taylor', 'Sam', 'Morgan', 'Casey', 'Riley', 'Jamie', 'Avery', 'Drew'],
@@ -124,6 +214,27 @@ export default defineToolI18n<Strings>({
       members: { one: '{n} person', other: '{n} people' },
       copyGroupLine: 'Team {n} ({size}): {names}',
       nameSeparator: ', ',
+      newList: 'New list',
+      attendance: '{present} here, {absent} out today',
+      absentTag: 'Out today',
+      rosterDelete: 'Delete list',
+      rosterDeleteConfirm: 'Press again to delete',
+      saved: { one: 'Saved “{name}” with {n} person.', other: 'Saved “{name}” with {n} people.' },
+      roundStart: 'This round: {drawn} / {total} picked',
+      roundProgress: 'This round: {drawn} / {total} picked, {left} left',
+      roundDone: 'This round: {drawn} / {total} picked. Everyone has had a turn.',
+      roundShort: {
+        one: 'Only {n} person was left in this round, so they were picked.',
+        other: 'Only {n} people were left in this round, so all of them were picked.',
+      },
+      errorNobody: 'There’s nobody to pick right now. Tap the people who are here to bring them back.',
+      errorClassPick: 'People here today: {total}. You can’t pick {count}.',
+      errorClassGroup: 'People here today: {total}. That’s not enough for {groups} teams.',
+      errorNameEmpty: 'Enter a name for the list first.',
+      errorNameTaken: 'You already have a list with that name. Try another one.',
+      errorNotSaved: 'Not saved: your browser is blocking storage, or it’s full. Your list is still above and you can keep drawing.',
+      errorChangeNotSaved:
+        'Not saved: your browser is blocking storage, or it’s full. You can keep going, but this change will be gone after a reload.',
     },
   },
   ja: {
@@ -142,6 +253,22 @@ export default defineToolI18n<Strings>({
     groupBySize: '1 グループの人数で分ける',
     dedupe: '重複した名前を除く',
     copyResult: '結果をコピー',
+    classTitle: 'マイクラス',
+    classEmpty: '名簿を貼り付けて一度抽選し、名前を付けて保存すると、次回からはクラスを選ぶだけで使えます。',
+    classPrivacy:
+      '名簿はこの端末のブラウザにだけ保存され、送信されません。閲覧データを消去すると消えます。プライベートウィンドウや、Safari でしばらく使わなかったときも消えることがあるので、「名簿をコピー」で控えを残してください。',
+    classSwitchAria: '名簿を選ぶ',
+    absentHint: '今日お休みの人を押すと、抽選とグループ分けから外れます。翌日には自動で戻ります。',
+    rosterCopy: '名簿をコピー',
+    rosterRename: '名前を変更',
+    manualCopy: '自動でコピーできませんでした。下の名簿をすべて選択してコピーしてください',
+    roundMemory: '全員が一巡するまで同じ人を選ばない',
+    roundReset: '一巡をリセット',
+    saveOpen: 'この名簿を保存（次回は貼り付け不要）',
+    rosterName: '名簿の名前',
+    rosterNamePlaceholder: '例：3 年 2 組',
+    save: '保存',
+    cancel: 'キャンセル',
     client: {
       split: 'ja',
       sample: ['佐藤', '鈴木', '高橋', '田中', '伊藤', '渡辺', '山本', '中村', '小林', '加藤'],
@@ -162,6 +289,25 @@ export default defineToolI18n<Strings>({
       members: { other: '{n} 人' },
       copyGroupLine: 'グループ {n}（{size} 人）：{names}',
       nameSeparator: '、',
+      newList: '新しい名簿',
+      attendance: '参加 {present} 人・今日お休み {absent} 人',
+      absentTag: 'お休み',
+      rosterDelete: '名簿を削除',
+      rosterDeleteConfirm: 'もう一度押すと削除',
+      saved: { other: '「{name}」（{n} 人）を保存しました。' },
+      roundStart: '今回の一巡：{drawn} / {total} 人が抽選済み',
+      roundProgress: '今回の一巡：{drawn} / {total} 人が抽選済み・残り {left} 人',
+      roundDone: '今回の一巡：{drawn} / {total} 人が抽選済み。全員に当たりました',
+      roundShort: { other: '今回の一巡は残り {n} 人だったため、全員を選びました。' },
+      errorNobody: '抽選できる人がいません。出席している人を押して、お休みを解除してください。',
+      errorClassPick: '今日参加できるのは {total} 人なので、{count} 人は選べません。',
+      errorClassGroup: '今日参加できるのは {total} 人なので、{groups} グループには分けられません。',
+      errorNameEmpty: '名簿の名前を入力してください。',
+      errorNameTaken: '同じ名前の名簿がすでにあります。別の名前にしてください。',
+      errorNotSaved:
+        '保存できませんでした。ブラウザが保存を許可していないか、空き容量がありません。名簿は上に残っているので、このまま抽選できます。',
+      errorChangeNotSaved:
+        '保存できませんでした。ブラウザが保存を許可していないか、空き容量がありません。このまま使えますが、再読み込みすると今回の変更は消えます。',
     },
   },
   es: {
@@ -180,6 +326,22 @@ export default defineToolI18n<Strings>({
     groupBySize: 'Personas por equipo',
     dedupe: 'Ignorar nombres repetidos',
     copyResult: 'Copiar resultados',
+    classTitle: 'Mis clases',
+    classEmpty: 'Pega una lista, haz un sorteo y guárdala con un nombre. La próxima vez solo tienes que elegir la clase.',
+    classPrivacy:
+      'Tus listas se guardan solo en el navegador de este dispositivo y no se suben a ningún lado. Si borras los datos de navegación, se pierden. También pueden perderse en ventanas privadas o si pasas mucho tiempo sin entrar desde Safari, así que guarda una copia con “Copiar lista”.',
+    classSwitchAria: 'Elegir una lista',
+    absentHint: 'Toca a quien faltó hoy para dejarlo fuera de los sorteos y equipos. Mañana vuelve a entrar automáticamente.',
+    rosterCopy: 'Copiar lista',
+    rosterRename: 'Cambiar nombre',
+    manualCopy: 'El navegador no permitió copiar. Selecciona la lista de abajo y cópiala',
+    roundMemory: 'No repetir a nadie hasta que salgan todos',
+    roundReset: 'Reiniciar ronda',
+    saveOpen: 'Guardar esta lista para la próxima vez',
+    rosterName: 'Nombre de la lista',
+    rosterNamePlaceholder: 'Ej.: 3.º B',
+    save: 'Guardar',
+    cancel: 'Cancelar',
     client: {
       split: 'lines',
       sample: ['Sofía', 'Mateo', 'Valentina', 'Santiago', 'Camila', 'Diego', 'Ximena', 'Emiliano', 'Regina', 'Leonardo'],
@@ -200,6 +362,28 @@ export default defineToolI18n<Strings>({
       members: { one: '{n} persona', other: '{n} personas' },
       copyGroupLine: 'Equipo {n} ({size}): {names}',
       nameSeparator: ', ',
+      newList: 'Lista nueva',
+      attendance: 'Disponibles: {present} · Faltaron hoy: {absent}',
+      absentTag: 'Faltó hoy',
+      rosterDelete: 'Eliminar lista',
+      rosterDeleteConfirm: 'Toca otra vez para eliminar',
+      saved: { one: 'Se guardó “{name}” con {n} persona.', other: 'Se guardó “{name}” con {n} personas.' },
+      roundStart: 'Esta ronda: ya salieron {drawn} / {total}',
+      roundProgress: 'Esta ronda: ya salieron {drawn} / {total}, por salir: {left}',
+      roundDone: 'Esta ronda: ya salieron {drawn} / {total}. Ya pasaron todos.',
+      roundShort: {
+        one: 'En esta ronda solo quedaba {n} persona y ya salió.',
+        other: 'En esta ronda solo quedaban {n} personas y ya salieron todas.',
+      },
+      errorNobody: 'Ahora no hay nadie para sortear. Toca a quienes sí vinieron para volver a incluirlos.',
+      errorClassPick: 'Disponibles hoy: {total}. No puedes sacar {count}.',
+      errorClassGroup: 'Disponibles hoy: {total}. No alcanzan para {groups} equipos.',
+      errorNameEmpty: 'Primero escribe un nombre para la lista.',
+      errorNameTaken: 'Ya tienes una lista con ese nombre. Prueba con otro.',
+      errorNotSaved:
+        'No se guardó: el navegador bloquea el almacenamiento o está lleno. Tu lista sigue arriba y puedes seguir sorteando.',
+      errorChangeNotSaved:
+        'No se guardó: el navegador bloquea el almacenamiento o está lleno. Puedes seguir, pero este cambio se perderá al recargar la página.',
     },
   },
 });

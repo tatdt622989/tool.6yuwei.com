@@ -1,5 +1,6 @@
 ---
 import Icon from '../../components/Icon.astro';
+import { localePath } from '../../i18n/locales';
 import { i18nAttrs, pickStrings, type ToolProps } from '../../i18n/tool';
 import i18n from './i18n';
 import { LIMITS, type Layout } from './logic';
@@ -38,6 +39,7 @@ if (first === 'grid') layouts.reverse();
       </div>
     </div>
     <p class="hint sc-privacy">{s.privacy}</p>
+    <p class="hint sc-class"><a id="sc-class-link" href={localePath(locale, '/random-picker/')}>{s.classLink}</a>{s.classNote}</p>
   </div>
 
   <div class="sc-opts" data-for="tables">
@@ -954,8 +956,18 @@ if (first === 'grid') layouts.reverse();
   [data-tool='seating-chart'][data-layout='grid'] [data-for='tables'] {
     display: none;
   }
-  [data-tool='seating-chart'] .sc-privacy {
+  [data-tool='seating-chart'] .sc-privacy,
+  [data-tool='seating-chart'] .sc-class {
     margin: 0;
+  }
+  [data-tool='seating-chart'] .sc-class {
+    color: var(--text-2);
+  }
+  [data-tool='seating-chart'] .sc-class a {
+    color: var(--text);
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
   [data-tool='seating-chart'] .sc-opts {
     display: flex;

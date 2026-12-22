@@ -2,6 +2,7 @@
 import StageCredit from '../../components/StageCredit.astro';
 import AppPromo from '../../components/AppPromo.astro';
 import { plural } from '../../i18n/format';
+import { localePath } from '../../i18n/locales';
 import { i18nAttrs, pickStrings, type ToolProps } from '../../i18n/tool';
 import { presetsFor } from './logic';
 import i18n from './i18n';
@@ -64,6 +65,7 @@ const presets = presetsFor(locale);
             <button class="btn small ghost" type="button" id="sw-clear">{s.clear}</button>
           </div>
         </div>
+        <p class="hint sw-class"><a id="sw-class-link" href={localePath(locale, '/random-picker/')}>{s.classLink}</a>{s.classNote}</p>
       </div>
 
       <div class="field">
@@ -818,6 +820,16 @@ const presets = presetsFor(locale);
   }
   .sw-panel textarea {
     min-height: 200px;
+  }
+  .sw-class {
+    margin: 0;
+    color: var(--text-2);
+  }
+  .sw-class a {
+    color: var(--text);
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
   .sw-checks {
     display: grid;

@@ -5,7 +5,7 @@ export default defineTool({
   name: 'Sorteo de nombres',
   seoTitle: 'Sorteo de nombres online: elige un ganador al azar o haz equipos',
   description:
-    'Pega una lista de nombres para sacar un ganador al azar, hacer equipos aleatorios en tu clase o mezclar el orden. Gratis, sin registro y con azar criptográfico imparcial.',
+    'Saca un nombre al azar, haz equipos o mezcla el orden. Guarda las listas de tus clases, omite a los ausentes y evita repetidos. Gratis y sin registro.',
   category: 'party',
   icon: 'Shuffle',
   keywords: [
@@ -21,13 +21,15 @@ export default defineTool({
     'sorteo de alumnos al azar',
     'sorteo para rifas',
     'sorteo de instagram',
+    'selector aleatorio alumnos guardar lista',
+    'generador grupos aleatorios ausentes',
+    'sorteo alumnos sin registro',
   ],
-  intro: 'Pega una lista de nombres y saca un ganador justo, divide a todos en equipos al azar o pon la lista en orden aleatorio.',
+  intro: 'Pega una lista para sortear nombres, hacer equipos o mezclar el orden, y guarda las clases que usas cada semana.',
   howTo: [
-    'Pega los nombres en “Nombres o elementos”, uno por línea. Deja activado “Ignorar nombres repetidos” para que nadie tenga dos oportunidades.',
-    'Elige “Sortear ganadores”, “Hacer equipos” u “Orden al azar”.',
-    'Para sorteos de varias rondas marca “Quitar a los ganadores de la lista”; para equipos, divide por “Número de equipos” o “Personas por equipo”.',
-    'Toca el botón y luego “Copiar resultados” para pegarlos en WhatsApp, un correo o Google Classroom.',
+    'Pega los nombres en “Nombres o elementos”, uno por línea, elige “Sortear ganadores”, “Hacer equipos” u “Orden al azar” y toca el botón.',
+    'Para volver a usar una lista, toca “Guardar esta lista para la próxima vez” y ponle un nombre. Después solo tienes que elegirla en “Mis clases”.',
+    'En “Mis clases”, toca a quien faltó hoy para omitirlo. Marca “No repetir a nadie hasta que salgan todos” para que todos participen.',
   ],
   sections: [
     {
@@ -44,37 +46,26 @@ export default defineTool({
         'Para un sorteo en Instagram, YouTube o Facebook, pega los usuarios participantes con los repetidos ignorados y graba la pantalla mientras sorteas. Para una rifa en la oficina, marca “Quitar a los ganadores de la lista” y sortea del premio más chico al premio mayor.',
       ],
     },
-    {
-      heading: 'Consejos para un sorteo confiable',
-      body: [
-        'Comparte la lista completa antes de sortear, decide de antemano cuántos ganadores habrá, sortea en una pantalla compartida y publica los resultados con la hora del sorteo.',
-        'Los sorteos comerciales suelen necesitar bases publicadas y, en algunos países, un permiso oficial.',
-      ],
-    },
   ],
   faq: [
     {
-      q: '¿Se puede hacer trampa en el sorteo de nombres?',
-      a: 'No. Cada sorteo es independiente, no hay pesos ocultos y cada elemento de la lista tiene la misma probabilidad.',
-    },
-    {
       q: '¿Puede salir el mismo nombre dos veces?',
-      a: 'No en un mismo sorteo. Un nombre escrito dos veces cuenta como dos participaciones, a menos que actives “Ignorar nombres repetidos”.',
+      a: 'No en un mismo sorteo. Un nombre escrito dos veces cuenta como dos participaciones, a menos que actives “Ignorar nombres repetidos”. Si haces varios sorteos, marca “No repetir a nadie hasta que salgan todos” en una clase guardada, o “Quitar a los ganadores de la lista” en una lista de una sola vez.',
     },
     {
-      q: '¿Cuántos nombres puedo agregar?',
-      a: 'Hasta 10,000.',
+      q: '¿Qué pasa con la ronda cuando falta un alumno?',
+      a: 'La ronda solo cuenta a quienes vinieron hoy. Si alguien ya había salido y falta, al volver sigue contando como sorteado. Cuando ya salieron todos, el siguiente sorteo empieza una ronda nueva.',
     },
     {
-      q: '¿Puedo pegar nombres desde Excel o Google Sheets?',
-      a: 'Sí. Copia una sola columna y pégala; cada celda queda en una línea y las filas vacías se ignoran.',
+      q: '¿Cómo paso una clase a otra computadora o cambio a sus integrantes?',
+      a: 'Toca “Copiar lista” para obtener los nombres, uno por línea. En la otra computadora, pégalos y guarda la lista. Si cambió el grupo, abre “Lista nueva”, pega, corrige y guarda con otro nombre; luego elimina la anterior.',
     },
     {
-      q: '¿Se guarda mi lista?',
-      a: 'La lista y los ajustes se guardan solo en tu dispositivo, y “Borrar” los elimina.',
+      q: '¿Se sube mi lista a internet?',
+      a: 'No. Las listas se quedan en el navegador de tu dispositivo. “Eliminar lista” quita una clase guardada y “Borrar” vacía el cuadro de texto; no lo olvides en una computadora compartida.',
     },
   ],
   related: ['gift-exchange', 'spin-wheel', 'countdown-timer', 'scratch-card'],
   priority: 70,
-  updated: '2026-12-17',
+  updated: '2026-12-22',
 });

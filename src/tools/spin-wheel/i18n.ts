@@ -11,6 +11,9 @@ export interface Strings {
   optionsLabel: string;
   shuffle: string;
   clear: string;
+  /** Link to the saved class lists in random-picker, and the note after it. */
+  classLink: string;
+  classNote: string;
   speedLabel: string;
   speedFast: string;
   speedNormal: string;
@@ -56,6 +59,8 @@ export default defineToolI18n<Strings>({
     optionsLabel: '選項（每行一個，可用「選項*3」設定權重）',
     shuffle: '打亂順序',
     clear: '清空',
+    classLink: '每週都用同一份名單？改用我的班級',
+    classNote: '（名單要在那邊再貼一次）',
     speedLabel: '轉動速度',
     speedFast: '快',
     speedNormal: '標準',
@@ -94,6 +99,8 @@ export default defineToolI18n<Strings>({
     optionsLabel: 'Entries (one per line; add “*3” to give an entry 3× the odds)',
     shuffle: 'Shuffle',
     clear: 'Clear',
+    classLink: 'Same names every week? Save them in My classes',
+    classNote: ' (you’ll paste the list there once)',
     speedLabel: 'Spin speed',
     speedFast: 'Fast',
     speedNormal: 'Normal',
@@ -133,6 +140,8 @@ export default defineToolI18n<Strings>({
     optionsLabel: '項目（1 行に 1 つ。「項目*3」で当たりやすさを 3 倍に）',
     shuffle: '並び替え',
     clear: 'すべて消去',
+    classLink: '毎週同じ名簿を使うなら「マイクラス」へ',
+    classNote: '（名簿は移動先でもう一度貼り付けてください）',
     speedLabel: '回転スピード',
     speedFast: '速い',
     speedNormal: '普通',
@@ -171,6 +180,8 @@ export default defineToolI18n<Strings>({
     optionsLabel: 'Opciones (una por línea; agrega “*3” para que una salga 3 veces más)',
     shuffle: 'Mezclar',
     clear: 'Borrar',
+    classLink: '¿Usas la misma lista cada semana? Guárdala en Mis clases',
+    classNote: ' (tendrás que pegarla allí una vez)',
     speedLabel: 'Velocidad de giro',
     speedFast: 'Rápida',
     speedNormal: 'Normal',

@@ -12,6 +12,9 @@ export interface Strings {
   sample: string;
   clear: string;
   privacy: string;
+  /** Link to the saved class lists in random-picker, and the note after it. */
+  classLink: string;
+  classNote: string;
   tablesLabel: string;
   seatsLabel: string;
   colsLabel: string;
@@ -104,6 +107,8 @@ export default defineToolI18n<Strings>({
     sample: '填入範例',
     clear: '清除',
     privacy: '名單和座位表只存在這台裝置的瀏覽器，不會上傳。',
+    classLink: '每週都用同一份名單抽籤、分組？改用我的班級',
+    classNote: '（名單要在那邊再貼一次）',
     tablesLabel: '桌數',
     seatsLabel: '每桌人數',
     colsLabel: '每排座位數（左右）',
@@ -211,6 +216,8 @@ export default defineToolI18n<Strings>({
     sample: 'サンプルを入力',
     clear: 'クリア',
     privacy: '名簿と座席表はこの端末のブラウザにだけ保存され、送信されません。',
+    classLink: '毎週同じ名簿で指名やグループ分けをするなら「マイクラス」へ',
+    classNote: '（名簿は移動先でもう一度貼り付けてください）',
     tablesLabel: 'テーブル数',
     seatsLabel: '1 テーブルの人数',
     colsLabel: '横の席数',

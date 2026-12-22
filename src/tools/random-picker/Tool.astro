@@ -9,7 +9,38 @@ const s = pickStrings(i18n, locale);
 ---
 
 <div class="tool" data-tool="random-picker" {...i18nAttrs(locale, s.client)}>
-  <div class="field">
+  <section class="rp-class is-empty" id="rp-class" aria-labelledby="rp-class-title">
+    <h3 class="rp-class-title" id="rp-class-title">{s.classTitle}</h3>
+    <p class="hint" id="rp-class-empty">{s.classEmpty}</p>
+    <div class="rp-tabs" id="rp-tabs" role="group" aria-label={s.classSwitchAria} hidden></div>
+    <div class="rp-panel" id="rp-panel" hidden>
+      <p class="rp-attendance" id="rp-attendance" aria-live="polite"></p>
+      <p class="hint" id="rp-absent-hint">{s.absentHint}</p>
+      <div class="rp-members" id="rp-members" role="group" aria-labelledby="rp-absent-hint"></div>
+      <div class="row">
+        <button class="btn small" type="button" id="rp-roster-copy">{s.rosterCopy}</button>
+        <button class="btn small" type="button" id="rp-roster-rename">{s.rosterRename}</button>
+        <button class="btn small" type="button" id="rp-roster-delete">{s.client.rosterDelete}</button>
+      </div>
+      <form class="field" id="rp-rename-form" novalidate hidden>
+        <label for="rp-rename-name">{s.rosterName}</label>
+        <div class="rp-name-row">
+          <input id="rp-rename-name" type="text" maxlength="40" autocomplete="off" aria-describedby="rp-rename-error" />
+          <button class="btn primary" type="submit" id="rp-rename-save">{s.save}</button>
+          <button class="btn ghost" type="button" id="rp-rename-cancel">{s.cancel}</button>
+        </div>
+        <p class="rp-form-error" id="rp-rename-error" role="alert" hidden></p>
+      </form>
+      <div class="field" id="rp-manual" hidden>
+        <label for="rp-manual-text">{s.manualCopy}</label>
+        <textarea class="rp-manual-text" id="rp-manual-text" rows="6" readonly></textarea>
+      </div>
+    </div>
+    <div class="notice error" id="rp-store-error" role="alert" hidden></div>
+    <p class="hint" id="rp-class-privacy">{s.classPrivacy}</p>
+  </section>
+
+  <div class="field" id="rp-list-field">
     <label for="rp-input">{s.inputLabel}</label>
     <textarea id="rp-input" rows="8" placeholder={s.placeholder}></textarea>
     <div class="row between">
@@ -32,7 +63,13 @@ const s = pickStrings(i18n, locale);
       <label for="rp-pick-count">{s.pickCountLabel}</label>
       <input id="rp-pick-count" type="number" min="1" step="1" value="1" inputmode="numeric" />
     </div>
-    <label class="check"><input id="rp-remove" type="checkbox" /> {s.removeAfter}</label>
+    <label class="check" id="rp-remove-row"><input id="rp-remove" type="checkbox" /> {s.removeAfter}</label>
+    <label class="check" id="rp-round-row" hidden><input id="rp-round" type="checkbox" /> {s.roundMemory}</label>
+  </div>
+
+  <div class="row between rp-round-box" id="rp-round-box" hidden>
+    <span id="rp-round-progress" aria-live="polite"></span>
+    <button class="btn small" type="button" id="rp-round-reset">{s.roundReset}</button>
   </div>
 
   <div class="rp-opts" data-for="group" hidden>
@@ -46,7 +83,7 @@ const s = pickStrings(i18n, locale);
     </div>
   </div>
 
-  <label class="check"><input id="rp-dedupe" type="checkbox" checked /> {s.dedupe}</label>
+  <label class="check" id="rp-dedupe-row"><input id="rp-dedupe" type="checkbox" checked /> {s.dedupe}</label>
 
   <div class="row">
     <button class="btn primary" type="button" id="rp-go">{s.client.go.pick}</button>
@@ -56,6 +93,20 @@ const s = pickStrings(i18n, locale);
   <div class="notice error" id="rp-error" hidden></div>
 
   <div id="rp-result" aria-live="polite" hidden></div>
+
+  <div id="rp-save" hidden>
+    <button class="btn rp-save-open" type="button" id="rp-save-open">{s.saveOpen}</button>
+    <form class="field" id="rp-save-form" novalidate hidden>
+      <label for="rp-save-name">{s.rosterName}</label>
+      <div class="rp-name-row">
+        <input id="rp-save-name" type="text" maxlength="40" placeholder={s.rosterNamePlaceholder} autocomplete="off" aria-describedby="rp-save-error" />
+        <button class="btn primary" type="submit" id="rp-save-submit">{s.save}</button>
+        <button class="btn ghost" type="button" id="rp-save-cancel">{s.cancel}</button>
+      </div>
+      <p class="rp-form-error" id="rp-save-error" role="alert" hidden></p>
+    </form>
+  </div>
+  <div class="notice ok" id="rp-saved" role="status" hidden></div>
 </div>
 
 <script>
@@ -65,15 +116,29 @@ const s = pickStrings(i18n, locale);
   import { plural, t } from '../../i18n/format';
   import type { Strings } from './i18n';
   import {
+    checkRosterName,
+    cleanRosterName,
     countDuplicates,
+    createRoster,
+    drawFromRoster,
+    expireAbsences,
     formatGroups,
     formatWinners,
     groupsForSize,
+    localDate,
+    newRosterId,
     parseEntries,
     pickWinners,
+    presentMembers,
     removeDrawn,
+    resetRound,
+    restoreRosters,
+    rosterText,
+    roundProgress,
     shuffle,
     splitIntoGroups,
+    toggleAbsent,
+    type Roster,
   } from './logic';
 
   type Mode = 'pick' | 'group' | 'order';
@@ -86,9 +151,21 @@ const s = pickStrings(i18n, locale);
     groupBy: GroupBy;
     groupValue: number;
     dedupe: boolean;
+    /** Saved lists only: leave out people already drawn in this round. Missing in settings saved by older versions. */
+    round?: boolean;
   }
 
-  const defaults: Prefs = { mode: 'pick', pickCount: 1, removeAfter: false, groupBy: 'count', groupValue: 2, dedupe: true };
+  const defaults: Prefs = {
+    mode: 'pick',
+    pickCount: 1,
+    removeAfter: false,
+    groupBy: 'count',
+    groupValue: 2,
+    dedupe: true,
+    round: false,
+  };
+  const STORE_KEY = 'random-picker:rosters';
+  const ACTIVE_KEY = 'random-picker:active-roster';
 
   const root = $('[data-tool="random-picker"]');
   const { locale, s } = readI18n<Strings['client']>(root);
@@ -105,6 +182,37 @@ const s = pickStrings(i18n, locale);
   const copyBtn = $<HTMLButtonElement>('#rp-copy', root);
   const error = $('#rp-error', root);
   const result = $('#rp-result', root);
+
+  const classBox = $('#rp-class', root);
+  const classEmpty = $('#rp-class-empty', root);
+  const tabs = $('#rp-tabs', root);
+  const panel = $('#rp-panel', root);
+  const attendance = $('#rp-attendance', root);
+  const members = $('#rp-members', root);
+  const rosterCopy = $<HTMLButtonElement>('#rp-roster-copy', root);
+  const rosterRename = $<HTMLButtonElement>('#rp-roster-rename', root);
+  const rosterDelete = $<HTMLButtonElement>('#rp-roster-delete', root);
+  const renameForm = $<HTMLFormElement>('#rp-rename-form', root);
+  const renameName = $<HTMLInputElement>('#rp-rename-name', root);
+  const renameError = $('#rp-rename-error', root);
+  const manual = $('#rp-manual', root);
+  const manualText = $<HTMLTextAreaElement>('#rp-manual-text', root);
+  const storeError = $('#rp-store-error', root);
+  const listField = $('#rp-list-field', root);
+  const pickOpts = $('.rp-opts[data-for="pick"]', root);
+  const removeRow = $('#rp-remove-row', root);
+  const dedupeRow = $('#rp-dedupe-row', root);
+  const roundRow = $('#rp-round-row', root);
+  const round = $<HTMLInputElement>('#rp-round', root);
+  const roundBox = $('#rp-round-box', root);
+  const roundText = $('#rp-round-progress', root);
+  const roundReset = $<HTMLButtonElement>('#rp-round-reset', root);
+  const saveBox = $('#rp-save', root);
+  const saveOpen = $<HTMLButtonElement>('#rp-save-open', root);
+  const saveForm = $<HTMLFormElement>('#rp-save-form', root);
+  const saveName = $<HTMLInputElement>('#rp-save-name', root);
+  const saveError = $('#rp-save-error', root);
+  const savedNote = $('#rp-saved', root);
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
   const checked = (name: string) => $<HTMLInputElement>(`input[name="${name}"]:checked`, root).value;
@@ -121,6 +229,7 @@ const s = pickStrings(i18n, locale);
       groupBy: checked('rp-group-by') as GroupBy,
       groupValue: Math.max(1, Math.floor(Number(groupValue.value)) || 1),
       dedupe: dedupe.checked,
+      round: round.checked,
     };
   }
 
@@ -131,14 +240,36 @@ const s = pickStrings(i18n, locale);
     removeAfter.checked = p.removeAfter;
     groupValue.value = String(p.groupValue);
     dedupe.checked = p.dedupe;
+    round.checked = Boolean(p.round);
   }
 
   let lastText = '';
+  let rosters: Roster[] = [];
+  /** The saved list in use, or null while the text box is used. */
+  let activeId: string | null = null;
+  /** The last write failed, so memory is newer than what is stored. */
+  let unsaved = false;
+  let busy = false;
+  /** Remembers the whole list when winners were removed from the text box, so saving it keeps everyone. */
+  let removal: { before: string[]; after: string } | null = null;
 
+  const activeRoster = () => rosters.find((r) => r.id === activeId) ?? null;
+
+  function listToSave(): string[] {
+    if (removal && input.value === removal.after) return removal.before;
+    return parseEntries(input.value, dedupe.checked, split);
+  }
+
+  /** Saves the settings and the text box, then redraws. */
   function refresh() {
-    const p = readPrefs();
-    savePref('random-picker', p);
+    savePref('random-picker', readPrefs());
     savePref('random-picker:list', input.value);
+    render();
+  }
+
+  function render() {
+    const p = readPrefs();
+    const roster = activeRoster();
     for (const box of root.querySelectorAll<HTMLElement>('[data-for]')) box.hidden = box.dataset.for !== p.mode;
     groupLabel.textContent = p.groupBy === 'count' ? s.groupCount : s.groupSize;
     go.textContent = s.go[p.mode];
@@ -147,11 +278,165 @@ const s = pickStrings(i18n, locale);
     countHint.textContent =
       plural(locale, total, s.count) +
       (dupes > 0 ? plural(locale, dupes, p.dedupe ? s.dupesSkipped : s.dupesIncluded) : '');
+
+    listField.hidden = roster !== null;
+    dedupeRow.hidden = roster !== null;
+    removeRow.hidden = roster !== null;
+    roundRow.hidden = roster === null;
+    roundBox.hidden = roster === null || p.mode !== 'pick' || !p.round;
+    if (roster) roundText.textContent = progressText(roster);
+    saveBox.hidden = roster !== null || listToSave().length === 0 || (result.hidden && rosters.length === 0);
+    renderClass(roster);
   }
 
-  function showError(message: string) {
-    error.textContent = message;
-    error.hidden = message === '';
+  function showMessage(box: HTMLElement, message: string) {
+    box.textContent = message;
+    box.hidden = message === '';
+  }
+
+  const showError = (message: string) => showMessage(error, message);
+
+  function hideResult() {
+    result.hidden = true;
+    copyBtn.disabled = true;
+    lastText = '';
+  }
+
+  /* ---------- Saved lists ---------- */
+
+  function progressText(roster: Roster): string {
+    const { drawn, total, left } = roundProgress(roster);
+    const template = drawn === 0 ? s.roundStart : left === 0 ? s.roundDone : s.roundProgress;
+    return t(template, { drawn: n(drawn), total: n(total), left: n(left) });
+  }
+
+  let tabsKey = '';
+  let membersKey = '';
+
+  /* Buttons are rebuilt only when their names change: replacing one between mousedown and click would lose the click. */
+  function renderClass(roster: Roster | null) {
+    const none = rosters.length === 0;
+    classBox.classList.toggle('is-empty', none);
+    classEmpty.hidden = !none;
+    tabs.hidden = none;
+    panel.hidden = roster === null;
+
+    const key = JSON.stringify(rosters.map((r) => [r.id, r.name]));
+    if (key !== tabsKey) {
+      tabsKey = key;
+      const tab = (id: string, label: string) => {
+        const button = el('button', 'btn small rp-tab', label);
+        button.type = 'button';
+        button.dataset.roster = id;
+        return button;
+      };
+      tabs.replaceChildren(...rosters.map((r) => tab(r.id, r.name)), tab('', s.newList));
+    }
+    for (const button of tabs.querySelectorAll<HTMLButtonElement>('button')) {
+      button.setAttribute('aria-pressed', String(button.dataset.roster === (activeId ?? '')));
+    }
+    if (!roster) return;
+
+    const present = presentMembers(roster).length;
+    attendance.textContent = t(s.attendance, { present: n(present), absent: n(roster.members.length - present) });
+    const memberKey = `${roster.id}:${roster.members.length}`;
+    if (memberKey !== membersKey) {
+      membersKey = memberKey;
+      members.replaceChildren(
+        ...roster.members.map((m) => {
+          const button = el('button', 'rp-member');
+          button.type = 'button';
+          button.dataset.member = m.id;
+          button.append(el('span', 'rp-member-name', m.name), el('span', 'rp-member-tag', s.absentTag));
+          return button;
+        }),
+      );
+    }
+    const out = new Set(roster.absent);
+    for (const button of members.querySelectorAll<HTMLButtonElement>('button')) {
+      const absent = out.has(button.dataset.member ?? '');
+      button.setAttribute('aria-pressed', String(absent));
+      const tag = button.querySelector<HTMLElement>('.rp-member-tag');
+      if (tag) tag.hidden = !absent;
+    }
+  }
+
+  function writeRosters(list: Roster[]): boolean {
+    try {
+      localStorage.setItem(`tool:${STORE_KEY}`, JSON.stringify(list));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function persist() {
+    unsaved = !writeRosters(rosters);
+    showMessage(storeError, unsaved ? s.errorChangeNotSaved : '');
+  }
+
+  /** Reads the lists again (another tab may have changed them) and drops absences from earlier days. */
+  function sync() {
+    if (!unsaved) rosters = restoreRosters(loadPref<unknown>(STORE_KEY, null));
+    const today = localDate(new Date());
+    const fresh = rosters.map((r) => expireAbsences(r, today));
+    if (fresh.some((r, i) => r !== rosters[i])) {
+      rosters = fresh;
+      persist();
+    }
+    if (activeId !== null && !activeRoster()) leaveTo(null);
+  }
+
+  function updateRoster(id: string, change: (roster: Roster) => Roster) {
+    sync();
+    rosters = rosters.map((r) => (r.id === id ? change(r) : r));
+    persist();
+  }
+
+  let deleteTimer: number | undefined;
+
+  function disarmDelete() {
+    window.clearTimeout(deleteTimer);
+    rosterDelete.classList.remove('is-armed');
+    rosterDelete.textContent = s.rosterDelete;
+  }
+
+  /** Goes up whenever the list on screen changes, so a copy that fails late cannot bring back another list's names. */
+  let copyRun = 0;
+
+  function closeForms() {
+    copyRun++;
+    manual.hidden = true;
+    manualText.value = '';
+    renameForm.hidden = true;
+    saveForm.hidden = true;
+    saveOpen.hidden = false;
+    disarmDelete();
+  }
+
+  function setActive(id: string | null) {
+    activeId = id;
+    savePref(ACTIVE_KEY, id);
+    closeForms();
+  }
+
+  function leaveTo(id: string | null) {
+    setActive(id);
+    hideResult();
+    showError('');
+    savedNote.hidden = true;
+  }
+
+  const nameProblemText = (name: string, selfId?: string) => {
+    const problem = checkRosterName(rosters, name, selfId);
+    return problem === null ? '' : problem === 'empty' ? s.errorNameEmpty : s.errorNameTaken;
+  };
+
+  function setBusy(value: boolean) {
+    busy = value;
+    go.disabled = value;
+    // The list must not change while the names are rolling.
+    for (const box of [classBox, listField, pickOpts, roundBox, saveBox]) box.inert = value;
   }
 
   function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string) {
@@ -161,10 +446,11 @@ const s = pickStrings(i18n, locale);
     return node;
   }
 
-  function renderWinners(winners: string[], title: string) {
+  function renderWinners(winners: string[], title: string, note = '') {
     result.replaceChildren();
     result.className = 'rp-result';
     result.append(el('p', 'rp-title', title));
+    if (note) result.append(el('p', 'rp-title', note));
     if (winners.length === 1) {
       result.append(el('div', 'rp-single', winners[0]));
       return;
@@ -218,33 +504,47 @@ const s = pickStrings(i18n, locale);
   }
 
   async function run() {
+    if (busy) return;
+    sync(); // the page may have been open since yesterday
+    render();
     const p = readPrefs();
-    const entries = parseEntries(input.value, p.dedupe, split);
+    const roster = activeRoster();
+    const entries = roster ? presentMembers(roster).map((m) => m.name) : parseEntries(input.value, p.dedupe, split);
     showError('');
+    savedNote.hidden = true;
     if (entries.length === 0) {
-      showError(s.errorEmpty);
+      showError(roster ? s.errorNobody : s.errorEmpty);
       return;
     }
 
-    go.disabled = true;
+    setBusy(true);
     try {
       if (p.mode === 'pick') {
         if (p.pickCount > entries.length) {
-          showError(t(s.errorPickTooMany, { total: n(entries.length), count: n(p.pickCount) }));
+          showError(t(roster ? s.errorClassPick : s.errorPickTooMany, { total: n(entries.length), count: n(p.pickCount) }));
           return;
         }
-        const winners = pickWinners(entries, p.pickCount);
-        await roll(entries);
-        renderWinners(winners, plural(locale, winners.length, s.pickedTitle, { total: n(entries.length) }));
+        const draw = roster ? drawFromRoster(roster, p.pickCount, Boolean(p.round)) : null;
+        const winners = draw ? draw.winners.map((m) => m.name) : pickWinners(entries, p.pickCount);
+        await roll(draw ? draw.pool.map((m) => m.name) : entries);
+        renderWinners(
+          winners,
+          plural(locale, winners.length, s.pickedTitle, { total: n(entries.length) }),
+          draw?.short ? plural(locale, winners.length, s.roundShort) : '',
+        );
         lastText = formatWinners(winners);
-        if (p.removeAfter) {
+        if (roster && draw) {
+          if (p.round) updateRoster(roster.id, (r) => ({ ...r, drawn: draw.drawn }));
+        } else if (p.removeAfter) {
+          const before = listToSave();
           input.value = removeDrawn(parseEntries(input.value, p.dedupe, split), winners).join('\n');
+          removal = { before, after: input.value };
           refresh();
         }
       } else if (p.mode === 'group') {
         const k = p.groupBy === 'count' ? p.groupValue : groupsForSize(entries.length, p.groupValue);
         if (k > entries.length) {
-          showError(t(s.errorGroupTooMany, { total: n(entries.length), groups: n(k) }));
+          showError(t(roster ? s.errorClassGroup : s.errorGroupTooMany, { total: n(entries.length), groups: n(k) }));
           return;
         }
         const groups = splitIntoGroups(entries, k);
@@ -260,15 +560,163 @@ const s = pickStrings(i18n, locale);
       result.hidden = false;
       copyBtn.disabled = false;
     } finally {
-      go.disabled = false;
+      setBusy(false);
+      render();
     }
   }
 
   applyPrefs(loadPref('random-picker', defaults));
   input.value = loadPref('random-picker:list', '');
+  const savedActive = loadPref<unknown>(ACTIVE_KEY, null);
+  if (typeof savedActive === 'string') activeId = savedActive;
+  sync();
   refresh();
 
-  root.addEventListener('input', refresh);
+  tabs.addEventListener('click', (event) => {
+    const button = (event.target as Element).closest<HTMLElement>('[data-roster]');
+    if (!button || busy) return;
+    const id = button.dataset.roster || null;
+    if (id === activeId) return;
+    sync();
+    leaveTo(rosters.some((r) => r.id === id) ? id : null);
+    refresh();
+  });
+
+  members.addEventListener('click', (event) => {
+    const button = (event.target as Element).closest<HTMLElement>('[data-member]');
+    const memberId = button?.dataset.member;
+    if (!memberId || activeId === null || busy) return;
+    updateRoster(activeId, (r) => toggleAbsent(r, memberId, localDate(new Date())));
+    showError('');
+    render();
+  });
+
+  roundReset.addEventListener('click', () => {
+    if (activeId === null || busy) return;
+    updateRoster(activeId, resetRound);
+    render();
+  });
+
+  rosterCopy.addEventListener('click', async () => {
+    const roster = activeRoster();
+    if (!roster) return;
+    const run = ++copyRun;
+    const text = rosterText(roster);
+    const ok = await copyText(text, { track: false });
+    if (run !== copyRun) return;
+    manualText.value = ok ? '' : text;
+    manual.hidden = ok;
+    if (ok) {
+      flashButton(rosterCopy);
+    } else {
+      manualText.focus();
+      manualText.select();
+    }
+  });
+
+  rosterRename.addEventListener('click', () => {
+    const roster = activeRoster();
+    if (!roster) return;
+    renameName.value = roster.name;
+    showMessage(renameError, '');
+    renameForm.hidden = false;
+    renameName.focus();
+    renameName.select();
+  });
+  renameForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const id = activeId;
+    if (id === null || busy) return;
+    sync();
+    const problem = nameProblemText(renameName.value, id);
+    showMessage(renameError, problem);
+    if (problem) {
+      renameName.focus();
+      return;
+    }
+    updateRoster(id, (r) => ({ ...r, name: cleanRosterName(renameName.value) }));
+    renameForm.hidden = true;
+    render();
+    rosterRename.focus();
+  });
+  $('#rp-rename-cancel', root).addEventListener('click', () => {
+    renameForm.hidden = true;
+    rosterRename.focus();
+  });
+
+  // First press asks for confirmation; a second one within four seconds deletes the list.
+  rosterDelete.addEventListener('click', () => {
+    const id = activeId;
+    if (id === null || busy) return;
+    if (!rosterDelete.classList.contains('is-armed')) {
+      rosterDelete.classList.add('is-armed');
+      rosterDelete.textContent = s.rosterDeleteConfirm;
+      deleteTimer = window.setTimeout(disarmDelete, 4000);
+      return;
+    }
+    sync();
+    rosters = rosters.filter((r) => r.id !== id);
+    persist();
+    leaveTo(null);
+    refresh();
+    (tabs.hidden ? go : $<HTMLButtonElement>('[data-roster=""]', tabs)).focus();
+  });
+
+  saveOpen.addEventListener('click', () => {
+    saveOpen.hidden = true;
+    saveForm.hidden = false;
+    saveName.value = '';
+    showMessage(saveError, '');
+    saveName.focus();
+  });
+  $('#rp-save-cancel', root).addEventListener('click', () => {
+    closeForms();
+    saveOpen.focus();
+  });
+  saveForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const names = listToSave();
+    if (busy || names.length === 0) return;
+    sync();
+    const problem = nameProblemText(saveName.value);
+    showMessage(saveError, problem);
+    if (problem) {
+      saveName.focus();
+      return;
+    }
+    const roster = createRoster(newRosterId(), saveName.value, names);
+    if (!writeRosters([...rosters, roster])) {
+      showMessage(saveError, s.errorNotSaved);
+      return;
+    }
+    rosters = [...rosters, roster];
+    unsaved = false;
+    showMessage(storeError, '');
+    setActive(roster.id);
+    // The names now live in the saved list, so the text box is empty for the next one.
+    input.value = '';
+    removal = null;
+    refresh();
+    showMessage(savedNote, plural(locale, names.length, s.saved, { name: roster.name }));
+    go.focus({ preventScroll: true });
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible' || busy) return;
+    sync();
+    render();
+  });
+  // Fires only for changes made in other tabs.
+  window.addEventListener('storage', (event) => {
+    if (busy || (event.key !== null && event.key !== `tool:${STORE_KEY}`)) return;
+    sync();
+    render();
+  });
+
+  root.addEventListener('input', () => {
+    savedNote.hidden = true;
+    refresh();
+  });
   root.addEventListener('change', refresh);
   go.addEventListener('click', run);
   copyBtn.addEventListener('click', async () => {
@@ -276,13 +724,14 @@ const s = pickStrings(i18n, locale);
   });
   $('#rp-sample', root).addEventListener('click', () => {
     input.value = s.sample.join('\n');
+    removal = null;
     refresh();
   });
   $('#rp-clear', root).addEventListener('click', () => {
     input.value = '';
-    result.hidden = true;
-    copyBtn.disabled = true;
-    lastText = '';
+    removal = null;
+    hideResult();
+    closeForms();
     showError('');
     refresh();
     input.focus();
@@ -290,6 +739,138 @@ const s = pickStrings(i18n, locale);
 </script>
 
 <style>
+  .rp-class {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    padding: 14px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+  /* Until a list is saved this is only an explanation, so it goes below the tool itself. */
+  .rp-class.is-empty {
+    order: 1;
+    gap: 6px;
+  }
+  .rp-class-title {
+    font-size: 16px;
+  }
+  .rp-class .hint {
+    margin: 0;
+    color: var(--text-2);
+  }
+  .rp-tabs,
+  .rp-members {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .rp-tabs :global(.rp-tab) {
+    max-width: 100%;
+    min-height: 38px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: left;
+  }
+  .rp-tabs :global(.rp-tab[aria-pressed='true']),
+  .rp-tabs :global(.rp-tab[aria-pressed='true']:hover) {
+    color: var(--on-ink);
+    background: var(--ink);
+    border-color: var(--ink);
+  }
+  .rp-panel {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .rp-attendance {
+    margin: 0;
+    font-weight: 700;
+  }
+  .rp-members {
+    max-height: 296px;
+    /* Room for the focus ring, which the scroll box would cut off. */
+    margin: -4px;
+    padding: 4px;
+    overflow-y: auto;
+  }
+  .rp-members :global(.rp-member) {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 8px;
+    max-width: 100%;
+    min-height: 40px;
+    padding: 6px 12px;
+    font: inherit;
+    font-size: 15px;
+    line-height: 1.3;
+    text-align: left;
+    color: var(--text);
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+  }
+  .rp-members :global(.rp-member:focus-visible) {
+    box-shadow: var(--focus);
+  }
+  .rp-members :global(.rp-member-name) {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .rp-members :global(.rp-member[aria-pressed='true']) {
+    color: var(--text-2);
+    background: var(--surface-2);
+    border-style: dashed;
+  }
+  .rp-members :global(.rp-member[aria-pressed='true'] .rp-member-name) {
+    text-decoration: line-through;
+  }
+  .rp-members :global(.rp-member-tag) {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text);
+  }
+  #rp-roster-delete.is-armed,
+  #rp-roster-delete.is-armed:hover {
+    color: #fff;
+    background: color-mix(in oklab, var(--danger) 82%, black);
+    border-color: transparent;
+  }
+  .rp-name-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .rp-name-row input {
+    flex: 1 1 180px;
+    width: auto;
+  }
+  .rp-manual-text {
+    min-height: 120px;
+  }
+  .rp-round-box {
+    font-size: 15px;
+    font-weight: 600;
+  }
+  .rp-save-open {
+    max-width: 100%;
+    white-space: normal;
+  }
+  .rp-form-error {
+    margin: 0;
+    font-size: 14px;
+  }
+  /* Darker than the shared colours, so messages stay readable on their tinted backgrounds. */
+  .rp-form-error,
+  .notice.error {
+    color: color-mix(in oklab, var(--danger) 78%, black);
+  }
+  .notice.ok,
+  .btn.is-done {
+    color: color-mix(in oklab, var(--success) 75%, black);
+  }
   .rp-opts {
     display: flex;
     flex-wrap: wrap;

@@ -5,7 +5,7 @@ export default defineTool({
   name: 'Random Name Picker',
   seoTitle: 'Random Name Picker: Pick Winners, Make Teams, Shuffle a List',
   description:
-    'Paste a list of names to pick a random winner, split a class into fair random teams or shuffle the order. Free, no sign-up, unbiased crypto randomness.',
+    'Pick a random name, make fair teams or shuffle the order. Save your class lists, skip absent students and avoid repeats. Free, no login.',
   category: 'party',
   icon: 'Shuffle',
   keywords: [
@@ -23,13 +23,15 @@ export default defineTool({
     'random student picker',
     'name picker for teachers',
     'pick names out of a hat',
+    'classroom name picker save list',
+    'random group generator skip absent',
+    'random student picker no login',
   ],
-  intro: 'Paste a list of names and draw a fair winner, split everyone into random teams, or put the whole list in random order.',
+  intro: 'Paste a list to draw names, make random teams or shuffle the order, and save the classes you use every week.',
   howTo: [
-    'Paste names into “Names or items”, one per line. Leave “Ignore duplicate entries” on so nobody gets two chances.',
-    'Choose “Pick winners”, “Make teams” or “Random order”.',
-    'For multi-round drawings tick “Remove winners from the list”; for teams, split by “Number of teams” or “People per team”.',
-    'Press the button, then “Copy results” to paste the outcome into an email, Slack or Google Classroom.',
+    'Paste names into “Names or items”, one per line, choose “Pick winners”, “Make teams” or “Random order”, and press the button.',
+    'To reuse a list, press “Save this list for next time” and name it. From then on, tap it under “My classes”.',
+    'In “My classes”, tap anyone who’s out today to skip them. Tick “No repeats until everyone has been picked” to give everyone a turn.',
   ],
   sections: [
     {
@@ -46,37 +48,26 @@ export default defineTool({
         'For an Instagram, YouTube or Discord giveaway, paste the eligible usernames with duplicate removal on and screen-record the draw. For an office raffle, tick “Remove winners from the list” and draw from the smallest prize up to the grand prize.',
       ],
     },
-    {
-      heading: 'Tips for a drawing everyone trusts',
-      body: [
-        'Share the full list before you draw, decide the number of winners in advance, draw on a shared screen and post the results with the time of the draw.',
-        'In the US, sweepstakes generally need official rules and a free way to enter.',
-      ],
-    },
   ],
   faq: [
     {
-      q: 'Can the random name picker be rigged?',
-      a: 'No. Every draw is independent, there are no hidden weights, and each entry on the list has the same chance.',
-    },
-    {
       q: 'Can the same name be picked twice?',
-      a: 'Not within one draw. A name listed twice counts as two entries unless “Ignore duplicate entries” is turned on.',
+      a: 'Not within one draw. A name listed twice counts as two entries unless “Ignore duplicate entries” is on. Across several draws, tick “No repeats until everyone has been picked” for a saved class, or “Remove winners from the list” for a one-off list.',
     },
     {
-      q: 'How many names can I add?',
-      a: 'Up to 10,000 entries.',
+      q: 'What happens to the round when a student is absent?',
+      a: 'Only the people who are here count toward the round. Anyone already picked is still marked as picked when they return, and once everyone has had a turn the next draw starts a new round.',
     },
     {
-      q: 'Can I paste names from Excel or Google Sheets?',
-      a: 'Yes. Copy a single column and paste it; each cell becomes one line, and blank rows are ignored.',
+      q: 'How do I move a class to another computer or change who’s in it?',
+      a: 'Press “Copy list” to get the names, one per line. Paste them on the other computer and save. If the class has changed, open “New list”, paste, edit and save under a new name, then delete the old one.',
     },
     {
-      q: 'Is my list saved?',
-      a: 'The list and settings are saved only on your device, and Clear removes them.',
+      q: 'Is my list uploaded?',
+      a: 'No. Lists stay in the browser on your device. “Delete list” removes a saved class and “Clear” empties the text box, so remember both on a shared computer.',
     },
   ],
   related: ['gift-exchange', 'spin-wheel', 'ichiban-kuji', 'random-number', 'countdown-timer', 'scratch-card', 'password-generator'],
   priority: 70,
-  updated: '2026-10-29',
+  updated: '2026-12-22',
 });
