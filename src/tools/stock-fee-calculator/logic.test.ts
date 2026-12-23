@@ -33,6 +33,12 @@ describe('parseDiscount', () => {
     expect(parseDiscount(6.5)).toBeCloseTo(0.65, 10);
     expect(parseDiscount(10)).toBe(1);
   });
+  it('reads 1 as 1 折, not as no discount: the page says 「2.8 折填 2.8，不打折填 10」', () => {
+    expect(parseDiscount(1)).toBeCloseTo(0.1, 10);
+    expect(brokerFee(1_000_000, parseDiscount(1))).toBe(142);
+    expect(brokerFee(1_000_000, parseDiscount(1.5))).toBe(213);
+    expect(brokerFee(1_000_000, parseDiscount(10))).toBe(1425);
+  });
   it('accepts ratios and two-digit discounts', () => {
     expect(parseDiscount(0.28)).toBe(0.28);
     expect(parseDiscount(28)).toBeCloseTo(0.28, 10);

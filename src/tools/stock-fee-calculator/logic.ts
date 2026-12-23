@@ -52,12 +52,12 @@ export function taxRate(type: SecurityType, dayTrade: boolean): number {
 }
 
 /**
- * 解析手續費折數：「2.8」→ 0.28、「6」→ 0.6、「10」或空白 → 1（不打折）。
- * 也接受直接輸入小於等於 1 的比例（0.28），以及「28」這類兩位數折扣（→ 0.28）。
+ * 解析手續費折數：「2.8」→ 0.28、「6」→ 0.6、「1」→ 0.1（1 折）、「10」或空白 → 1（不打折），和頁面提示一致。
+ * 也接受直接輸入小於 1 的比例（0.28），以及「28」這類兩位數折扣（→ 0.28）。
  */
 export function parseDiscount(value: number): number {
   if (!Number.isFinite(value) || value <= 0) return 1;
-  if (value <= 1) return value;
+  if (value < 1) return value;
   if (value <= 10) return value / 10;
   if (value < 100) return value / 100;
   return 1;
