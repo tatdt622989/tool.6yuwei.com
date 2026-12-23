@@ -30,6 +30,7 @@ import {
   startSession,
   totalSlots,
   unbreakableParts,
+  winnerNames,
   type RandomSource,
   type Session,
 } from './logic';
@@ -393,6 +394,44 @@ describe('normalizeSession', () => {
   it('round-trips a draw where winners can repeat', () => {
     const session = drawEverything(fresh(false), seeded(12));
     expect(normalizeSession(JSON.parse(JSON.stringify(session)))).toEqual(session);
+  });
+
+  it('reads back a saved draw where someone with another prize was absent', () => {
+    // As earlier versions stored it: 小明 (0) holds 三獎 and was not there to collect 頭獎.
+    const saved = `{"participants":["小明","小美","阿宏"],"prizes":[
+      {"name":"頭獎","quantity":1,"bonus":false,"slots":[{"person":1,"absent":[0]}]},
+      {"name":"三獎","quantity":2,"bonus":false,"slots":[{"person":0,"absent":[]},{"person":2,"absent":[]}]}],
+      "noRepeat":false,"batch":"one","current":0}`;
+    const session = normalizeSession(JSON.parse(saved))!;
+    expect(session.prizes.map((prize) => winnerNames(session, prize))).toEqual([['小美'], ['小明', '阿宏']]);
+    // The same person absent for two prizes.
+    const twice = JSON.parse(saved);
+    twice.prizes[1].slots[0] = { person: 1, absent: [0] };
+    expect(normalizeSession(twice)).toEqual(twice);
+    // With no-repeat on, neither can happen.
+    expect(normalizeSession({ ...JSON.parse(saved), noRepeat: true })).toBeNull();
+    expect(normalizeSession({ ...twice, noRepeat: true })).toBeNull();
+  });
+
+  it('round-trips any mix of draws and redraws, with and without repeat winners', () => {
+    const people = Array.from({ length: 20 }, (_, i) => `P${i}`);
+    for (const noRepeat of [true, false]) {
+      for (let seed = 1; seed <= 200; seed++) {
+        const random = seeded(seed);
+        let session = drawEverything(startSession(people, parsePrizes('頭獎 x1\n二獎 x3\n三獎 x10'), noRepeat), random);
+        for (const [prize, slot] of [[0, 0], [1, 1], [2, 4], [0, 0], [2, 4]]) session = redrawSlot(session, prize, slot, random)?.session ?? session;
+        expect(normalizeSession(JSON.parse(JSON.stringify(session)))).toEqual(session);
+      }
+    }
+  });
+
+  it('never lets bonus prizes grow a draw past what can be read back', () => {
+    const people = Array.from({ length: 10_000 }, (_, i) => `P${i}`);
+    let session = startSession(people, Array.from({ length: 10 }, () => ({ name: '獎', quantity: 999 })), false);
+    expect(spareCapacity(session)).toBe(10);
+    session = addBonusPrize(session, '加碼', spareCapacity(session));
+    expect(normalizeSession(JSON.parse(JSON.stringify(session)))).toEqual(session);
+    expect(spareCapacity(session)).toBe(0);
   });
 
   it('rejects anything that is not a draw', () => {

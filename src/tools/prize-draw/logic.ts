@@ -218,12 +218,13 @@ export function redrawSlot(session: Session, prizeIndex: number, slotIndex: numb
 
 /**
  * How many winners a new prize could have: with no-repeat, the people who have not won minus the
- * winners still to be drawn for the other prizes; otherwise everyone who has not been marked absent.
+ * winners still to be drawn for the other prizes; otherwise everyone who has not been marked absent,
+ * within the size of a draw that can be read back.
  */
 export function spareCapacity(session: Session): number {
   const pool = eligible(session, -1).length;
-  if (!session.noRepeat) return pool;
   const { done, total } = progress(session);
+  if (!session.noRepeat) return Math.max(0, Math.min(pool, LIMITS.slots - total));
   return Math.max(0, pool - (total - done));
 }
 
@@ -423,22 +424,18 @@ export function normalizeSession(raw: unknown): Session | null {
   if (totalSlots(prizes) > LIMITS.slots) return null;
   const noRepeat = o.noRepeat !== false;
 
-  // Nobody is absent twice or wins after being marked absent, and nobody wins more often than the rules allow.
-  const absent = new Set<number>();
-  const winners = new Set<number>();
+  // A person is drawn, to win or to be marked absent, at most once: in the whole draw with no-repeat, otherwise per
+  // prize. Without no-repeat, someone absent for one prize can still hold another, or be absent for that one too.
+  let drawn = new Set<number>();
   for (const prize of prizes) {
-    const holders = new Set<number>();
+    if (!noRepeat) drawn = new Set();
     for (const slot of prize.slots) {
-      if (holders.has(slot.person) || (noRepeat && winners.has(slot.person))) return null;
-      holders.add(slot.person);
-      winners.add(slot.person);
-      for (const person of slot.absent) {
-        if (absent.has(person)) return null;
-        absent.add(person);
+      for (const person of [slot.person, ...slot.absent]) {
+        if (drawn.has(person)) return null;
+        drawn.add(person);
       }
     }
   }
-  for (const person of absent) if (winners.has(person)) return null;
 
   const session: Session = { participants, prizes, noRepeat, batch: isBatch(o.batch) ? o.batch : 'one', current: 0 };
   const current = o.current;
