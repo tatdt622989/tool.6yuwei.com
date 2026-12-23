@@ -23,7 +23,7 @@
  * - 国税庁 タックスアンサー No.2260 所得税の税率（速算表）、No.1410 給与所得控除。
  * - 個人住民税（令和8年度＝令和7年分の所得が対象）：総務省「個人住民税」、京都市資料
  *   https://www2.city.kyoto.lg.jp/shikai/img/iinkai/soumushoubou/R08/data/080525gyouzai.pdf
- *   所得割 10%（市町村 6%・道府県 4%）、均等割 4,000 円 + 森林環境税 1,000 円、基礎控除 43 万円、
+ *   所得割 10%（市町村 6%・道府県 4%）、均等割 4,000 円 + 森林環境税 1,000 円、基礎控除 43 万円（所得 2,400 万円超は段階的に減額）、
  *   給与所得控除の最低保障額 65 万円（令和8年度）、所得割の非課税限度額 45 万円（単身）、調整控除。
  */
 import {
@@ -315,6 +315,17 @@ export function annualIncomeTax(income: number, socialTotal: number, family: Fam
 
 // ------------------------------------------------------------------ 住民税（概算）
 
+/**
+ * 個人住民税の基礎控除：地方税法 第34条第2項（道府県民税）・第314条の2第2項（市町村民税）。合計所得金額で段階的に減る。
+ * https://laws.e-gov.go.jp/law/325AC0000000226
+ */
+export function residentBasicDeduction(totalIncome: number): number {
+  if (totalIncome <= 24_000_000) return 430_000;
+  if (totalIncome <= 24_500_000) return 290_000;
+  if (totalIncome <= 25_000_000) return 150_000;
+  return 0;
+}
+
 export interface ResidentTax {
   taxable: number;
   incomeLevy: number;
@@ -340,7 +351,7 @@ export function residentTax(income: number, socialTotal: number, family: Family)
   const incomeLevyLimit = 350_000 * (1 + people) + 100_000 + (people > 0 ? 320_000 : 0);
 
   const spouse = family.spouse ? spouseDeduction(si, 'resident') : 0;
-  const deductions = 430_000 + spouse + family.dependents * 330_000 + family.specificDependents * 450_000 + socialTotal;
+  const deductions = residentBasicDeduction(si) + spouse + family.dependents * 330_000 + family.specificDependents * 450_000 + socialTotal;
   const taxable = Math.max(0, floorTo(si - deductions, 1000));
 
   let incomeLevy = 0;

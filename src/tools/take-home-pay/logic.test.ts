@@ -280,6 +280,33 @@ describe('住民税の概算（令和8年度）', () => {
     expect(r.monthly).toBe(12_500);
   });
 
+  it('phases out the 基礎控除 above 2,400 万円 of income (地方税法 第34条第2項・第314条の2第2項)', () => {
+    // 給与所得 = 収入 − 195 万円。所得 2,400 万円以下 43 万円、2,450 万円以下 29 万円、2,500 万円以下 15 万円、超は 0 円
+    const taxable = (salaryIncome: number) => residentTax(salaryIncome + 1_950_000, 0, none).taxable;
+    expect(taxable(24_000_000)).toBe(24_000_000 - 430_000);
+    expect(taxable(24_001_000)).toBe(24_001_000 - 290_000);
+    expect(taxable(24_500_000)).toBe(24_500_000 - 290_000);
+    expect(taxable(24_501_000)).toBe(24_501_000 - 150_000);
+    expect(taxable(25_000_000)).toBe(25_000_000 - 150_000);
+    expect(taxable(25_001_000)).toBe(25_001_000);
+  });
+
+  it('月給 250 万円（東京都・39 歳以下・賞与なし）の住民税は 2,639,500 円', () => {
+    const r = calculateTakeHome({
+      salary: 2_500_000,
+      commute: 0,
+      prefecture: '東京都',
+      care: false,
+      employment: 'general',
+      bonus: 0,
+      bonusTimes: 2,
+      ...none,
+      residentMode: 'estimate',
+      residentMonthly: 0,
+    });
+    expect(r.annual.resident).toBe(2_639_500);
+  });
+
   it('raises the non-taxable line with dependents', () => {
     // 扶養 1 人：均等割の非課税限度額 35 万 × 2 + 10 万 + 21 万 = 101 万（給与所得）
     expect(residentTax(1_660_000, 0, { spouse: true, dependents: 0, specificDependents: 0 }).total).toBe(0);
