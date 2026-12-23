@@ -9,7 +9,8 @@
  *   https://www.mof.gov.tw/singlehtml/384fb3077bb349ea973e7fc6f13b6974?cntId=eaa048b49f3e42b6a31f9851fc907866）。
  *   所得稅法第 17 條第 1 項第 1 款第 2 目：受納稅義務人扶養之未成年子女，免稅額增加 50%，自 115 年 1 月 1 日起適用
  *   （同一新聞稿；第 126 條「一百十五年八月二十一日修正之條文，自一百十五年一月一日施行」），即 101,000 × 1.5 = 151,500 元。
- * 116 年度（2027 年所得）免稅額、扣除額與級距依例於 2026 年 11 月底公告，截至 2026-10-29 尚未公告，故未列入。
+ * 116 年度（2027 年所得、2028 年 5 月申報）免稅額、扣除額與級距和 115 年度相同（財政部 115.12.1 公告，物價漲幅未達 3% 免予調整，
+ *   https://www.dot.gov.tw/singlehtml/ch26?cntId=81e184950e384b6caa0339fd184e29af ）；基本生活費要到 2027 年底才公告，故未列入。
  */
 export interface Bracket {
   /** 綜合所得淨額上限（含），最後一級為 Infinity。 */
@@ -310,9 +311,9 @@ function compute(input: TaxInput, y: TaxYear, method: TaxMethod, includeWealthTe
 function computeWithWealthTest(input: TaxInput, y: TaxYear, method: TaxMethod) {
   const withAll = compute(input, y, method, true);
   const hasWealthTested = input.longTermCare > 0 || input.rent > 0;
-  // 排富：減除長照、房屋租金特別扣除額後，（合併部分）適用稅率仍達 20% 以上者不得列報。
-  const household = withAll.parts[withAll.parts.length - 1];
-  if (hasWealthTested && household.rate >= 0.2) {
+  // 排富：減除長照、房屋租金特別扣除額後，「納稅義務人或其配偶依第十五條第二項規定計算之稅額適用稅率在百分之二十以上」
+  // 者不得列報（所得稅法第 17 條第 3 項第 1 款），所以分開計稅的薪資那一份也要看。
+  if (hasWealthTested && withAll.parts.some((p) => p.rate >= 0.2)) {
     return { ...compute(input, y, method, false), wealthExcluded: true };
   }
   return { ...withAll, wealthExcluded: false };

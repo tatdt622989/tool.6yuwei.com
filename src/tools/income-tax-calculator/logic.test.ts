@@ -121,6 +121,31 @@ describe('calculateTax — married', () => {
   });
 });
 
+describe('排富：夫妻分開計稅時，任一份稅率達 20% 就不得列報（所得稅法第 17 條第 3 項第 1 款）', () => {
+  const couple = { married: true, salarySelf: 1_900_000, salarySpouse: 1_900_000, seniorDependents: 1, longTermCare: 1 };
+  it('114 年度：分開計稅的薪資適用 20%，長照扣除額不列報', () => {
+    const r = calc(couple);
+    expect(r.method).not.toBe('combined');
+    expect(r.parts.map((p) => p.rate)).toEqual([0.2, 0.12]);
+    expect(r.wealthExcluded).toBe(true);
+    // 分開的薪資 1,585,000 × 20% − 147,700 ＝ 169,300；其餘 1,140,000 × 12% − 41,300 ＝ 95,500
+    expect(r.tax).toBe(264_800);
+  });
+  it('115 年度', () => {
+    expect(calc({ ...couple, year: '115' }).tax).toBe(252_280);
+  });
+  it('房屋租金支出特別扣除額相同', () => {
+    const r = calc({ ...couple, longTermCare: 0, rent: 180_000 });
+    expect(r.wealthExcluded).toBe(true);
+    expect(r.tax).toBe(264_800);
+  });
+  it('兩份都低於 20% 時仍可列報', () => {
+    const r = calc({ ...couple, salarySelf: 1_200_000, salarySpouse: 1_200_000 });
+    expect(r.wealthExcluded).toBe(false);
+    expect(r.parts.every((p) => p.rate < 0.2)).toBe(true);
+  });
+});
+
 describe('validateTax', () => {
   it.each([[{ salarySelf: -1 }], [{ dependents: 1.5 }], [{ interest: Number.NaN }], [{ disabled: 3 }], [{ preschool: 2 }]])(
     'rejects %o',
