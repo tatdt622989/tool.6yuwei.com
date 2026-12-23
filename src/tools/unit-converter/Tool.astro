@@ -137,6 +137,8 @@ const first = categories[0];
     fillSelect(fromSelect, key, st.from);
     fillSelect(toSelect, key, st.to);
     valueInput.value = st.value;
+    // The number keypad of an iPhone has no minus sign, which temperatures need.
+    valueInput.inputMode = key === 'temperature' ? 'text' : 'decimal';
     hint.textContent = s.hints[key];
     render();
   }

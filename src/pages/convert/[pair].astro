@@ -26,6 +26,8 @@ const others = pairs.filter((p) => p.category !== pair.category).slice(0, 8);
 const converterTool = getTool('unit-converter');
 const pingTool = pair.category === 'area' ? getTool('ping-converter') : null;
 const feet = pair.display === 'feet-inches';
+// The number keypad of an iPhone has no minus sign, which temperatures need.
+const inputMode = pair.category === 'temperature' ? 'text' : 'decimal';
 
 const show = (v: number) => (feet ? `${formatDisplay(v)} 呎（${feetInches(v)}）` : `${formatDisplay(v)} ${u.toSymbol}`);
 const rows = pair.values.map((v) => ({ input: v, output: convert(v, pair.category, pair.from, pair.to) }));
@@ -85,12 +87,12 @@ const faq = [
           <div class="pair-grid">
             <div class="field">
               <label for="cp-from">{u.fromName}（{u.fromSymbol}）</label>
-              <input id="cp-from" type="text" inputmode="decimal" value={String(sample.input)} />
+              <input id="cp-from" type="text" inputmode={inputMode} value={String(sample.input)} />
             </div>
             <button class="btn swap" type="button" id="cp-swap" aria-label="交換方向" title="交換方向">⇄</button>
             <div class="field">
               <label for="cp-to">{u.toName}（{u.toSymbol}）</label>
-              <input id="cp-to" type="text" inputmode="decimal" value={formatDisplay(sample.output).replace(/,/g, '')} />
+              <input id="cp-to" type="text" inputmode={inputMode} value={formatDisplay(sample.output).replace(/,/g, '')} />
             </div>
           </div>
           <div class="result">
