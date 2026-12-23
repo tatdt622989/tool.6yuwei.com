@@ -62,7 +62,7 @@ export interface Strings {
     /** {n} winners in total. */
     slotCount: PluralForms;
     countJoin: string;
-    /** {people} on the list, {slots} winners wanted, {max} the most the tool accepts. */
+    /** {people} on the list, {slots} winners wanted, {max} the most the tool accepts; {prizes} on the list, {maxPrizes} accepted. */
     errors: Record<SetupError, string>;
     /** {done} {total} */
     progress: string;
@@ -167,6 +167,7 @@ export default defineToolI18n<Strings>({
       errors: {
         noPeople: '請先輸入參加名單，每行一個名字。',
         noPrizes: '請先輸入獎項，每行一個。',
+        tooManyPrizes: '獎項最多 {maxPrizes} 個，目前是 {prizes} 個。同樣的獎品可以寫成一行，例如「禮券 x10」。',
         tooManySlots: '所有獎項的名額加起來最多 {max} 個，目前是 {slots} 個。',
         tooFewPeople: '名單只有 {people} 人，但獎項共有 {slots} 個名額。請減少名額，或取消勾選「中獎的人不能再中獎」。',
       },
@@ -262,6 +263,7 @@ export default defineToolI18n<Strings>({
       errors: {
         noPeople: 'Add the participants first, one name per line.',
         noPrizes: 'Add at least one prize, one per line.',
+        tooManyPrizes: 'A draw can have up to {maxPrizes} prizes, and the list has {prizes}. Put identical prizes on one line, such as “Gift card x10”.',
         tooManySlots: 'The prizes can have up to {max} winners in total, and the list asks for {slots}.',
         tooFewPeople:
           'There are {people} people on the list but {slots} winners to draw. Lower the numbers, or turn off “Each person can win only once”.',
@@ -357,6 +359,7 @@ export default defineToolI18n<Strings>({
       errors: {
         noPeople: '参加者の名前を 1 行に 1 人ずつ入力してください。',
         noPrizes: '景品を 1 行に 1 つずつ入力してください。',
+        tooManyPrizes: '景品は {maxPrizes} 種類までです。現在は {prizes} 種類です。同じ景品は「ギフト券 x10」のように 1 行にまとめられます。',
         tooManySlots: '当選人数の合計は {max} 名までです。現在は {slots} 名です。',
         tooFewPeople:
           '参加者は {people} 人ですが、当選人数の合計が {slots} 名です。人数を減らすか、「当選した人は次の抽選から外す」のチェックを外してください。',

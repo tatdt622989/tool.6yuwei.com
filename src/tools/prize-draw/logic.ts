@@ -10,7 +10,7 @@ import { cleanLine, fromBase64Url, toBase64Url } from '../scratch-card/logic';
 export type { RandomSource };
 
 export const LIMITS = {
-  /** Lines read from the prize list. */
+  /** Prizes in one draw. */
   prizes: 100,
   /** Winners of one prize. */
   quantity: 999,
@@ -54,7 +54,6 @@ export function parsePrizes(text: string): PrizeInput[] {
   for (const line of text.split(/\r\n|\r|\n/)) {
     const prize = parsePrizeLine(line);
     if (prize) prizes.push(prize);
-    if (prizes.length === LIMITS.prizes) break;
   }
   return prizes;
 }
@@ -63,12 +62,13 @@ export function totalSlots(prizes: readonly { quantity: number }[]): number {
   return prizes.reduce((sum, prize) => sum + prize.quantity, 0);
 }
 
-export type SetupError = 'noPeople' | 'noPrizes' | 'tooManySlots' | 'tooFewPeople';
+export type SetupError = 'noPeople' | 'noPrizes' | 'tooManyPrizes' | 'tooManySlots' | 'tooFewPeople';
 
 /** What stops a draw from starting, or null when the lists are fine. */
 export function checkSetup(people: number, prizes: readonly PrizeInput[], noRepeat: boolean): SetupError | null {
   if (people === 0) return 'noPeople';
   if (prizes.length === 0) return 'noPrizes';
+  if (prizes.length > LIMITS.prizes) return 'tooManyPrizes';
   const slots = totalSlots(prizes);
   if (slots > LIMITS.slots) return 'tooManySlots';
   if (noRepeat && slots > people) return 'tooFewPeople';

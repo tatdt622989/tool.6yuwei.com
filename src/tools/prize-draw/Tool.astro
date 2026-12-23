@@ -337,7 +337,15 @@ const s = pickStrings(i18n, locale);
     const prizes = parsePrizes(draft.prizes);
     const error = checkSetup(people.length, prizes, draft.noRepeat);
     if (error) {
-      showError(t(s.errors[error], { people: n(people.length), slots: n(totalSlots(prizes)), max: n(LIMITS.slots) }));
+      showError(
+        t(s.errors[error], {
+          people: n(people.length),
+          slots: n(totalSlots(prizes)),
+          max: n(LIMITS.slots),
+          prizes: n(prizes.length),
+          maxPrizes: n(LIMITS.prizes),
+        }),
+      );
       return;
     }
     session = startSession(people, prizes, draft.noRepeat, session?.batch);

@@ -123,9 +123,9 @@ describe('parsePrizes', () => {
     expect(totalSlots(PRIZES)).toBe(6);
   });
 
-  it('stops at the limit', () => {
+  it('keeps every line, so a list over the limit can be reported', () => {
     const text = Array.from({ length: LIMITS.prizes + 20 }, (_, i) => `獎 ${i + 1}`).join('\n');
-    expect(parsePrizes(text)).toHaveLength(LIMITS.prizes);
+    expect(parsePrizes(text)).toHaveLength(LIMITS.prizes + 20);
   });
 });
 
@@ -145,6 +145,12 @@ describe('checkSetup', () => {
   it('caps the winners of all prizes together', () => {
     const many = Array.from({ length: 11 }, (_, i) => ({ name: `獎 ${i}`, quantity: 999 }));
     expect(checkSetup(20_000, many, false)).toBe('tooManySlots');
+  });
+
+  it('refuses a prize list over the limit instead of leaving out the last prizes', () => {
+    const list = (length: number) => parsePrizes(Array.from({ length }, (_, i) => `獎 ${i + 1}`).join('\n'));
+    expect(checkSetup(500, list(LIMITS.prizes), true)).toBeNull();
+    expect(checkSetup(500, list(LIMITS.prizes + 1), true)).toBe('tooManyPrizes');
   });
 });
 
