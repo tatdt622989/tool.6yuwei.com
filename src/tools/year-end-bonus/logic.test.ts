@@ -50,7 +50,8 @@ describe('withholdingTax（115 年度起扣標準 90,501 元，按給付額扣 5
   it('國稅局例：年終 10 萬元扣 5,000 元', () => {
     expect(withholdingTax(100_000)).toBe(5_000);
   });
-  it('2027 年發放暫用相同標準', () => {
+  it('2027 年發放：116 年度起扣標準同為 90,501 元（財政部 115-12-09 台財稅字第 11504684700 號函）', () => {
+    expect(withholdingTax(90_501, 2027)).toBe(4_525);
     expect(withholdingTax(90_500, 2027)).toBe(0);
     expect(withholdingTax(200_000, 2027)).toBe(10_000);
   });
@@ -97,6 +98,19 @@ describe('healthInsuredFor', () => {
     expect(healthInsuredFor(50_000)).toBe(50_600);
     expect(healthInsuredFor(20_000)).toBe(29_500);
     expect(healthInsuredFor(500_000)).toBe(313_000);
+  });
+  it('2027 年用 2027 年的級距，第 1 級是最低工資 30,900 元（全民健康保險法第 19 條第 2 項）', () => {
+    expect(healthInsuredFor(30_900, 2027)).toBe(30_900);
+    expect(healthInsuredFor(29_500, 2027)).toBe(30_900);
+    expect(healthInsuredFor(30_900, 2026)).toBe(31_800);
+    expect(healthInsuredFor(50_000, 2027)).toBe(50_600);
+  });
+  it('月薪 30,900 元、2027 年領年終：門檻 123,600 元', () => {
+    const pay = (fixedAmount: number) =>
+      calculateYearEndBonus({ ...base, salary: 30_900, mode: 'fixed', fixedAmount, payYear: 2027 })!;
+    expect(pay(150_000).insured).toBe(30_900);
+    expect(pay(150_000).nhi.premium).toBe(557); // 26,400 × 2.11% = 557.04
+    expect(pay(125_000).nhi.premium).toBe(30); // 1,400 × 2.11% = 29.54
   });
 });
 

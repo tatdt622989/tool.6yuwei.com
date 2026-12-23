@@ -6,7 +6,9 @@
  *   每次給付金額未達薪資所得扣繳稅額表無配偶及受扶養親屬者之起扣標準者免予扣繳。
  * - 起扣標準 115 年度為 90,501 元。來源：財政部全國稅務入口網「薪資所得如何辦理扣繳」
  *   https://www.etax.nat.gov.tw/etwmain/tax-info/understanding/tax-q-and-a/national/individual-income-tax/withheld-rule/rule/NM11BZY
- * - 116 年度（2027 年發放）薪資所得扣繳稅額表依慣例於 2026 年 12 月公告，截至 2026-10-29 尚未公告，暫沿用 90,501 元。
+ * - 116 年度（2027 年發放）起扣標準同為 90,501 元：財政部 115-12-09 台財稅字第 11504684700 號函「116 年度薪資所得扣繳
+ *   稅額表」，扶養 0 人自 90,501 元起扣 2,020 元。
+ *   https://www.dot.gov.tw/singlehtml/ch_313?cntId=e0b58bf8365b46069b38672f16e99d41
  * - 扣繳稅額元以下捨去（實務作法；5% 只在給付額非 20 的倍數時才有小數，差額不超過 1 元）。
  * - 非境內居住者（在臺未滿 183 天的外籍人士）按給付額扣取 18%，本工具不處理。
  *
@@ -20,13 +22,13 @@
  * - 離職後才發放的獎金，以離職當月的投保金額計算 4 倍門檻（健保署扣取及繳納補充保險費實務手冊）。
  * - 2025-11 衛福部曾提出改以最低工資 4 倍為門檻、上限提高至 5,000 萬元的修法構想，行政院已決議暫緩，現行規定不變。
  */
-import { INSURANCE_2026, gradeFor, roundDiv } from '../salary-calculator/logic';
+import { gradeFor, insuranceTable, roundDiv } from '../salary-calculator/logic';
 
 export const BONUS_RULES = {
-  /** 發放年度 → 非每月薪資起扣標準與是否為已公告數字。 */
+  /** 發放年度 → 非每月薪資起扣標準（皆為財政部公告值）。 */
   withholdingThreshold: {
-    2026: { amount: 90_501, label: '115 年度', official: true },
-    2027: { amount: 90_501, label: '116 年度（尚未公告，暫用 115 年度標準）', official: false },
+    2026: { amount: 90_501, label: '115 年度' },
+    2027: { amount: 90_501, label: '116 年度' },
   },
   /** 非每月給付薪資扣繳率，%。 */
   withholdingRatePct: 5,
@@ -40,9 +42,12 @@ export const BONUS_RULES = {
 
 export type PayYear = keyof typeof BONUS_RULES.withholdingThreshold;
 
-/** 依月薪對照健保投保金額（2026 年分級表）。 */
-export function healthInsuredFor(salary: number): number {
-  return gradeFor(salary, INSURANCE_2026.healthGrades);
+/**
+ * 依月薪與發放年度對照健保投保金額。分級表下限等於最低工資（全民健康保險法第 19 條第 2 項），
+ * 所以 2027 年第 1 級是 30,900 元。
+ */
+export function healthInsuredFor(salary: number, year: PayYear = 2026): number {
+  return gradeFor(salary, insuranceTable(year).healthGrades);
 }
 
 export interface BonusAmountInput {
@@ -148,7 +153,7 @@ export function validateYearEndBonus(input: YearEndBonusInput): string | null {
 export function calculateYearEndBonus(input: YearEndBonusInput): YearEndBonusResult | null {
   if (validateYearEndBonus(input)) return null;
   const gross = grossBonus(input);
-  const insured = Math.round(input.insuredOverride ?? healthInsuredFor(input.salary));
+  const insured = Math.round(input.insuredOverride ?? healthInsuredFor(input.salary, input.payYear));
   const taxThreshold = BONUS_RULES.withholdingThreshold[input.payYear].amount;
   const tax = withholdingTax(gross, input.payYear);
   const nhi = supplementaryPremium(gross, insured, Math.round(input.priorBonus));

@@ -84,7 +84,7 @@
     </div>
   </div>
 
-  <p class="hint">所得稅依財政部非每月給付薪資扣繳規定：單次給付達起扣標準（115 年度 90,501 元）按全額扣 5%；二代健保補充保費依健保署規定，同一雇主全年累計獎金超過當月投保金額 4 倍的部分扣 2.11%。預扣的稅只是預繳，隔年 5 月報稅時多退少補。結果僅供參考，實際以公司薪資單為準。所有計算在你的瀏覽器內完成，資料不會上傳。</p>
+  <p class="hint">所得稅依財政部非每月給付薪資扣繳規定：單次給付達起扣標準（115、116 年度皆為 90,501 元）按全額扣 5%；二代健保補充保費依健保署規定，同一雇主全年累計獎金超過當月投保金額 4 倍的部分扣 2.11%。預扣的稅只是預繳，隔年 5 月報稅時多退少補。結果僅供參考，實際以公司薪資單為準。所有計算在你的瀏覽器內完成，資料不會上傳。</p>
 </div>
 
 <script>
@@ -200,7 +200,7 @@
     error.hidden = true;
     output.hidden = false;
 
-    insured.placeholder = input.salary > 0 ? `自動：${formatInteger(healthInsuredFor(input.salary))}` : '自動';
+    insured.placeholder = input.salary > 0 ? `自動：${formatInteger(healthInsuredFor(input.salary, input.payYear))}` : '自動';
 
     set('#yb-net', money(r.net));
     set('#yb-net-label', `年終實際入帳金額（約為總額的 ${(r.netRatio * 100).toFixed(1)}%）`);
@@ -213,9 +213,6 @@
     const notes: string[] = [];
     if (!r.taxApplies && r.gross > 0) {
       notes.push(`年終未達起扣標準 ${formatInteger(r.taxThreshold)} 元，發放時不預扣所得稅，但仍要併入全年薪資所得申報。`);
-    }
-    if (!rule.official) {
-      notes.push('116 年度薪資扣繳起扣標準預計 2026 年 12 月公告，目前暫以 115 年度 90,501 元計算，公告後會更新。');
     }
     if (r.nhi.capped) notes.push('單次給付超過 1,000 萬元，補充保費以 1,000 萬元計算。');
     note.textContent = notes.join(' ');
