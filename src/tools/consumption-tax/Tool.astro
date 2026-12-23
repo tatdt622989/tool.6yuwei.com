@@ -335,7 +335,7 @@ const SAMPLE = [
     setRadio('ct-mode', saved.mode ?? 'exclusive');
     if (Array.isArray(saved.lines) && saved.lines.length > 0) {
       for (const row of lineRows()) row.remove();
-      for (const l of saved.lines.slice(0, 100)) addLine(l);
+      for (const l of saved.lines) addLine(l);
     }
   }
   render();
