@@ -95,6 +95,10 @@ describe('parseOutcomes', () => {
     expect(parseOutcomes('Xbox\nMax\niPhone 16')).toEqual(['Xbox', 'Max', 'iPhone 16']);
   });
 
+  it('keeps a word that ends in x in one piece', () => {
+    expect(parseOutcomes('Box 1\nBox 2\nXbox 360\nMix 3\nRelax2')).toEqual(['Box 1', 'Box 2', 'Xbox 360', 'Mix 3', 'Relax2']);
+    expect(parseOutcomes('Box x2\nBox X 2\nBox×2\n沒事x2')).toEqual(['Box', 'Box', 'Box', 'Box', 'Box', 'Box', '沒事', '沒事']);
+  });
   it('stops expanding far past the limit', () => {
     expect(parseOutcomes('A x999').length).toBe(LIMITS.maxPeople * 2);
   });

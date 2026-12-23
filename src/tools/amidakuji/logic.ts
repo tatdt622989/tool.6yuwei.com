@@ -65,7 +65,10 @@ export function checkNames(names: string[]): NamesError {
 }
 
 // 'Wash up x2', '洗碗 ×2', '洗碗*2': a count at the end of a line repeats the outcome.
-const REPEAT_RE = /^(.*\S)\s*[x×*＊]\s*(\d{1,3})$/iu;
+const REPEAT_RE = /^(.*\S)(\s*)([x×*＊])\s*(\d{1,3})$/iu;
+/** 'Box 1' is an outcome, not 'Bo' once: a letter x only counts when it stands apart from a word. */
+const isRepeat = ([, label, space, mark]: RegExpExecArray): boolean =>
+  !(mark.toLowerCase() === 'x' && space === '' && /\p{Script=Latin}$/u.test(label));
 /** Parsing stops here; a list this long is already over the limit. */
 const PARSE_CAP = LIMITS.maxPeople * 2;
 
@@ -76,8 +79,9 @@ export function parseOutcomes(text: string): string[] {
     const line = cleanLine(raw, LIMITS.outcome + 8);
     if (!line) continue;
     const match = REPEAT_RE.exec(line);
-    const label = cleanLine(match ? match[1] : line, LIMITS.outcome);
-    const count = match ? Number(match[2]) : 1;
+    const repeat = match && isRepeat(match);
+    const label = cleanLine(repeat ? match[1] : line, LIMITS.outcome);
+    const count = repeat ? Number(match[4]) : 1;
     for (let i = 0; i < count && out.length < PARSE_CAP; i++) out.push(label);
     if (out.length >= PARSE_CAP) break;
   }
