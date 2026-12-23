@@ -94,6 +94,26 @@ describe('calendarYearLeave (曆年制)', () => {
   it('a full year in a stable band equals the annual days', () => {
     expect(calendarYearLeave(d('2015-01-01'), 2022)!.total).toBeCloseTo(15, 10);
   });
+  it('月底到職：滿 6 個月那期最多就是法定 3 日（勞基法第 38 條第 1 項第 1 款）', () => {
+    // 2025-08-31 到職：滿 6 個月是 2026-02-28，滿 1 年是 2026-08-31，整期都在 2026 年
+    const r = calendarYearLeave(d('2025-08-31'), 2026)!;
+    expect(r.shares[0].fraction).toBeCloseTo(1, 10);
+    expect(r.shares[0].days).toBeCloseTo(3, 10);
+    expect(r.total).toBeCloseTo(3 + (7 * (4 + 1 / 31)) / 12, 10); // 5.35
+  });
+  it('每一期分到各年度的日數加起來剛好是法定日數', () => {
+    for (const hire of ['2023-08-31', '2024-02-28', '2024-02-29', '2025-05-31', '2025-03-15', '2025-01-01']) {
+      const days: Record<string, number> = {};
+      for (let y = d(hire).y; y < d(hire).y + 5; y++)
+        for (const s of calendarYearLeave(d(hire), y)!.shares) {
+          expect(s.fraction).toBeLessThanOrEqual(1 + 1e-9);
+          days[s.period.label] = (days[s.period.label] ?? 0) + s.days;
+        }
+      expect(days['滿 6 個月']).toBeCloseTo(3, 9);
+      expect(days['滿 1 年']).toBeCloseTo(7, 9);
+      expect(days['滿 3 年']).toBeCloseTo(14, 9);
+    }
+  });
   it('rejects years before hiring', () => {
     expect(calendarYearLeave(d('2025-03-01'), 2024)).toBeNull();
   });

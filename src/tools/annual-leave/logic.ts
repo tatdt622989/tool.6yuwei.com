@@ -78,20 +78,17 @@ export interface LeavePeriod {
   days: number;
   /** 年資標籤，例如「滿 6 個月」「滿 3 年」。 */
   label: string;
-  /** 本期長度（月）：滿 6 個月那期為 6，其餘 12。 */
-  lengthMonths: number;
 }
 
 /** 從到職日起依序列出各期特休（第一期為滿 6 個月）。 */
 export function leavePeriods(hire: YMD, count: number): LeavePeriod[] {
-  const out: LeavePeriod[] = [{ start: addMonths(hire, 6), end: addMonths(hire, 12), days: 3, label: '滿 6 個月', lengthMonths: 6 }];
+  const out: LeavePeriod[] = [{ start: addMonths(hire, 6), end: addMonths(hire, 12), days: 3, label: '滿 6 個月' }];
   for (let n = 1; out.length < count; n++) {
     out.push({
       start: addMonths(hire, 12 * n),
       end: addMonths(hire, 12 * (n + 1)),
       days: entitlementByMonths(12 * n),
       label: `滿 ${n} 年`,
-      lengthMonths: 12,
     });
   }
   return out;
@@ -138,7 +135,8 @@ export function calendarYearLeave(hire: YMD, year: number): CalendarResult | nul
     const from = compare(p.start, yStart) > 0 ? p.start : yStart;
     const to = compare(p.end, yEnd) < 0 ? p.end : yEnd;
     if (compare(to, from) <= 0) continue;
-    const fraction = monthsBetween(from, to) / p.lengthMonths;
+    // 兩端都從該期起點算，各年度的比例加起來剛好是 1；月底到職（例如 8/31，滿 6 個月是 2/28）也不會超過法定日數。
+    const fraction = (monthsBetween(p.start, to) - monthsBetween(p.start, from)) / monthsBetween(p.start, p.end);
     shares.push({ period: p, fraction, days: p.days * fraction });
   }
   return { year, shares, total: shares.reduce((s, x) => s + x.days, 0) };
