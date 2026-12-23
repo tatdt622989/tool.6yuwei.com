@@ -1,12 +1,12 @@
-import { gradeFor, INSURANCE_2026 } from '../salary-calculator/logic';
+import { gradeFor, INSURANCE_2026, insuranceTable, type InsuranceYear } from '../salary-calculator/logic';
 
 /**
  * 勞工退休金新制（勞工退休金條例）試算參數：
  * - 雇主每月提繳不得低於月提繳工資 6%（第 14 條第 1 項），勞工可自願提繳 6% 以內（第 14 條第 3 項），
  *   自提部分自當年度個人綜合所得總額中全數扣除。
  * - 月提繳工資依「勞工退休金月提繳分級表」（2026-01-01 起，最高 150,000 元），見 ../salary-calculator/logic.ts。
- *   2027 年分級表（INSURANCE_2027，勞動部 115-11-20 公告）只把 30,300 元一級改為 30,900 元，最高級距相同，
- *   長期試算沿用 2026 年正式分級表。
+ *   2027 年分級表（INSURANCE_2027，勞動部 115-11-20 公告）只把 30,300 元一級改為 30,900 元，最高級距相同。
+ *   頁面依今天的日期選用當年度的分級表，整段試算都用同一張。
  * - 年滿 60 歲、提繳年資滿 15 年者得請領月退休金，未滿 15 年請領一次退休金（第 24 條）。
  * - 月退休金依年金生命表、平均餘命、利率計算，按季發給（第 23 條）；累積收益不得低於二年期定存利率（保證收益）。
  * - 平均餘命 23 年、利率 1.1473% 為勞保局月退休金試算範例採用之數值（2024 年起引用），可自行修改。
@@ -88,8 +88,9 @@ export function monthlyAnnuity(balance: number, years: number, ratePct: number):
   return balance / factor / 3;
 }
 
-export function projectPension(i: PensionInput): PensionResult | null {
+export function projectPension(i: PensionInput, year: InsuranceYear = 2026): PensionResult | null {
   if (validatePension(i)) return null;
+  const grades = insuranceTable(year).pensionGrades;
   const totalMonths = Math.round((i.retireAge - i.currentAge) * 12);
   const monthlyRate = (1 + i.returnPct / 100) ** (1 / 12) - 1;
   const rows: PensionYearRow[] = [];
@@ -100,7 +101,7 @@ export function projectPension(i: PensionInput): PensionResult | null {
   let totalEarnings = 0;
   let yearContribution = 0;
   let yearEarnings = 0;
-  let wage = salary > 0 ? gradeFor(salary, INSURANCE_2026.pensionGrades) : 0;
+  let wage = salary > 0 ? gradeFor(salary, grades) : 0;
 
   for (let m = 1; m <= totalMonths; m++) {
     const earnings = balance * monthlyRate;
@@ -124,7 +125,7 @@ export function projectPension(i: PensionInput): PensionResult | null {
       yearContribution = 0;
       yearEarnings = 0;
       salary *= 1 + i.salaryGrowthPct / 100;
-      wage = salary > 0 ? gradeFor(salary, INSURANCE_2026.pensionGrades) : 0;
+      wage = salary > 0 ? gradeFor(salary, grades) : 0;
     }
   }
 

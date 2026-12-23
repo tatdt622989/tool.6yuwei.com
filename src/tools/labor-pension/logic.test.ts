@@ -37,6 +37,11 @@ describe('projectPension', () => {
     expect(r.finalBalance).toBeCloseTo(2406 * 12 * 35, 6);
     expect(r.totalEarnings).toBe(0);
   });
+  it('uses the 2027 table from 2027: 月薪 30,900 元對應 30,900 元一級（勞動部 115-11-20 勞動福 3 字第 1150154418 號令）', () => {
+    expect(projectPension({ ...base, salary: 30_900 }, 2026)!.rows[0].wage).toBe(31_800);
+    expect(projectPension({ ...base, salary: 30_900 }, 2027)!.rows[0].wage).toBe(30_900);
+    expect(projectPension({ ...base, salary: 30_900 }, 2027)!.totalContribution).toBe(1854 * 12 * 35);
+  });
   it('adds self contributions', () => {
     const r = projectPension({ ...base, selfPct: 6 })!;
     expect(r.selfContribution).toBe(2406 * 12 * 35);

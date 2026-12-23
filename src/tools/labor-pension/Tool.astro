@@ -93,12 +93,13 @@
     </div>
   </div>
 
-  <p class="hint">依勞工退休金條例與 2026 年勞退月提繳分級表（最高 150,000 元）估算，假設報酬率與調薪固定，未來分級表調整、離職空窗與實際收益波動都會影響結果。本試算為估計值，僅供參考，實際金額以勞保局個人專戶與核定為準；資料只在你的瀏覽器內計算。</p>
+  <p class="hint">依勞工退休金條例與當年度勞退月提繳分級表（最高 150,000 元）估算，假設報酬率與調薪固定，未來分級表調整、離職空窗與實際收益波動都會影響結果。本試算為估計值，僅供參考，實際金額以勞保局個人專戶與核定為準；資料只在你的瀏覽器內計算。</p>
 </div>
 
 <script>
   import { $, loadPref, savePref } from '../../lib/client';
   import { formatInteger, parseNumber } from '../../lib/format';
+  import { defaultInsuranceYear } from '../salary-calculator/logic';
   import { PENSION_DEFAULTS, projectPension, validatePension, type PensionInput } from './logic';
 
   const KEY = 'labor-pension';
@@ -137,7 +138,7 @@
       annuityRatePct: num('rate'),
     };
     const problem = validatePension(input);
-    const r = problem ? null : projectPension(input);
+    const r = problem ? null : projectPension(input, defaultInsuranceYear());
     if (!r) {
       error.textContent = problem ?? '無法計算，請檢查輸入。';
       error.hidden = false;
