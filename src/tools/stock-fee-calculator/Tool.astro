@@ -132,7 +132,7 @@
 
   function ruleNote(type: SecurityType, isDayTrade: boolean): string {
     if (type === 'bond-etf')
-      return `債券 ETF 依證券交易稅條例停徵證交稅至 ${FEE_RULES.bondEtfExemptUntil}；延長 10 年的修正草案已由行政院通過，待立法院三讀。若未延長，2027 年起請改選「ETF」以 0.1% 試算。`;
+      return `債券 ETF 依證券交易稅條例停徵證交稅至 ${FEE_RULES.bondEtfExemptUntil}（立法院 2026-12-22 三讀延長）；主動式債券 ETF 自 ${FEE_RULES.activeBondEtfExemptFrom} 起適用，在那之前賣出請改選「ETF」以 0.1% 試算。`;
     if (type === 'etf') return 'ETF 證交稅 0.1%，現股當沖也不再減半。';
     if (isDayTrade) return `現股當沖證交稅減半為 0.15%，施行至 ${FEE_RULES.dayTradeTaxUntil}；當沖須先簽署當沖契約，且同一帳戶同日買賣同一檔股票、數量相抵的部分才適用。`;
     return '一般股票賣出時課徵證交稅 0.3%。';

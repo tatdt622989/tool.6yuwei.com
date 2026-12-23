@@ -10,9 +10,9 @@
  * - 現股當沖證交稅減半 0.15%：立法院 2024-12-31 三讀修正證券交易稅條例第 2 條之 2，
  *   施行至 2027-12-31（https://www.cna.com.tw/news/afe/202603180213.aspx 、
  *   https://www.ctee.com.tw/news/20250101700052-430104）。ETF 本來就是 0.1%，當沖不再減半。
- * - 債券 ETF 停徵證交稅：證券交易稅條例第 2 條之 1，被動式債券 ETF 自 2017-01-01 起停徵至 2026-12-31；
- *   行政院 2026-10-01 通過修正草案延長至 2036-12-31 並納入主動式債券 ETF（自 2027-01-01），
- *   待立法院三讀（https://www.ey.gov.tw/Page/9277F759E41CCD91/0707ee37-6750-4c36-b83a-4fbeb1b6fe7c ）。
+ * - 債券 ETF 停徵證交稅：證券交易稅條例第 2 條之 1，被動式債券 ETF 自 2017-01-01 起停徵，原訂 2026-12-31 屆期；
+ *   立法院 2026-12-22 三讀延長至 2036-12-31，並自 2027-01-01 起納入主動式債券 ETF（同樣至 2036-12-31），總統公布後生效
+ *   （財政部賦稅署 115-12-22 新聞稿，https://www.dot.gov.tw/singlehtml/ch26?cntId=af62e7d415064917a7948903e88a26a6 ）。
  * - 升降單位（證交所「調整股價升降單位」自 94-03-01 實施，https://www.twse.com.tw/downloads/zh/trading/introduce/introduce004.pdf ）：
  *   股票 <10:0.01、10–50:0.05、50–100:0.1、100–500:0.5、500–1000:1、≥1000:5；
  *   ETF <50:0.01、≥50:0.05（證交所營業細則受益憑證升降單位）。
@@ -35,7 +35,9 @@ export const FEE_RULES = {
     bondEtf: 0,
   },
   dayTradeTaxUntil: '2027-12-31',
-  bondEtfExemptUntil: '2026-12-31',
+  bondEtfExemptUntil: '2036-12-31',
+  /** 主動式債券 ETF 從這天起才停徵，之前賣出課 0.1%。 */
+  activeBondEtfExemptFrom: '2027-01-01',
 } as const;
 
 export const SECURITY_LABELS: Record<SecurityType, string> = {
