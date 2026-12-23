@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   computeDay,
+  convertDay,
   formatDecimalHours,
   formatHM,
   formatTime,
@@ -71,6 +72,14 @@ describe('shiftLength', () => {
   it('picks the shorter reading for overnight shifts', () => {
     expect(shiftLength(t('10pm'), t('6'), '12h')).toEqual({ minutes: h(8), end: h(6) });
     expect(shiftLength(t('8pm'), t('12'), '12h')).toEqual({ minutes: h(4), end: 0 });
+  });
+  it('reads a bare out time equal to the time in as 12 hours later', () => {
+    expect(shiftLength(t('7:00 AM'), t('7'), '12h')).toEqual({ minutes: h(12), end: h(19) });
+    expect(shiftLength(t('7'), t('7'), '12h')).toEqual({ minutes: h(12), end: h(19) });
+    expect(shiftLength(t('7pm'), t('7'), '12h')).toEqual({ minutes: h(12), end: h(7) });
+    expect(shiftLength(t('12pm'), t('12'), '12h')).toEqual({ minutes: h(12), end: 0 });
+    expect(shiftLength(t('7am'), t('7am'), '12h')).toEqual({ minutes: 0, end: h(7) });
+    expect(shiftLength(t('7'), t('7'), '24h')).toEqual({ minutes: 0, end: h(7) });
   });
   it('respects explicit AM/PM', () => {
     expect(shiftLength(t('9am'), t('5am'), '12h')).toEqual({ minutes: h(20), end: h(5) });
@@ -149,6 +158,30 @@ describe('computeDay', () => {
     // 8:53 → 9:00, 17:07 → 17:00 with quarter-hour rounding
     expect(computeDay({ start: '8:53', end: '17:07', breakText: '' }, '24h', 15).minutes).toBe(h(8));
     expect(computeDay({ start: '8:53', end: '17:07', breakText: '' }, '24h', 0).minutes).toBe(h(8) + 14);
+  });
+});
+
+describe('12-hour shifts typed without AM/PM', () => {
+  it('counts 7:00 AM to "7" as 12 hours, less the break', () => {
+    const r = computeDay({ start: '7:00 AM', end: '7', breakText: '30' }, '12h');
+    expect(r).toEqual({ minutes: h(11.5), error: null, start: '7:00 AM', end: '7:00 PM', overnight: false });
+    expect(computeDay({ start: '7pm', end: '7', breakText: '' }, '12h')).toMatchObject({ minutes: h(12), overnight: true });
+  });
+});
+
+describe('convertDay', () => {
+  it('keeps the shift length when switching from 24-hour to 12-hour', () => {
+    const day = { start: '20:00', end: '09:00', breakText: '30' };
+    const converted = convertDay(day, '24h', '12h');
+    expect(converted).toEqual({ start: '8:00 PM', end: '9:00 AM', breakText: '30' });
+    expect(computeDay(converted, '12h').minutes).toBe(computeDay(day, '24h').minutes);
+  });
+  it('resolves a bare 12-hour out time before switching to 24-hour', () => {
+    expect(convertDay({ start: '9', end: '5', breakText: '' }, '12h', '24h')).toEqual({ start: '09:00', end: '17:00', breakText: '' });
+  });
+  it('leaves incomplete or invalid text alone', () => {
+    for (const day of [{ start: '', end: '', breakText: '' }, { start: '9', end: '', breakText: '' }, { start: 'x', end: '5', breakText: '' }])
+      expect(convertDay(day, '24h', '12h')).toEqual(day);
   });
 });
 

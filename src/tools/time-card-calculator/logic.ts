@@ -60,7 +60,8 @@ export function formatTime(minutes: number, format: ClockFormat): string {
 
 /**
  * Resolve an "out" time against the "in" time. In 12-hour mode, a time typed without AM/PM (e.g. "5" after an
- * 8:00 AM start) is read as whichever of AM/PM gives the shorter shift. A shift ending at or before it started
+ * 8:00 AM start) is read as whichever of AM/PM gives the shorter shift; the same clock time as "in" (7:00 AM to "7")
+ * is 12 hours later, not an empty shift. A shift ending at or before it started
  * runs past midnight. Returns the shift length in minutes (0–1439) and the resolved out time.
  */
 export function shiftLength(start: ParsedTime, end: ParsedTime, format: ClockFormat): { minutes: number; end: number } {
@@ -69,6 +70,7 @@ export function shiftLength(start: ParsedTime, end: ParsedTime, format: ClockFor
   let best = { minutes: Infinity, end: end.minutes };
   for (const c of candidates) {
     const d = (c - start.minutes + DAY_MINUTES) % DAY_MINUTES;
+    if (candidates.length > 1 && d === 0) continue;
     if (d < best.minutes) best = { minutes: d, end: c };
   }
   return best;
@@ -136,6 +138,17 @@ export function computeDay(entry: DayEntry, format: ClockFormat, rounding: Round
   };
   if (brk > gross) return { minutes: 0, error: 'break-too-long', ...result };
   return { minutes: gross - brk, error: null, ...result };
+}
+
+/**
+ * Rewrite a day's times when the clock format changes, so "05:00" (24-hour, 5 AM) isn't read again as a bare "5:00"
+ * and turned into 5 PM. Text that isn't a complete valid pair is returned as typed.
+ */
+export function convertDay(entry: DayEntry, from: ClockFormat, to: ClockFormat): DayEntry {
+  const start = parseTime(entry.start);
+  const end = parseTime(entry.end);
+  if (!start || !end) return entry;
+  return { ...entry, start: formatTime(start.minutes, to), end: formatTime(shiftLength(start, end, from).end, to) };
 }
 
 export type OvertimeRule = 'federal' | 'california' | 'none';

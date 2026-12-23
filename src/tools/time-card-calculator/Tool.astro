@@ -93,6 +93,7 @@ const days = weekDays('mon');
   import { parseNumber } from '../../lib/format';
   import {
     computeDay,
+    convertDay,
     formatDecimalHours,
     formatHM,
     formatUsd,
@@ -283,6 +284,9 @@ const days = weekDays('mon');
   });
   formats.forEach((f) =>
     f.addEventListener('change', () => {
+      const to = format();
+      const from = to === '12h' ? '24h' : '12h';
+      writeCalendar(calendarEntries().map((e) => convertDay(e, from, to)));
       setPlaceholders();
       render(true);
     }),
