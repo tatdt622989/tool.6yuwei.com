@@ -409,6 +409,20 @@ const tail = (n: string) => n.slice(5);
     full.value = '';
   }
 
+  // The field holds three characters, so pasting a whole number would check its first three digits.
+  quick.addEventListener('paste', (e) => {
+    const digits = normalizeInput(e.clipboardData?.getData('text') ?? '');
+    if (digits.length < 3) return;
+    e.preventDefault();
+    if (digits.length >= 8) {
+      quick.value = '';
+      finish(digits.slice(0, 8));
+    } else {
+      quick.value = digits.slice(-3);
+      onQuick();
+    }
+  });
+
   quick.addEventListener('input', onQuick);
   prefix.addEventListener('input', onPrefix);
   full.addEventListener('input', onFull);
