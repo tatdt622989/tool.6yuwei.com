@@ -258,7 +258,7 @@ export function getUnit(category: UnitCategory, id: string): Unit | undefined {
 export const ABSOLUTE_ZERO_C = -273.15;
 
 /** Removes binary floating-point noise such as 0.30000000000000004. */
-export function cleanFloat(value: number, significant = 12): number {
+export function cleanFloat(value: number, significant = 15): number {
   if (!Number.isFinite(value) || value === 0) return value;
   return Number(value.toPrecision(significant));
 }
@@ -296,7 +296,7 @@ export function convertAll(value: number, categoryKey: CategoryKey, fromId: stri
 }
 
 /**
- * Formats a converted value with up to 10 significant digits; very large or very small
+ * Formats a converted value with up to 10 significant digits, or all digits of a longer whole part; very large or very small
  * magnitudes use scientific notation so tiny results never collapse to 0.
  */
 export function formatValue(value: number, locale: Locale = DEFAULT_LOCALE): string {
@@ -308,7 +308,8 @@ export function formatValue(value: number, locale: Locale = DEFAULT_LOCALE): str
     const m = mantissa.replace(/\.?0+$/, '');
     return `${m} × 10^${Number(exponent)}`;
   }
-  return new Intl.NumberFormat(LOCALE_INFO[locale].intl, { maximumSignificantDigits: 10 }).format(value);
+  const wholeDigits = Math.floor(Math.log10(abs)) + 1;
+  return new Intl.NumberFormat(LOCALE_INFO[locale].intl, { maximumSignificantDigits: Math.max(10, wholeDigits) }).format(value);
 }
 
 // ---- Localized unit labels (strings come from i18n.ts) ----

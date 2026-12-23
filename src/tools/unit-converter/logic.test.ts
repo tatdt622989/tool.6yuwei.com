@@ -117,6 +117,15 @@ describe('formatValue', () => {
     expect(formatValue(Number.NaN)).toBe('—');
   });
 
+  it('shows whole amounts to the last digit', () => {
+    const show = (value: number, from: string, to: string) => formatValue(convert(value, 'data', from, to));
+    expect(show(16, 'gib', 'b')).toBe('17,179,869,184');
+    expect(show(1, 'tib', 'b')).toBe('1,099,511,627,776');
+    expect(show(1, 'tib', 'kb')).toBe('1,099,511,628'); // 1,099,511,627.776
+    expect(formatValue(12_345_678_901)).toBe('12,345,678,901');
+    expect(formatValue(convert(12_345_678.9, 'length', 'km', 'mm'))).toBe('12,345,678,900,000');
+  });
+
   it('cleanFloat keeps zero and trims noise', () => {
     expect(cleanFloat(0)).toBe(0);
     expect(cleanFloat(0.1 + 0.2)).toBe(0.3);

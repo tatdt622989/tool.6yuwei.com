@@ -35,8 +35,8 @@ export function applyPercent(value: number, percent: number, direction: Directio
   return value * factor;
 }
 
-/** Removes binary floating-point noise such as 0.1 + 0.2 = 0.30000000000000004. */
-export function clean(value: number, digits = 10): number {
+/** Removes binary floating-point noise such as 0.1 + 0.2 = 0.30000000000000004; 15 digits keep every cent of billions. */
+export function clean(value: number, digits = 15): number {
   if (!Number.isFinite(value)) return value;
   return Number.parseFloat(value.toPrecision(digits)) || 0;
 }

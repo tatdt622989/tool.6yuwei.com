@@ -69,6 +69,11 @@ describe('clean', () => {
     expect(clean(-0)).toBe(0);
   });
 
+  it('keeps every digit of amounts in the billions', () => {
+    expect(clean(12_345_678_901)).toBe(12_345_678_901);
+    expect(clean(percentOf(12_345_678_901, 5))).toBe(617_283_945.05);
+  });
+
   it('passes NaN through', () => {
     expect(clean(Number.NaN)).toBeNaN();
   });
