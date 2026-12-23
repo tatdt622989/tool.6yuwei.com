@@ -55,6 +55,8 @@ export interface Strings {
     cardsFewer: PluralForms;
     /** {max} {size} {need} */
     errorCardFit: string;
+    /** The cards were made for 1 to {max}, the caller now draws from 1 to {range}. */
+    rangeMismatch: string;
     previewLabel: string;
     checkEmpty: string;
     /** {n} = highest card number */
@@ -113,6 +115,7 @@ export default defineToolI18n<Strings>({
       cardsReady: { other: '已產生 {n} 張，編號 1 到 {n}。按「列印」就能印出來或存成 PDF。' },
       cardsFewer: { other: '這個號碼範圍只排得出 {n} 張不重複的卡片，已全部產生。' },
       errorCardFit: '號碼範圍 1 到 {max} 填不滿 {size}×{size} 的卡片，請把最大號碼調到 {need} 以上，或改用較小的格數。',
+      rangeMismatch: '這批卡片的號碼是 1 到 {max}，現在的號碼範圍是 1 到 {range}。請把範圍改回 {max}，或重新產生卡片。',
       previewLabel: '預覽（前 2 張）',
       checkEmpty: '還沒有賓果卡。請先在「產生並列印賓果卡」產生卡片。',
       checkMissing: '找不到這張卡片，目前的編號是 1 到 {n}。',
@@ -172,6 +175,7 @@ export default defineToolI18n<Strings>({
         other: 'This range only allows {n} unique cards, so that is all that were made.',
       },
       errorCardFit: 'Numbers 1 to {max} cannot fill a {size}×{size} card. Raise the highest number to {need} or more, or pick a smaller grid.',
+      rangeMismatch: 'These cards use the numbers 1 to {max}, but the number range is now 1 to {range}. Change it back to {max}, or generate new cards.',
       previewLabel: 'Preview (first 2 cards)',
       checkEmpty: 'No cards yet. Generate them under "Make and print bingo cards" first.',
       checkMissing: 'No such card. The current cards are numbered 1 to {n}.',
@@ -225,6 +229,7 @@ export default defineToolI18n<Strings>({
       cardsReady: { other: '{n} 枚作成しました（番号 1〜{n}）。「印刷」を押すと、印刷または PDF 保存ができます。' },
       cardsFewer: { other: 'この範囲で作れる重複のないカードは {n} 枚までです。すべて作成しました。' },
       errorCardFit: '1〜{max} では {size}×{size} のカードを埋められません。最大の番号を {need} 以上にするか、マス数を減らしてください。',
+      rangeMismatch: 'このカードの番号は 1〜{max} ですが、今の番号の範囲は 1〜{range} です。範囲を {max} に戻すか、カードを作り直してください。',
       previewLabel: 'プレビュー（最初の 2 枚）',
       checkEmpty: 'カードがまだありません。先に「ビンゴカードを作成して印刷」でカードを作ってください。',
       checkMissing: 'その番号のカードはありません。今あるカードは 1〜{n} です。',
@@ -284,6 +289,7 @@ export default defineToolI18n<Strings>({
         other: 'Con este rango solo salen {n} cartones sin repetir, así que solo se crearon esos.',
       },
       errorCardFit: 'Los números del 1 al {max} no alcanzan para llenar un cartón de {size}×{size}. Sube el número más alto a {need} o más, o elige menos casillas.',
+      rangeMismatch: 'Estos cartones usan los números del 1 al {max}, pero ahora el rango es del 1 al {range}. Regrésalo a {max} o crea cartones nuevos.',
       previewLabel: 'Vista previa (primeros 2 cartones)',
       checkEmpty: 'Todavía no hay cartones. Primero créalos en “Crear e imprimir cartones de bingo”.',
       checkMissing: 'No existe ese cartón. Los cartones actuales van del 1 al {n}.',

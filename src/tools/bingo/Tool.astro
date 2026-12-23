@@ -126,6 +126,7 @@ const PER_PAGE = [1, 2, 4, 6];
       </div>
       <div class="notice error" id="bg-card-error" hidden></div>
       <div class="notice ok" id="bg-card-ready" hidden></div>
+      <div class="notice error" id="bg-card-range" hidden></div>
       <div class="bg-preview" id="bg-preview" hidden></div>
     </div>
   </details>
@@ -142,6 +143,7 @@ const PER_PAGE = [1, 2, 4, 6];
         <button class="btn" type="submit">{s.checkButton}</button>
       </form>
       <div class="notice" id="bg-check-note" hidden></div>
+      <div class="notice error" id="bg-check-range" hidden></div>
       <div class="bg-check-result" id="bg-check-result" hidden></div>
     </div>
   </details>
@@ -319,6 +321,7 @@ const PER_PAGE = [1, 2, 4, 6];
     for (const radio of rangeRadios) radio.disabled = started;
     maxInput.disabled = started;
     rangeHint.textContent = started ? s.rangeLocked : s.rangeHint;
+    showRangeMismatch();
   }
 
   /* ---------- Drawing ---------- */
@@ -542,6 +545,7 @@ const PER_PAGE = [1, 2, 4, 6];
   const printBtn = $<HTMLButtonElement>('#bg-print', root);
   const cardError = $('#bg-card-error', root);
   const cardReady = $('#bg-card-ready', root);
+  const cardRange = $('#bg-card-range', root);
   const preview = $('#bg-preview', root);
   const checked = (name: string) => $<HTMLInputElement>(`input[name="${name}"]:checked`, root).value;
   const setChecked = (name: string, value: string) => {
@@ -576,6 +580,15 @@ const PER_PAGE = [1, 2, 4, 6];
     wrap.append(grid);
     node.append(head, wrap);
     return node;
+  }
+
+  /** Cards made for another range may hold numbers that can no longer come up. */
+  function showRangeMismatch() {
+    const mismatch = cardSet && cardSet.cards.length > 0 && cardSet.max !== game.max;
+    const text = mismatch ? t(s.rangeMismatch, { max: n(cardSet!.max), range: n(game.max) }) : '';
+    cardRange.textContent = checkRange.textContent = text;
+    cardRange.hidden = !mismatch;
+    checkRange.hidden = !mismatch || checkResult.hidden;
   }
 
   function showCardSet() {
@@ -614,6 +627,7 @@ const PER_PAGE = [1, 2, 4, 6];
     savePref(CARDS_KEY, cardSet);
     showCardSet();
     refreshCheck();
+    showRangeMismatch();
   });
 
   /* Printing moves the cards to a sheet directly under <body>, so the rest of the page can be left out. */
@@ -649,6 +663,7 @@ const PER_PAGE = [1, 2, 4, 6];
   const checkForm = $<HTMLFormElement>('#bg-check-form', root);
   const checkId = $<HTMLInputElement>('#bg-check-id', root);
   const checkNote = $('#bg-check-note', root);
+  const checkRange = $('#bg-check-range', root);
   const checkResult = $('#bg-check-result', root);
   let checking = 0;
 
@@ -679,9 +694,10 @@ const PER_PAGE = [1, 2, 4, 6];
     if (!checking) {
       checkNote.hidden = true;
       checkResult.hidden = true;
-      return;
+    } else {
+      refreshCheck();
     }
-    refreshCheck();
+    showRangeMismatch();
   });
 
   /* ---------- Start ---------- */
