@@ -58,6 +58,24 @@ export function tickCountdown(state: CountdownState, now: number): CountdownStat
   return { ...state, status: 'done', remainingMs: 0, endsAt: null };
 }
 
+/** What a reload has to bring back: only a countdown in progress. */
+export function keepable(state: CountdownState): CountdownState | null {
+  return state.status === 'running' || state.status === 'paused' ? state : null;
+}
+
+/** The countdown a reload interrupted, 'done' when it ended meanwhile, or null when there is none to go on with. */
+export function restoreCountdown(value: unknown, now: number): CountdownState | null {
+  if (!value || typeof value !== 'object') return null;
+  const v = value as Partial<CountdownState>;
+  const ok = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n > 0;
+  if (!ok(v.durationMs) || clampDuration(v.durationMs) !== v.durationMs) return null;
+  if (!ok(v.remainingMs) || v.remainingMs > v.durationMs) return null;
+  if (v.status === 'paused') return { status: 'paused', durationMs: v.durationMs, remainingMs: v.remainingMs, endsAt: null };
+  // An end further away than the duration means that the clock of the device was changed.
+  if (v.status !== 'running' || !ok(v.endsAt) || v.endsAt - now > v.durationMs) return null;
+  return tickCountdown({ status: 'running', durationMs: v.durationMs, remainingMs: v.remainingMs, endsAt: v.endsAt }, now);
+}
+
 /** Fraction of the duration still remaining, 0–1. */
 export function remainingFraction(state: CountdownState, now: number): number {
   if (state.durationMs <= 0) return 0;

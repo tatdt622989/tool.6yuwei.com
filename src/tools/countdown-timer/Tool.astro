@@ -58,7 +58,8 @@ const s = pickStrings(i18n, locale);
 </div>
 
 <script>
-  import { $, $$, loadPref, savePref } from '../../lib/client';
+  import { $, $$, loadPref, loadTabState, savePref, saveTabState } from '../../lib/client';
+  import { keepScreenOn } from '../../lib/wake-lock';
   import { readI18n } from '../../i18n/client';
   import { t } from '../../i18n/format';
   import type { Strings } from './i18n';
@@ -66,10 +67,12 @@ const s = pickStrings(i18n, locale);
     createCountdown,
     describeDuration,
     formatCountdown,
+    keepable,
     pauseCountdown,
     remainingFraction,
     remainingOf,
     resetCountdown,
+    restoreCountdown,
     setDuration,
     splitDuration,
     startCountdown,
@@ -103,7 +106,11 @@ const s = pickStrings(i18n, locale);
   const baseTitle = document.title;
 
   const prefs = loadPref<Prefs>('countdown-timer', { durationMs: 5 * 60_000, sound: true });
-  let state: CountdownState = createCountdown(prefs.durationMs > 0 ? prefs.durationMs : 5 * 60_000);
+  const RUN_KEY = 'countdown-timer-run';
+  let state: CountdownState =
+    restoreCountdown(loadTabState(RUN_KEY), Date.now()) ??
+    createCountdown(prefs.durationMs > 0 ? prefs.durationMs : 5 * 60_000);
+  const syncScreen = keepScreenOn(() => state.status === 'running');
   soundBox.checked = prefs.sound !== false;
 
   let ticker: number | undefined;
@@ -212,6 +219,8 @@ const s = pickStrings(i18n, locale);
     window.clearInterval(ticker);
     window.clearTimeout(alarm);
     ticker = alarm = undefined;
+    saveTabState(RUN_KEY, keepable(state));
+    syncScreen();
     if (state.status !== 'running' || state.endsAt === null) return;
     // Display refresh (throttled in background tabs, which is fine for the title).
     ticker = window.setInterval(tick, 250);
@@ -303,7 +312,14 @@ const s = pickStrings(i18n, locale);
   });
 
   syncInputs();
+  schedule();
   render();
+  // Going on after a reload: the browser allows the alarm sound again only after a tap or a key.
+  if (state.status === 'running') {
+    for (const type of ['pointerdown', 'keydown']) {
+      document.addEventListener(type, () => soundBox.checked && unlockAudio(), { once: true });
+    }
+  }
 </script>
 
 <style>

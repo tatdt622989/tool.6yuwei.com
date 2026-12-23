@@ -5,10 +5,12 @@ import {
   createCountdown,
   describeDuration,
   formatCountdown,
+  keepable,
   pauseCountdown,
   remainingFraction,
   remainingOf,
   resetCountdown,
+  restoreCountdown,
   setDuration,
   splitDuration,
   startCountdown,
@@ -101,5 +103,34 @@ describe('duration helpers', () => {
     expect(describeDuration(0, en)).toBe('0 sec');
     expect(describeDuration(5_400_000, ja)).toBe('1時間30分');
     expect(describeDuration(180_000, ja)).toBe('3分');
+  });
+});
+
+describe('a reload while counting', () => {
+  const running = startCountdown(createCountdown(300_000), 1_000_000);
+
+  it('goes on with a running or paused countdown', () => {
+    const saved = JSON.parse(JSON.stringify(keepable(running)));
+    const back = restoreCountdown(saved, 1_060_000)!;
+    expect(back.status).toBe('running');
+    expect(remainingOf(back, 1_060_000)).toBe(240_000);
+    const paused = pauseCountdown(running, 1_100_000);
+    expect(restoreCountdown(JSON.parse(JSON.stringify(keepable(paused))), 9_000_000)).toEqual(paused);
+  });
+
+  it('shows a countdown that ended meanwhile as ended', () => {
+    expect(restoreCountdown(keepable(running), 1_300_000)).toMatchObject({ status: 'done', remainingMs: 0, endsAt: null });
+  });
+
+  it('keeps nothing when no countdown is in progress', () => {
+    expect(keepable(createCountdown(300_000))).toBeNull();
+    expect(keepable(tickCountdown(running, 1_300_000))).toBeNull();
+  });
+
+  it('refuses damaged values and a changed clock', () => {
+    for (const bad of [null, 'x', {}, { ...running, durationMs: 'a' }, { ...running, endsAt: null }, { ...running, status: 'done' }, { ...running, remainingMs: 900_000 }]) {
+      expect(restoreCountdown(bad, 1_000_000)).toBeNull();
+    }
+    expect(restoreCountdown(running, 500_000)).toBeNull();
   });
 });

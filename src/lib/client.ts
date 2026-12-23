@@ -95,6 +95,25 @@ export function savePref(key: string, value: unknown): void {
   }
 }
 
+/** Like loadPref, but for this tab only: it survives a reload and ends when the tab is closed. */
+export function loadTabState(key: string): unknown {
+  try {
+    return JSON.parse(sessionStorage.getItem(`tool:${key}`) ?? 'null');
+  } catch {
+    return null;
+  }
+}
+
+/** Saves for this tab only; null removes it. */
+export function saveTabState(key: string, value: unknown): void {
+  try {
+    if (value === null) sessionStorage.removeItem(`tool:${key}`);
+    else sessionStorage.setItem(`tool:${key}`, JSON.stringify(value));
+  } catch {
+    /* storage unavailable */
+  }
+}
+
 /**
  * Global delegated handler: any element with data-copy="<selector>" copies the
  * value / text of the target when clicked. Installed once by BaseLayout.

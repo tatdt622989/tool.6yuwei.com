@@ -77,7 +77,8 @@ const phases = s.client.phases;
 </div>
 
 <script>
-  import { $, $$, loadPref, savePref } from '../../lib/client';
+  import { $, $$, loadPref, loadTabState, savePref, saveTabState } from '../../lib/client';
+  import { keepScreenOn } from '../../lib/wake-lock';
   import { readI18n } from '../../i18n/client';
   import { t } from '../../i18n/format';
   import type { Strings } from './i18n';
@@ -89,6 +90,7 @@ const phases = s.client.phases;
     cyclePosition,
     formatClock,
     formatMinutes,
+    keepable,
     localDateKey,
     normalizeSettings,
     pausePomodoro,
@@ -96,6 +98,7 @@ const phases = s.client.phases;
     progressOf,
     remainingOf,
     resetPhase,
+    restorePomodoro,
     rollDaily,
     selectPhase,
     skipPhase,
@@ -123,7 +126,9 @@ const phases = s.client.phases;
   const baseTitle = document.title;
 
   let settings: PomodoroSettings = normalizeSettings(loadPref<Partial<PomodoroSettings> | null>('pomodoro', null));
-  let state: PomodoroState = createPomodoro(settings);
+  const RUN_KEY = 'pomodoro-run';
+  let state: PomodoroState = restorePomodoro(loadTabState(RUN_KEY), settings, Date.now()) ?? createPomodoro(settings);
+  const syncScreen = keepScreenOn(() => state.status === 'running');
   let daily = rollDaily(loadPref<unknown>('pomodoro-today', null), localDateKey(new Date()));
   let alertTitle = '';
   let lastTitle = '';
@@ -194,7 +199,7 @@ const phases = s.client.phases;
   }
 
   /* ---------- Timing ---------- */
-  function onFinished(finished: Phase[]) {
+  function onFinished(finished: Phase[], quiet = false) {
     const focusCount = finished.filter((p) => p === 'focus').length;
     if (focusCount > 0) {
       daily = rollDaily(daily, localDateKey(new Date()));
@@ -213,18 +218,18 @@ const phases = s.client.phases;
     live.textContent = message;
     if (state.status !== 'running') alertTitle = message;
     // Two low tones end a focus session, three high tones end a break.
-    if (settings.sound) {
+    if (settings.sound && !quiet) {
       if (last === 'focus') beep(2, 660);
       else beep(3, 880);
     }
   }
 
-  function tick() {
+  function tick(quiet = false) {
     const result = advance(state, settings, Date.now());
     if (result.finished.length > 0) {
       state = result.state;
       schedule();
-      onFinished(result.finished);
+      onFinished(result.finished, quiet);
     }
     render();
   }
@@ -233,10 +238,12 @@ const phases = s.client.phases;
     window.clearInterval(ticker);
     window.clearTimeout(alarm);
     ticker = alarm = undefined;
+    saveTabState(RUN_KEY, keepable(state));
+    syncScreen();
     if (state.status !== 'running' || state.endsAt === null) return;
-    ticker = window.setInterval(tick, 250);
+    ticker = window.setInterval(() => tick(), 250);
     // One unchained timeout for the phase end is not subject to intensive background throttling.
-    alarm = window.setTimeout(tick, Math.max(0, state.endsAt - Date.now()) + 5);
+    alarm = window.setTimeout(() => tick(), Math.max(0, state.endsAt - Date.now()) + 5);
   }
 
   function update(next: PomodoroState) {
@@ -294,7 +301,15 @@ const phases = s.client.phases;
   });
 
   writeSettingsToForm();
-  render();
+  schedule();
+  // A phase that ended while the page was gone is counted, without a late sound.
+  tick(true);
+  // Going on after a reload: the browser allows the alarm sound again only after a tap or a key.
+  if (state.status === 'running') {
+    for (const type of ['pointerdown', 'keydown']) {
+      document.addEventListener(type, () => settings.sound && unlockAudio(), { once: true });
+    }
+  }
 </script>
 
 <style>

@@ -7,6 +7,7 @@ import {
   cyclePosition,
   formatClock,
   formatMinutes,
+  keepable,
   localDateKey,
   nextPhase,
   normalizeSettings,
@@ -15,6 +16,7 @@ import {
   progressOf,
   remainingOf,
   resetPhase,
+  restorePomodoro,
   rollDaily,
   selectPhase,
   skipPhase,
@@ -150,5 +152,33 @@ describe('daily record', () => {
     expect(rollDaily({ date: today, count: 3, focusMs: 75 * MIN }, today)).toEqual({ date: today, count: 3, focusMs: 75 * MIN });
     expect(rollDaily({ date: '2026-10-28', count: 3, focusMs: 1 }, today)).toEqual({ date: today, count: 0, focusMs: 0 });
     expect(rollDaily('bad', today).count).toBe(0);
+  });
+});
+
+describe('a reload while a session runs', () => {
+  const settings = DEFAULT_SETTINGS;
+  const running = startPomodoro(createPomodoro(settings), 1_000_000);
+
+  it('goes on with the running phase and the sessions done', () => {
+    const second = { ...running, completed: 2 };
+    const back = restorePomodoro(JSON.parse(JSON.stringify(keepable(second))), settings, 1_000_000 + 10 * MIN)!;
+    expect(back).toEqual(second);
+    expect(remainingOf(back, 1_000_000 + 10 * MIN)).toBe(15 * MIN);
+  });
+
+  it('counts a focus session that ended meanwhile once', () => {
+    const now = 1_000_000 + 26 * MIN;
+    const { state, finished } = advance(restorePomodoro(keepable(running), settings, now)!, settings, now);
+    expect(finished).toEqual(['focus']);
+    expect(state).toMatchObject({ phase: 'short', status: 'idle', completed: 1 });
+    expect(advance(restorePomodoro(keepable(state), settings, now)!, settings, now).finished).toEqual([]);
+  });
+
+  it('keeps nothing before the first start and refuses damaged values', () => {
+    expect(keepable(createPomodoro(settings))).toBeNull();
+    for (const bad of [null, 5, {}, { ...running, phase: 'x' }, { ...running, endsAt: null }, { ...running, completed: 1.5 }]) {
+      expect(restorePomodoro(bad, settings, 1_000_000)).toBeNull();
+    }
+    expect(restorePomodoro(running, settings, 1_000_000 - 200 * MIN)).toBeNull();
   });
 });

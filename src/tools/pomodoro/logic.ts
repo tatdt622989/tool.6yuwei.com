@@ -152,6 +152,27 @@ export function advance(state: PomodoroState, settings: PomodoroSettings, now: n
   return { state: s, finished };
 }
 
+/** What a reload has to bring back: a phase in progress, or the sessions done so far. */
+export function keepable(state: PomodoroState): PomodoroState | null {
+  return state.status !== 'idle' || state.completed > 0 || state.phase !== 'focus' ? state : null;
+}
+
+/** The state a reload interrupted, or null. A phase that ended meanwhile is left to `advance`. */
+export function restorePomodoro(value: unknown, settings: PomodoroSettings, now: number): PomodoroState | null {
+  if (!value || typeof value !== 'object') return null;
+  const v = value as Partial<PomodoroState>;
+  const ok = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n >= 0;
+  const longest = LIMITS.focusMin[1] * 60_000;
+  if (v.phase !== 'focus' && v.phase !== 'short' && v.phase !== 'long') return null;
+  if (!ok(v.completed) || !Number.isInteger(v.completed) || !ok(v.remainingMs) || v.remainingMs > longest) return null;
+  const base = { phase: v.phase, remainingMs: v.remainingMs, endsAt: null, completed: v.completed };
+  if (v.status === 'idle') return resetPhase({ ...base, status: 'idle' }, settings);
+  if (v.status === 'paused') return { ...base, status: 'paused' };
+  // An end further away than any phase lasts means that the clock of the device was changed.
+  if (v.status !== 'running' || !ok(v.endsAt) || v.endsAt - now > longest) return null;
+  return { ...base, status: 'running', endsAt: v.endsAt };
+}
+
 /** Position within the current set of focus sessions, e.g. 2 of 4. */
 export function cyclePosition(state: PomodoroState, longEvery: number): { current: number; total: number } {
   const done = state.completed % longEvery;
