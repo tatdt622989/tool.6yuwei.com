@@ -1,5 +1,6 @@
 // Beyblade X match scoring and win-rate statistics. Pure functions, no DOM.
 // Official finishes: Spin 1 point, Over 2, Burst 2, Xtreme 3; the standard match goes to 4 points.
+import { localDate } from '../random-picker/logic';
 
 export type Finish = 'spin' | 'over' | 'burst' | 'xtreme';
 export type Side = 0 | 1;
@@ -197,7 +198,7 @@ function csvCell(value: string | number): string {
 export function historyCsv(matches: readonly SavedMatch[], headers: string[], finishLabel: (f: Finish | null) => string): string {
   const rows = [headers];
   matches.forEach((m, i) => {
-    const date = new Date(m.at).toISOString().slice(0, 10);
+    const date = localDate(new Date(m.at));
     m.rounds.forEach((r, j) => {
       rows.push([
         String(i + 1),

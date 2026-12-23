@@ -142,9 +142,17 @@ describe('sanitizeHistory', () => {
 });
 
 describe('historyCsv', () => {
+  it('writes the date on the player’s own calendar, also early in the morning', () => {
+    const early = new Date(2026, 9, 30, 0, 30).getTime();
+    const late = new Date(2026, 9, 30, 23, 30).getTime();
+    const match = { target: 4, names: ['A', 'B'] as [string, string], rounds: [r(0, 'xtreme')] };
+    const csv = historyCsv([{ ...match, at: early }, { ...match, at: late }], ['match', 'date'], () => '');
+    expect(csv.split('\n').slice(1).map((line) => line.split(',')[1])).toEqual(['2026-10-30', '2026-10-30']);
+  });
+
   it('writes one row per battle and neutralises formulas', () => {
     const csv = historyCsv(
-      [{ at: Date.UTC(2026, 9, 30), target: 4, names: ['=A', 'B, Jr'], rounds: [r(1, 'over'), r(null, null)] }],
+      [{ at: new Date(2026, 9, 30, 12).getTime(), target: 4, names: ['=A', 'B, Jr'], rounds: [r(1, 'over'), r(null, null)] }],
       ['match', 'date', 'battle', 'p1', 'bey1', 'p2', 'bey2', 'winner', 'finish', 'points'],
       (f) => f ?? 'draw',
     );

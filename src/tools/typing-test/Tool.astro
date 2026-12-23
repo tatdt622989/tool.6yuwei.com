@@ -100,6 +100,7 @@ const opts = c.langs.map((l) => ({ value: l, label: c.lang[l]!.option }));
   import { formatInteger, formatNumber } from '../../lib/format';
   import { t } from '../../i18n/format';
   import { readI18n } from '../../i18n/client';
+  import { localDate } from '../random-picker/logic';
   import {
     bestKey,
     buildPassage,
@@ -424,7 +425,7 @@ const opts = c.langs.map((l) => ({ value: l, label: c.lang[l]!.option }));
     const dur = s.durPhrase[String(seconds) as DurationKey];
     const st = L(lang);
     const key = bestKey(lang, seconds);
-    const merged = mergeBest(bests, key, r, new Date().toISOString().slice(0, 10));
+    const merged = mergeBest(bests, key, r, localDate(new Date()));
     if (merged.isNew) {
       bests = merged.best;
       savePref('typing-test:best', bests);
