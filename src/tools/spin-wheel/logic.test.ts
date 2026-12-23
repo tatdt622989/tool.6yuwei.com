@@ -3,6 +3,7 @@ import {
   easeOutQuart,
   fitLabel,
   hasCustomWeights,
+  leftOff,
   MAX_OPTIONS,
   parseOptions,
   pickWeighted,
@@ -13,11 +14,13 @@ import {
   randomFloat,
   removeOptionLine,
   rotationAt,
+  savedWheel,
   segmentAtPointer,
   segmentsOf,
   shuffleLines,
   sliceColor,
   targetRotation,
+  type Prefs,
   type RandomSource,
 } from './logic';
 
@@ -77,6 +80,37 @@ describe('parseOptions', () => {
   it('limits the number of options', () => {
     const text = Array.from({ length: 150 }, (_, i) => `項目${i}`).join('\n');
     expect(parseOptions(text)).toHaveLength(MAX_OPTIONS);
+  });
+
+  it('counts the options that do not fit', () => {
+    const list = (n: number) => Array.from({ length: n }, (_, i) => `項目${i}`).join('\n\n');
+    expect(leftOff('')).toBe(0);
+    expect(leftOff(list(100))).toBe(0);
+    expect(leftOff(list(120))).toBe(20);
+    expect(leftOff(`停用*0\n${list(100)}`)).toBe(0); // a disabled option takes no place
+  });
+});
+
+describe('savedWheel', () => {
+  // As the first version stored it: every locale but zh-TW under its own key.
+  const saved: Record<string, Partial<Prefs>> = {
+    'spin-wheel': { title: '午餐', text: '便當\n水餃*2', speed: 'fast', autoRemove: true, sound: false },
+    'spin-wheel:en': { title: 'Chores', text: 'Dishes\nLaundry', speed: 'slow', autoRemove: false, sound: true },
+    'spin-wheel:ja': { title: '当番', text: '佐藤\n鈴木', speed: 'normal', autoRemove: true, sound: false },
+    'spin-wheel:es': { title: 'Turnos', text: 'Ana\nLuis', speed: 'normal', autoRemove: false, sound: false },
+  };
+  const from = (store: typeof saved) => (key: string, fallback: Partial<Prefs>) => store[key] ?? fallback;
+
+  it('reads back the list saved in each language', () => {
+    expect(savedWheel('zh-TW', from(saved))).toEqual(saved['spin-wheel']);
+    expect(savedWheel('en', from(saved))).toEqual(saved['spin-wheel:en']);
+    expect(savedWheel('ja', from(saved))).toEqual(saved['spin-wheel:ja']);
+    expect(savedWheel('es', from(saved))).toEqual(saved['spin-wheel:es']);
+  });
+
+  it('starts from the first preset of the language when nothing is saved there', () => {
+    expect(savedWheel('en', from({ 'spin-wheel': saved['spin-wheel'] }))).toMatchObject({ title: 'What should I eat?', speed: 'normal' });
+    expect(savedWheel('zh-TW', from({ 'spin-wheel': { sound: true } }))).toMatchObject({ title: '午餐吃什麼', sound: true });
   });
 });
 

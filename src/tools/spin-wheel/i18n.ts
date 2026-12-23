@@ -34,6 +34,8 @@ export interface Strings {
     /** {n} options on the wheel. */
     count: PluralForms;
     weighted: string;
+    /** Added after the count when the list is too long: {max} on the wheel, the last {n} are not. */
+    leftOff: PluralForms;
     spin: string;
     minTwo: string;
     spinning: string;
@@ -78,6 +80,7 @@ export default defineToolI18n<Strings>({
     client: {
       count: { other: '共 {n} 個選項' },
       weighted: '（含權重）',
+      leftOff: { other: '。轉盤最多放 {max} 個，最後 {n} 個沒有放進去。' },
       spin: '開始',
       minTwo: '至少 2 項',
       spinning: '轉動中',
@@ -119,6 +122,10 @@ export default defineToolI18n<Strings>({
     client: {
       count: { one: '{n} entry', other: '{n} entries' },
       weighted: ' (weighted)',
+      leftOff: {
+        one: '. The wheel holds up to {max}, so the last one is left off.',
+        other: '. The wheel holds up to {max}, so the last {n} are left off.',
+      },
       spin: 'Spin',
       minTwo: 'Add 2+',
       spinning: '…',
@@ -159,6 +166,7 @@ export default defineToolI18n<Strings>({
     client: {
       count: { other: '全 {n} 項目' },
       weighted: '（重み付きあり）',
+      leftOff: { other: '。ルーレットに載るのは {max} 項目までのため、最後の {n} 項目は入っていません。' },
       spin: 'スタート',
       minTwo: '2 つ以上',
       spinning: '回転中',
@@ -200,6 +208,10 @@ export default defineToolI18n<Strings>({
     client: {
       count: { one: '{n} opción', other: '{n} opciones' },
       weighted: ' (con ponderación)',
+      leftOff: {
+        one: '. La ruleta admite hasta {max}, así que la última quedó fuera.',
+        other: '. La ruleta admite hasta {max}, así que las últimas {n} quedaron fuera.',
+      },
       spin: 'Girar',
       minTwo: 'Mín. 2',
       spinning: '…',

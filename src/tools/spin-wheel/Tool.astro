@@ -121,32 +121,30 @@ const presets = presetsFor(locale);
   import {
     fitLabel,
     hasCustomWeights,
+    leftOff,
+    MAX_OPTIONS,
     parseOptions,
     pickWeighted,
+    prefKey,
     presetsFor,
     probabilities,
     randomFloat,
     removeOptionLine,
     rotatesInVertical,
     rotationAt,
+    savedWheel,
     segmentAtPointer,
     segmentsOf,
     shuffleLines,
     sliceColor,
     targetRotation,
     type ColorSpace,
+    type Prefs,
     type Segment,
+    type Speed,
     type WheelOption,
   } from './logic';
 
-  type Speed = 'fast' | 'normal' | 'slow';
-  interface Prefs {
-    title: string;
-    text: string;
-    speed: Speed;
-    autoRemove: boolean;
-    sound: boolean;
-  }
   interface HistoryItem {
     label: string;
     time: string;
@@ -162,10 +160,7 @@ const presets = presetsFor(locale);
   const root = $('[data-tool="spin-wheel"]');
   const { locale, s } = readI18n<Strings['client']>(root);
   const PRESETS = presetsFor(locale);
-  // zh-TW keeps its original storage keys; other locales get their own so their wheels don't mix.
-  const PREF_KEY = locale === 'zh-TW' ? 'spin-wheel' : `spin-wheel:${locale}`;
-  const lunch = PRESETS[0];
-  const defaults: Prefs = { title: lunch.name, text: lunch.options.join('\n'), speed: 'normal', autoRemove: false, sound: false };
+  const PREF_KEY = prefKey(locale);
   const stage = $('#sw-stage', root);
   const wheel = $('#sw-wheel', root);
   const canvas = $<HTMLCanvasElement>('#sw-canvas', root);
@@ -371,7 +366,9 @@ const presets = presetsFor(locale);
     titleView.textContent = titleInput.value.trim();
     titleView.hidden = titleView.textContent === '';
     const weighted = hasCustomWeights(options);
-    countHint.textContent = plural(locale, options.length, s.count) + (weighted ? s.weighted : '');
+    const over = leftOff(input.value);
+    countHint.textContent =
+      plural(locale, options.length, s.count) + (weighted ? s.weighted : '') + (over ? plural(locale, over, s.leftOff, { max: MAX_OPTIONS }) : '');
     spinBtn.disabled = options.length < 2;
     spinLabel.textContent = options.length < 2 ? s.minTwo : s.spin;
 
@@ -622,7 +619,7 @@ const presets = presetsFor(locale);
   if (typeof ResizeObserver === 'function') new ResizeObserver(() => draw()).observe(wheel);
   else window.addEventListener('resize', debounce(draw, 100));
 
-  applyPrefs({ ...defaults, ...loadPref<Partial<Prefs>>('spin-wheel', {}) });
+  applyPrefs(savedWheel(locale, loadPref));
   renderHistory();
   refresh();
   setRotation(rotation);

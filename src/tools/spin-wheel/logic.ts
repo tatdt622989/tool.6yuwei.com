@@ -31,10 +31,10 @@ function toHalfWidth(s: string): string {
 }
 
 /** One option per line; blank lines are skipped. An optional 「*權重」 suffix sets the weight. */
-export function parseOptions(text: string): WheelOption[] {
+export function parseOptions(text: string, max = MAX_OPTIONS): WheelOption[] {
   const out: WheelOption[] = [];
   const lines = text.split(/\r\n|\r|\n/);
-  for (let i = 0; i < lines.length && out.length < MAX_OPTIONS; i++) {
+  for (let i = 0; i < lines.length && out.length < max; i++) {
     const raw = lines[i].trim();
     if (!raw) continue;
     let label = raw;
@@ -51,6 +51,11 @@ export function parseOptions(text: string): WheelOption[] {
     out.push({ label: label.slice(0, MAX_LABEL), weight, line: i });
   }
   return out;
+}
+
+/** How many options at the end of the list do not fit on the wheel. */
+export function leftOff(text: string): number {
+  return Math.max(0, parseOptions(text, Infinity).length - MAX_OPTIONS);
 }
 
 export function totalWeight(options: readonly WheelOption[]): number {
@@ -209,6 +214,26 @@ export function fitLabel(label: string, maxColumns: number): string {
     out += ch;
   }
   return out;
+}
+
+export type Speed = 'fast' | 'normal' | 'slow';
+
+/** The wheel as it is remembered between visits. */
+export interface Prefs {
+  title: string;
+  text: string;
+  speed: Speed;
+  autoRemove: boolean;
+  sound: boolean;
+}
+
+/** zh-TW keeps its original storage key; other locales have their own, so their wheels don't mix. */
+export const prefKey = (locale: Locale): string => (locale === 'zh-TW' ? 'spin-wheel' : `spin-wheel:${locale}`);
+
+/** The wheel saved in this locale, or its first preset. */
+export function savedWheel(locale: Locale, load: (key: string, fallback: Partial<Prefs>) => Partial<Prefs>): Prefs {
+  const [first] = presetsFor(locale);
+  return { title: first.name, text: first.options.join('\n'), speed: 'normal', autoRemove: false, sound: false, ...load(prefKey(locale), {}) };
 }
 
 export interface Preset {
