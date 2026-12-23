@@ -1,5 +1,5 @@
 // Hand-made share images for 真空艙模擬器 (public/og/<locale>/vacuum-chamber.png): the marshmallow in the jar before the pump
-// starts and the question left open, so people have to try it. `npm run og` skips this tool so these are not overwritten.
+// starts and the question left open, so people have to try it. `pnpm run og` skips this tool so these are not overwritten.
 //
 // Usage, with the dev server running (its ?thumbs mode takes the 3D picture; see src/tools/vacuum-chamber/dev.ts):
 //   node scripts/og-vacuum-chamber.mjs [http://localhost:4321]

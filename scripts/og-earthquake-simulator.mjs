@@ -1,5 +1,5 @@
 // Hand-made pictures for 地震模擬器. Share images (public/og/<locale>/earthquake-simulator.png): the shop leaning in the slow
-// quake, stopped before anyone can tell how it ends, so people have to shake it themselves. `npm run og` skips this tool so
+// quake, stopped before anyone can tell how it ends, so people have to shake it themselves. `pnpm run og` skips this tool so
 // these are not overwritten. And the picture shown while the 3D stage loads (src/tools/earthquake-simulator/poster*.webp).
 //
 // Usage, with the dev server running (it puts the stage on window.eq):

@@ -1,5 +1,5 @@
 // Hand-made share images for 液態氮模擬器 (public/og/<locale>/liquid-nitrogen.png): a rose going into the flask of liquid
-// nitrogen as the fog rolls over the rim, with the question left open, so people have to try it. `npm run og` skips this
+// nitrogen as the fog rolls over the rim, with the question left open, so people have to try it. `pnpm run og` skips this
 // tool so these are not overwritten. And the picture shown while the 3D stage loads
 // (src/tools/liquid-nitrogen/thumbs/poster*.webp): the machine with an empty basket.
 //

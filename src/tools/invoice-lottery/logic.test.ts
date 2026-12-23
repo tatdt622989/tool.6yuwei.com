@@ -174,7 +174,7 @@ describe('draw schedule', () => {
 describe('stored data', () => {
   it('exposes the newest period first', () => {
     expect(LATEST).toBe(PERIODS[0]);
-    // Generic on purpose: data.json is rewritten by the updater, and `npm test` gates the Docker build.
+    // Generic on purpose: data.json is rewritten by the updater, and `pnpm test` gates the Docker build.
     expect(PERIODS.length).toBeGreaterThanOrEqual(2);
     expect(PERIODS[0].period > PERIODS[1].period || PERIODS[0].period.length > PERIODS[1].period.length).toBe(true);
   });

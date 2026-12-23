@@ -27,7 +27,8 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 24
-          cache: npm
+          # Most runs find no new period and install nothing. Saving a pnpm cache that does not exist would fail the job.
+          package-manager-cache: false
 
       - name: Fetch latest winning numbers
         run: node scripts/update-invoice.mjs
@@ -43,13 +44,18 @@ jobs:
           fi
 
       # A push to main deploys the site, so the new data must pass the tests first.
+      # The version comes from packageManager in package.json.
+      - name: Install pnpm
+        if: steps.diff.outputs.changed == 'true'
+        uses: pnpm/action-setup@v6
+
       - name: Install dependencies
         if: steps.diff.outputs.changed == 'true'
-        run: npm ci
+        run: pnpm install --frozen-lockfile
 
       - name: Run tests
         if: steps.diff.outputs.changed == 'true'
-        run: npm test
+        run: pnpm test
 
       - name: Commit and push
         if: steps.diff.outputs.changed == 'true'

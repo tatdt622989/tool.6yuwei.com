@@ -12,14 +12,18 @@
 
 ## 開發
 
+套件管理用 [pnpm](https://pnpm.io/)，版本寫在 `package.json` 的 `packageManager`，Node 用 24。還沒有 pnpm 就先執行 `npm install --global pnpm`，之後在專案裡會自動改用指定的版本。以前用 npm 裝過的副本，先刪掉 `node_modules` 再裝。
+
 ```bash
-npm install
-npm run dev      # http://localhost:4321
-npm test         # vitest：每個工具的 logic.test.ts
-npm run check    # astro / TypeScript 型別檢查
-npm run build    # 輸出 dist/
-npm run preview
+pnpm install
+pnpm run dev      # http://localhost:4321
+pnpm test         # vitest：每個工具的 logic.test.ts
+pnpm run check    # astro / TypeScript 型別檢查
+pnpm run build    # 輸出 dist/
+pnpm run preview
 ```
+
+傳參數給腳本時直接接在後面，不要像 npm 那樣多加 `--`，例如 `pnpm run og bmi-calculator`。安裝設定在 `pnpm-workspace.yaml`，原因與還原方式見 [`docs/pnpm-migration.md`](docs/pnpm-migration.md)。
 
 ## 新增一個工具
 
@@ -34,7 +38,7 @@ npm run preview
 
 參考實作：`src/tools/word-counter/`、`src/tools/bmi-calculator/`、`src/tools/password-generator/`。slug 不可與 `about`、`contact`、`privacy`、`terms`、`category`、`convert`、`app`、`en`、`ja` 等保留路徑重複（build 時會檢查）。
 
-新增或改名工具後，執行 `npm run build && npm run og` 產生分享圖，並把 `public/og/` 一起 commit（漏了會讓 `og-images.test.ts` 失敗）。
+新增或改名工具後，執行 `pnpm run build && pnpm run og` 產生分享圖，並把 `public/og/` 一起 commit（漏了會讓 `og-images.test.ts` 失敗）。
 
 ## 多語系（zh-TW / en / ja / es）
 
@@ -57,13 +61,13 @@ npm run preview
 - `@astrojs/sitemap` 產生兩份 sitemap：`/sitemap-index.xml` 只列 Google 可收錄的頁面，`/robots.txt` 指向它；`/sitemap-all-index.xml` 列出全部頁面，給 Bing Webmaster Tools 等其他搜尋引擎。
 - Google 收錄範圍是 `src/config/google-index.ts` 的白名單 `GOOGLE_INDEX`（完整路徑，含語系前綴）。不在名單上的頁面（包括新工具）輸出 `<meta name="googlebot" content="noindex, follow">`，只有 Googlebot 會讀這個標籤，其他搜尋引擎照常收錄；頁面、網址與內部連結都不變。這些頁面不列入 Google 用的 `sitemap-0.xml`，Google 可收錄頁面的 `hreflang` 也不會指向它們。新工具有人實際使用後，再加進名單。
 - `/sitemap-index.xml` 另外列出 `/sitemap-google-recrawl.xml`：所有被排除的頁面，`lastmod` 是開始 noindex 的日期，讓 Google 重新抓取、看到 noindex。Search Console 顯示這些頁面都在那之後被爬過，就可以拿掉（`customSitemaps` 與 astro.config.mjs 裡的 `googleRecrawl`）。
-- `npm run build && npm run check:index` 檢查 dist：兩份 sitemap、googlebot 標籤、canonical、hreflang 與 JSON-LD 彼此一致，並列出站內失效連結。Docker build 也會跑這一步，失敗就不產出映像檔。
+- `pnpm run build && pnpm run check:index` 檢查 dist：兩份 sitemap、googlebot 標籤、canonical、hreflang 與 JSON-LD 彼此一致，並列出站內失效連結。Docker build 也會跑這一步，失敗就不產出映像檔。
 - IndexNow：`public/24e40f59c703cab5bba31384a25a347b.txt` 是金鑰檔，`scripts/indexnow.mjs` 把改過的網址送給 IndexNow（Bing、Yandex、Naver 等；Bing 的索引也供 Yahoo 奇摩等搜尋使用）。push 到 main 且改到 `src/tools/<slug>/` 時，GitHub Action `.github/workflows/indexnow.yml` 等 10 分鐘讓 Coolify 部署完，再送出這些工具的所有語系網址。網址取自線上的 `/sitemap-all-index.xml`，還沒上線的頁面不會送出。手動送：`node scripts/indexnow.mjs <slug…｜/路徑/…｜--all> [--dry-run]`，或在 GitHub Actions 手動執行。
 - 純靜態 HTML、無框架 runtime、系統字型，Core Web Vitals 友善。
 
 ## 自架
 
-附 `Dockerfile`（Node build → nginx 服務靜態檔）與 `compose.yaml`，`docker compose up -d --build` 即可，容器在 port 80 提供服務。所有變數都是選填，**在 build 時寫進靜態 HTML**（Compose 透過 `build.args` 傳入），修改後需要重新 build。Build 階段會先跑 `npm test`，測試失敗就不會產出映像檔。
+附 `Dockerfile`（Node build → nginx 服務靜態檔）與 `compose.yaml`，`docker compose up -d --build` 即可，容器在 port 80 提供服務。所有變數都是選填，**在 build 時寫進靜態 HTML**（Compose 透過 `build.args` 傳入），修改後需要重新 build。Build 階段會先跑 `pnpm test`，測試失敗就不會產出映像檔。
 
 | 變數 | 說明 |
 | --- | --- |
@@ -73,13 +77,13 @@ npm run preview
 
 ## 統一發票中獎號碼更新
 
-號碼存在 `src/tools/invoice-lottery/data.json`（保留最近 12 期），由 `npm run update:invoice`（`scripts/update-invoice.mjs`）從財政部 `invoice.etax.nat.gov.tw` 抓取、驗證後寫入；解析失敗時不寫檔並回傳錯誤碼。GitHub Action `.github/workflows/update-invoice.yml` 在單數月 25–27 日台北時間 19:00 自動執行，有變動就 commit 回 `main`，也可手動觸發。
+號碼存在 `src/tools/invoice-lottery/data.json`（保留最近 12 期），由 `pnpm run update:invoice`（`scripts/update-invoice.mjs`）從財政部 `invoice.etax.nat.gov.tw` 抓取、驗證後寫入；解析失敗時不寫檔並回傳錯誤碼。GitHub Action `.github/workflows/update-invoice.yml` 在單數月 25–27 日台北時間 19:00 自動執行，有變動就 commit 回 `main`，也可手動觸發。
 
 ## YouTuber 抽卡頻道資料
 
-兩個卡池各自一個檔：中文頁抽台灣頻道（`src/tools/youtuber-gacha/data.json`），日文頁抽日本頻道（`data.jp.json`），由 `npm run update:youtubers`（`scripts/update-youtubers.mjs`）透過 YouTube Data API v3 更新，需要環境變數 `YOUTUBE_API_KEY`。預設重新抓取兩個卡池已收錄頻道的訂閱數（每 50 個頻道 1 單位額度）；加上 `-- --region TW --discover`（或 `JP`）會再從該地區的熱門影片、頻道搜尋與精選頻道找新頻道（`--budget` 限制額度）。只收國家設定為該地區、公開訂閱數 1 萬以上的創作者頻道，基本篩選規則在 `channels.ts`；另有一份不進 repo 的本機設定檔（`YOUTUBE_GACHA_RULES`，預設 `~/.config/yt-topic-research/youtuber-gacha-rules.json`），沒有它腳本會拒絕執行。YouTube API 政策要求儲存的統計數字至少每 30 天更新：每月 1 日在本機手動執行一次（不放自動排程，金鑰只留在本機），跑完測試、重做分享預覽圖後再 commit。`--ids UC…` 可以指定要加入的頻道（仍要通過所有篩選）。
+兩個卡池各自一個檔：中文頁抽台灣頻道（`src/tools/youtuber-gacha/data.json`），日文頁抽日本頻道（`data.jp.json`），由 `pnpm run update:youtubers`（`scripts/update-youtubers.mjs`）透過 YouTube Data API v3 更新，需要環境變數 `YOUTUBE_API_KEY`。預設重新抓取兩個卡池已收錄頻道的訂閱數（每 50 個頻道 1 單位額度）；加上 `--region TW --discover`（或 `JP`）會再從該地區的熱門影片、頻道搜尋與精選頻道找新頻道（`--budget` 限制額度）。只收國家設定為該地區、公開訂閱數 1 萬以上的創作者頻道，基本篩選規則在 `channels.ts`；另有一份不進 repo 的本機設定檔（`YOUTUBE_GACHA_RULES`，預設 `~/.config/yt-topic-research/youtuber-gacha-rules.json`），沒有它腳本會拒絕執行。YouTube API 政策要求儲存的統計數字至少每 30 天更新：每月 1 日在本機手動執行一次（不放自動排程，金鑰只留在本機），跑完測試、重做分享預覽圖後再 commit。`--ids UC…` 可以指定要加入的頻道（仍要通過所有篩選）。
 
-分享預覽圖（`public/og/<locale>/youtuber-gacha.png`）是用本機預覽裡真正的 3D 卡包截圖做的，`npm run og` 會跳過這個工具。要重做時，先清空 AdSense 變數 build 並開 `astro preview`，再跑 `node scripts/og-youtuber-gacha.mjs`。
+分享預覽圖（`public/og/<locale>/youtuber-gacha.png`）是用本機預覽裡真正的 3D 卡包截圖做的，`pnpm run og` 會跳過這個工具。要重做時，先清空 AdSense 變數 build 並開 `astro preview`，再跑 `node scripts/og-youtuber-gacha.mjs`。
 
 ## 站內搜尋（語意搜尋）
 

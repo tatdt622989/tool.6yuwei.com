@@ -24,10 +24,12 @@ ENV PUBLIC_ADSENSE_CLIENT=$PUBLIC_ADSENSE_CLIENT \
     PUBLIC_GSC_VERIFICATION=$PUBLIC_GSC_VERIFICATION \
     PUBLIC_CONTACT_EMAIL=$PUBLIC_CONTACT_EMAIL
 
-COPY package.json package-lock.json ./
-RUN npm ci
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+# npm is only used to get pnpm itself, in the exact version that packageManager in package.json names.
+RUN npm install --global "$(node -p 'require("./package.json").packageManager')"
+RUN pnpm install --frozen-lockfile
 COPY . .
-RUN npm test && npm run build && npm run check:index
+RUN pnpm test && pnpm run build && pnpm run check:index
 
 FROM nginx:1.29-alpine
 COPY nginx.conf /etc/nginx/conf.d/default.conf

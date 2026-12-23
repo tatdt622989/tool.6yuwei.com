@@ -2,8 +2,8 @@
 // Refresh the YouTuber 抽卡 channel pools from the YouTube Data API v3: src/tools/youtuber-gacha/data.json (Taiwan, zh-TW page)
 // and data.jp.json (Japan, ja page).
 //
-//   YOUTUBE_API_KEY=… npm run update:youtubers                          refresh every stored channel of both pools (1 unit per 50)
-//   YOUTUBE_API_KEY=… npm run update:youtubers -- --region JP --discover  also look for new Japan channels
+//   YOUTUBE_API_KEY=… pnpm run update:youtubers                         refresh every stored channel of both pools (1 unit per 50)
+//   YOUTUBE_API_KEY=… pnpm run update:youtubers --region JP --discover  also look for new Japan channels
 //
 // Options: --region TW|JP limits the run to one pool (required with --discover); --budget <units> (default 3000) caps the quota spent by discovery; --snowball <n> (default 400) is how many stored
 // channels get their featured-channel list read; --queries a,b,c replaces the default search words; --ids UC…,UC… adds known channels

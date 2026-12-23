@@ -1,8 +1,8 @@
 // Hand-made share images for YouTuber 抽卡 (public/og/<locale>/youtuber-gacha.png): the real 3D pack from the page on a dark
-// stage, with the title. `npm run og` skips this tool so these are not overwritten by the generic card.
+// stage, with the title. `pnpm run og` skips this tool so these are not overwritten by the generic card.
 //
 // Usage, with the AdSense variables blanked so the local build carries no ad code:
-//   PUBLIC_ADSENSE_CLIENT= npm run build && npx astro preview --port 4329 --host 127.0.0.1
+//   PUBLIC_ADSENSE_CLIENT= pnpm run build && pnpm exec astro preview --port 4329 --host 127.0.0.1
 //   node scripts/og-youtuber-gacha.mjs [http://127.0.0.1:4329]
 // It only opens the local preview, and shows no real channel (just the pack), so the image implies no tie to any creator.
 import { writeFileSync } from 'node:fs';

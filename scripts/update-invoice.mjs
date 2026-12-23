@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Refresh src/tools/invoice-lottery/data.json from the Ministry of Finance 統一發票中獎號碼 pages.
-// Usage: npm run update:invoice   (Node 24+, no dependencies; parse.ts is loaded via Node's built-in type stripping)
+// Usage: pnpm run update:invoice   (Node 24+, no dependencies; parse.ts is loaded via Node's built-in type stripping)
 // Exits non-zero without touching data.json if a page cannot be fetched or parsed.
 
 import { readFile, writeFile } from 'node:fs/promises';

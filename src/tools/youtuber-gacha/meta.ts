@@ -3,7 +3,7 @@ import i18n from './i18n';
 import { formatSubs, packs, TIERS, tierOf } from './logic';
 import { poolFor } from './pools';
 
-// Counts and the top-10 list come from data.json, so the text stays current after each `npm run update:youtubers`.
+// Counts and the top-10 list come from data.json, so the text stays current after each `pnpm run update:youtubers`.
 const { cards: CARDS, updated: UPDATED } = poolFor('zh-TW');
 const labels = i18n['zh-TW']!.client.packs;
 const total = CARDS.length;

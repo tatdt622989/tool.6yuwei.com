@@ -22,12 +22,15 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      # Before setup-node, which needs pnpm for its cache. The version comes from packageManager in package.json.
+      - uses: pnpm/action-setup@v6
+
       - uses: actions/setup-node@v5
         with:
           node-version: 24
-          cache: npm
+          cache: pnpm
 
-      - run: npm ci
-      - run: npm test
-      - run: npm run check
-      - run: npm run build
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+      - run: pnpm run check
+      - run: pnpm run build

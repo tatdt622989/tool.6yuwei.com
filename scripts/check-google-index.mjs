@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// Checks the built site (dist/) after `npm run build`: which pages Google may index, and that the
+// Checks the built site (dist/) after `pnpm run build`: which pages Google may index, and that the
 // sitemaps, googlebot tags, canonicals, hreflang and JSON-LD agree with each other.
 //
-//   npm run check:index
+//   pnpm run check:index
 //
 // Exits 1 on any error. Broken internal links are listed as warnings (nginx serves a few paths,
 // such as Shorts short links, that have no file in dist).
@@ -18,7 +18,7 @@ const warnings = [];
 const fail = (msg) => errors.push(msg);
 
 if (!existsSync(DIST)) {
-  console.error('dist/ not found: run `npm run build` first.');
+  console.error('dist/ not found: run `pnpm run build` first.');
   process.exit(1);
 }
 

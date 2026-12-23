@@ -1,5 +1,5 @@
 // Hand-made share images for 油壓機模擬器 (public/og/<locale>/crush-simulator.png): a duel with the plate just touching and the
-// result left open, so people have to press it themselves. `npm run og` skips this tool so these are not overwritten.
+// result left open, so people have to press it themselves. `pnpm run og` skips this tool so these are not overwritten.
 //
 // Usage, with the dev server running (its ?thumbs mode takes the 3D picture; see src/tools/crush-simulator/dev.ts):
 //   node scripts/og-crush-simulator.mjs [http://localhost:4321]

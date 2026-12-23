@@ -1,5 +1,5 @@
 // Hand-made share images for 粉碎機模擬器 (public/og/<locale>/shredder-simulator.png): a bowling ball on the cutters before the
-// motor starts and the question left open, so people have to try it. `npm run og` skips this tool so these are not
+// motor starts and the question left open, so people have to try it. `pnpm run og` skips this tool so these are not
 // overwritten.
 //
 // Usage, with the dev server running (its ?thumbs mode takes the 3D picture; see src/tools/shredder-simulator/dev.ts):

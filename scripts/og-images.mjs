@@ -1,7 +1,7 @@
 // Renders one 1200×630 share image per tool and locale into public/og/<locale>/<slug>.png,
 // plus public/og/<locale>/default.png for pages without their own image.
 //
-// Usage: npm run build && npm run og
+// Usage: pnpm run build && pnpm run og
 // Reads the built tools.json feeds, draws each card in a local Chrome page (no network access),
 // so the text uses the same system fonts as the site. Commit the generated PNGs.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -124,7 +124,7 @@ const p = await ctx.newPage();
 let count = 0;
 for (const [locale, L] of Object.entries(LOCALES)) {
   const feed = join(root, L.feed);
-  if (!existsSync(feed)) throw new Error(`Missing ${L.feed}; run npm run build first`);
+  if (!existsSync(feed)) throw new Error(`Missing ${L.feed}; run pnpm run build first`);
   const { tools } = JSON.parse(readFileSync(feed, 'utf8'));
   const dir = join(root, 'public/og', locale);
   mkdirSync(dir, { recursive: true });
