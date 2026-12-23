@@ -134,10 +134,12 @@ const DYNAMIC_LABELS = new Set<AgeStat>(['next', 'kanshi', 'born']);
     return era() === 'roc' ? rocToAD(raw) : raw;
   }
 
+  /** The day as chosen. A half-typed year ("200") has no February 29, so the list alone would forget it. */
+  let day = 1;
   function fillDays() {
     const y = birthYear();
     const max = daysInMonth(Number.isFinite(y) ? y : 2000, Number(monthSel.value));
-    const keep = Math.min(Number(daySel.value) || 1, max);
+    const keep = Math.min(day, max);
     daySel.replaceChildren(
       ...Array.from({ length: max }, (_, i) => new Option(t(s.dayOption, { n: i + 1 }), String(i + 1), false, i + 1 === keep)),
     );
@@ -249,7 +251,7 @@ const DYNAMIC_LABELS = new Set<AgeStat>(['next', 'kanshi', 'born']);
   if (eras.length && !eras.some((e) => e.checked)) eras[0].checked = true;
   yearInput.value = String(era() === 'roc' ? adToRoc(prefs.y) : prefs.y);
   monthSel.value = String(prefs.m);
-  daySel.replaceChildren(new Option('', String(prefs.d), false, true));
+  day = prefs.d || 1;
   onInput.value = toISODate(today());
 
   eras.forEach((e) =>
@@ -261,7 +263,11 @@ const DYNAMIC_LABELS = new Set<AgeStat>(['next', 'kanshi', 'born']);
     }),
   );
   yearInput.addEventListener('input', render);
-  [monthSel, daySel].forEach((el) => el.addEventListener('change', render));
+  monthSel.addEventListener('change', render);
+  daySel.addEventListener('change', () => {
+    day = Number(daySel.value);
+    render();
+  });
   onInput.addEventListener('input', render);
   render();
 </script>
