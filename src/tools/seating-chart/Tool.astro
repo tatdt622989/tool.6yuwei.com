@@ -787,25 +787,38 @@ if (first === 'grid') layouts.reverse();
 
   /* ---------- Events ---------- */
 
+  /**
+   * The seating as it was before a size field was edited. An emptied field, or the "1" on the way to "12",
+   * must not drop the pins and unused seats for good, so every step of the typing starts from here.
+   */
+  let sizeEdit: { tables: TablesState; grid: GridState } | null = null;
+  const beforeSizeEdit = () => (sizeEdit ??= { tables: { ...state.tables }, grid: { ...state.grid } });
+
   function resizeGrid(rows: number, cols: number) {
     const g = state.grid;
     if (rows === g.rows && cols === g.cols) return;
-    g.blocked = remapSeats(g.blocked, g.cols, rows, cols);
-    g.pins = g.pins.flatMap((p) => remapSeats([p.seat], g.cols, rows, cols).map((seat) => ({ name: p.name, seat })));
+    const from = beforeSizeEdit().grid;
+    g.blocked = remapSeats(from.blocked, from.cols, rows, cols);
+    g.pins = from.pins.flatMap((p) => remapSeats([p.seat], from.cols, rows, cols).map((seat) => ({ name: p.name, seat })));
     g.rows = rows;
     g.cols = cols;
-    g.result = null;
+    g.result = rows === from.rows && cols === from.cols ? from.result : null;
     selected = null;
   }
 
   function resizeTables(count: number, seats: number) {
     const g = state.tables;
     if (count === g.count && seats === g.seats) return;
+    const from = beforeSizeEdit().tables;
     g.count = count;
     g.seats = seats;
-    g.pins = g.pins.filter((p) => p.table < count);
-    g.result = null;
+    g.pins = from.pins.filter((p) => p.table < count);
+    g.result = count === from.count && seats === from.seats ? from.result : null;
   }
+
+  root.addEventListener('focusout', () => {
+    sizeEdit = null;
+  });
 
   root.addEventListener('input', (event) => {
     const target = event.target as HTMLElement;
@@ -854,6 +867,7 @@ if (first === 'grid') layouts.reverse();
       renderPinSelectors(people());
       return;
     } else if (target instanceof HTMLInputElement && target.type === 'number') {
+      sizeEdit = null;
       // Show the value actually in use once the field is left (typing 99 gives the maximum).
       tablesInput.value = String(state.tables.count);
       seatsInput.value = String(state.tables.seats);
