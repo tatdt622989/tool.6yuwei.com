@@ -21,7 +21,6 @@ export interface Strings {
   client: {
     /** {i} */
     roundLabel: string;
-    suspect: string;
     /** Short value with unit: {ms} */
     msShort: string;
     titleIdle: string;
@@ -35,6 +34,8 @@ export interface Strings {
     textGo: string;
     titleEarly: string;
     textEarly: string;
+    /** Pressed {ms} after green, sooner than anyone can react */
+    textAnticipated: string;
     /** {ms} */
     titleResult: string;
     /** {next} */
@@ -82,7 +83,6 @@ export default defineToolI18n<Strings>({
     hint: '計時使用瀏覽器的高精度時鐘（performance.now），成績只保存在你的瀏覽器中，不會上傳。',
     client: {
       roundLabel: '第 {i} 回',
-      suspect: '低於 100 毫秒，可能是預判',
       msShort: '{ms} ms',
       titleIdle: '反應速度測試',
       textIdle: '畫面變成綠色時立刻點擊。點這裡或按空白鍵開始',
@@ -94,6 +94,7 @@ export default defineToolI18n<Strings>({
       textGo: '現在點擊',
       titleEarly: '太早了',
       textEarly: '還沒變綠就點擊，這次不計分。點擊重試這一回合',
+      textAnticipated: '變綠後 {ms} 毫秒就點擊，人來不及反應，算是預判，這次不計分。點擊重試這一回合',
       titleResult: '{ms} 毫秒',
       textResult: '點擊或按空白鍵進行第 {next} 回合',
       titleDone: '平均 {avg} 毫秒',
@@ -135,7 +136,6 @@ export default defineToolI18n<Strings>({
     hint: 'Timing uses your browser’s high-resolution clock (performance.now). Scores are saved only in your browser and never uploaded.',
     client: {
       roundLabel: 'Round {i}',
-      suspect: 'Under 100 ms, probably an anticipated click',
       msShort: '{ms} ms',
       titleIdle: 'Reaction time test',
       textIdle: 'Click the moment the screen turns green. Click here or press Space to start',
@@ -147,6 +147,7 @@ export default defineToolI18n<Strings>({
       textGo: 'Click now',
       titleEarly: 'Too soon',
       textEarly: 'You clicked before green, so this one doesn’t count. Click to retry the round',
+      textAnticipated: 'You clicked {ms} ms after green. Nobody reacts that fast, so it counts as a guess, not a result. Click to retry the round',
       titleResult: '{ms} ms',
       textResult: 'Click or press Space for round {next}',
       titleDone: 'Average {avg} ms',
@@ -188,7 +189,6 @@ export default defineToolI18n<Strings>({
     hint: '計測にはブラウザの高精度タイマー（performance.now）を使っています。記録はお使いのブラウザにだけ保存され、送信されることはありません。',
     client: {
       roundLabel: '{i} 回目',
-      suspect: '100 ミリ秒未満。予測で押した可能性があります',
       msShort: '{ms} ms',
       titleIdle: '反応速度テスト',
       textIdle: '画面が緑になった瞬間にクリック。ここをクリックするかスペースキーでスタート',
@@ -200,6 +200,7 @@ export default defineToolI18n<Strings>({
       textGo: 'クリック',
       titleEarly: 'フライング',
       textEarly: '緑になる前にクリックしたため、今回はノーカウントです。クリックでこの回をやり直します',
+      textAnticipated: '緑になって {ms} ミリ秒でのクリックは、予測で押したとみなしてノーカウントです。クリックでこの回をやり直します',
       titleResult: '{ms} ミリ秒',
       textResult: 'クリックかスペースキーで {next} 回目へ',
       titleDone: '平均 {avg} ミリ秒',

@@ -78,7 +78,6 @@ const c = s.client;
   import type { RatingId, Strings } from './i18n';
   import {
     ROUNDS,
-    SUSPECT_MS,
     abort,
     createState,
     currentRound,
@@ -145,10 +144,6 @@ const c = s.client;
         } else {
           value.textContent = t(str.msShort, { ms: ms(r) });
           li.classList.add('is-done');
-          if (r < SUSPECT_MS) {
-            li.classList.add('is-suspect');
-            li.title = str.suspect;
-          }
         }
         if (i === state.results.length && state.phase !== 'done') li.classList.add('is-current');
         li.append(label, value);
@@ -184,7 +179,7 @@ const c = s.client;
         break;
       case 'early':
         title.textContent = str.titleEarly;
-        text.textContent = str.textEarly;
+        text.textContent = state.anticipatedMs === null ? str.textEarly : t(str.textAnticipated, { ms: ms(state.anticipatedMs) });
         break;
       case 'result':
         title.textContent = t(str.titleResult, { ms: ms(last) });
@@ -405,9 +400,6 @@ const c = s.client;
   }
   .rt-rounds :global(li.is-done) {
     background: var(--surface-2);
-  }
-  .rt-rounds :global(li.is-suspect .rt-slot-value) {
-    color: var(--warning);
   }
   .rt-rounds :global(.rt-slot-label) {
     font-size: 12px;

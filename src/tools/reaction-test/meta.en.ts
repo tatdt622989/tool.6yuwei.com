@@ -36,7 +36,7 @@ export default defineTool({
       heading: 'What is a good reaction time?',
       body: [
         'Lab studies put simple visual reaction time for healthy young adults at roughly 200 to 250 milliseconds. Online tests add delay from the mouse, the browser and the display, so most people score between about 220 and 300 ms here; Human Benchmark reports a median of around 270 ms.',
-        'Ratings for your five-round average: under 180 ms is Elite, 180 to 219 ms Very fast, 220 to 259 ms Above average, 260 to 299 ms Average, 300 to 359 ms A bit slow and 360 ms or more Slow. Results under 100 ms are flagged because a real reaction that fast is almost impossible.',
+        'Ratings for your five-round average: under 180 ms is Elite, 180 to 219 ms Very fast, 220 to 259 ms Above average, 260 to 299 ms Average, 300 to 359 ms A bit slow and 360 ms or more Slow. A click less than 100 ms after green counts as too early, because a real reaction that fast is almost impossible.',
       ],
     },
     {
@@ -68,7 +68,7 @@ export default defineTool({
     },
     {
       q: 'Why does it say “Too soon”?',
-      a: 'You clicked before the screen turned green. The wait is random, so you can’t time it.',
+      a: 'You clicked before the screen turned green, or less than 100 ms after it did. The wait is random, so you can’t time it.',
     },
     {
       q: 'Why is my result faster or slower on my phone?',
@@ -81,5 +81,5 @@ export default defineTool({
   ],
   related: ['cps-test', 'typing-test', 'keyboard-tester', 'decibel-meter', 'stopwatch'],
   priority: 66,
-  updated: '2026-10-29',
+  updated: '2026-12-23',
 });

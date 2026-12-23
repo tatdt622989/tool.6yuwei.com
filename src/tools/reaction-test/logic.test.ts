@@ -6,6 +6,7 @@ import {
   MAX_DELAY_MS,
   MIN_DELAY_MS,
   ROUNDS,
+  SUSPECT_MS,
   abort,
   createState,
   currentRound,
@@ -61,6 +62,20 @@ describe('state machine', () => {
     s = press(press(s, 800 + LOCK_MS, half), 99999, half);
     expect(s.phase).toBe('early');
     expect(s.earlyCount).toBe(2);
+  });
+
+  it('replays the round when the press comes too soon after green to be a reaction', () => {
+    let s = playRound(createState(), 0, 200);
+    s = playRound(s, s.lockedUntil, 5);
+    expect(s).toMatchObject({ phase: 'early', results: [200], earlyCount: 1, anticipatedMs: 5 });
+    expect(currentRound(s)).toBe(2);
+    s = press(s, s.lockedUntil, half);
+    expect(s).toMatchObject({ phase: 'waiting', anticipatedMs: null });
+    s = press(showGo(s, s.goDueAt!), s.goDueAt! + SUSPECT_MS, half);
+    expect(s).toMatchObject({ phase: 'result', results: [200, 100] });
+    // Before green there is no time to show.
+    s = press(press(s, s.lockedUntil, half), s.lockedUntil + 10, half);
+    expect(s).toMatchObject({ phase: 'early', earlyCount: 2, anticipatedMs: null });
   });
 
   it('ignores presses during the lock window', () => {
@@ -131,6 +146,8 @@ describe('stats', () => {
   it('sanitises stored data', () => {
     expect(sanitizeBest({ bestAverage: 230, bestSingle: 'x' })).toEqual({ bestAverage: 230, bestSingle: null });
     expect(sanitizeBest(undefined)).toEqual({ bestAverage: null, bestSingle: null });
+    // Earlier versions counted anticipated presses: a time nobody can reach is not a record to beat.
+    expect(sanitizeBest({ bestAverage: 161, bestSingle: 5 })).toEqual({ bestAverage: 161, bestSingle: null });
   });
 });
 

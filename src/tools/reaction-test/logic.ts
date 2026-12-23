@@ -6,7 +6,7 @@ export const MIN_DELAY_MS = 1500;
 export const MAX_DELAY_MS = 5000;
 /** Presses right after a screen change are ignored, so a double click does not skip it. */
 export const LOCK_MS = 400;
-/** Results faster than this are almost certainly anticipation, not reaction. */
+/** A press sooner than this after green is anticipation, not reaction: it counts as too early. */
 export const SUSPECT_MS = 100;
 
 export type Phase = 'idle' | 'waiting' | 'go' | 'early' | 'result' | 'done';
@@ -23,12 +23,14 @@ export interface ReactionState {
   lockedUntil: number;
   /** How many times the player clicked too early in this run. */
   earlyCount: number;
+  /** In phase 'early': how long after green the press came, or null when it came before green. */
+  anticipatedMs: number | null;
 }
 
 export type Random = () => number;
 
 export function createState(): ReactionState {
-  return { phase: 'idle', results: [], goDueAt: null, goAt: null, lockedUntil: 0, earlyCount: 0 };
+  return { phase: 'idle', results: [], goDueAt: null, goAt: null, lockedUntil: 0, earlyCount: 0, anticipatedMs: null };
 }
 
 /** Random wait in [MIN_DELAY_MS, MAX_DELAY_MS). */
@@ -39,7 +41,7 @@ export function randomDelay(random: Random = Math.random): number {
 
 function startWaiting(state: ReactionState, now: number, random: Random): ReactionState {
   const fresh = state.phase === 'done' ? createState() : state;
-  return { ...fresh, phase: 'waiting', goDueAt: now + randomDelay(random), goAt: null };
+  return { ...fresh, phase: 'waiting', goDueAt: now + randomDelay(random), goAt: null, anticipatedMs: null };
 }
 
 /** Handles a click / tap / key press. */
@@ -56,6 +58,9 @@ export function press(state: ReactionState, now: number, random: Random = Math.r
       return { ...state, phase: 'early', goDueAt: null, lockedUntil: now + LOCK_MS, earlyCount: state.earlyCount + 1 };
     case 'go': {
       const ms = Math.max(0, now - (state.goAt ?? now));
+      if (ms < SUSPECT_MS) {
+        return { ...state, phase: 'early', goAt: null, lockedUntil: now + LOCK_MS, earlyCount: state.earlyCount + 1, anticipatedMs: ms };
+      }
       const results = [...state.results, ms];
       return {
         ...state,
@@ -151,7 +156,7 @@ export function mergeBest(prev: BestRecord, results: readonly number[]): { best:
 }
 
 export function sanitizeBest(raw: unknown): BestRecord {
-  const pick = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null);
+  const pick = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= SUSPECT_MS ? v : null);
   if (!raw || typeof raw !== 'object') return { bestAverage: null, bestSingle: null };
   const r = raw as Record<string, unknown>;
   return { bestAverage: pick(r.bestAverage), bestSingle: pick(r.bestSingle) };
