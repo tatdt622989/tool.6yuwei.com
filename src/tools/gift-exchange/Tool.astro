@@ -199,7 +199,7 @@ const modeIcons: Record<Mode, string> = { link: 'Link', pass: 'Smartphone', stag
         </section>
         {
           partyTools.length > 0 && (
-            <nav class="ge-more" id="ge-more" aria-label={s.moreParty} hidden>
+            <nav class="ge-party" id="ge-more" aria-label={s.moreParty} hidden>
               <span class="hint">{s.moreParty}</span>
               {partyTools.map((tool) => (
                 <a class="btn small" href={toolPath(tool.slug, locale)}>
@@ -864,8 +864,20 @@ const modeIcons: Record<Mode, string> = { link: 'Link', pass: 'Smartphone', stag
   }
 
   function rowItem(row: { from: string; to: string }): HTMLLIElement {
+    // Every template reads "{from} … {to} …": the names stand out and the words between them stay quiet.
+    const [, link, rest] = (session?.mode === 'stage' ? s.rowGet : s.rowGive).split(/\{from\}|\{to\}/);
+    const part = (tag: string, className: string, text: string) => {
+      const el = document.createElement(tag);
+      el.className = className;
+      el.textContent = text;
+      return el;
+    };
+    const to = document.createElement('span');
+    to.append(part('b', 'ge-row-to', row.to), part('span', 'ge-row-word', rest));
     const li = document.createElement('li');
-    li.textContent = rowText(row);
+    // Words after the second name need room of their own.
+    if (rest) li.style.setProperty('--to', '1.4fr');
+    li.append(part('b', 'ge-row-from', row.from), part('span', 'ge-row-word', link), to);
     return li;
   }
 
@@ -875,6 +887,8 @@ const modeIcons: Record<Mode, string> = { link: 'Link', pass: 'Smartphone', stag
     doneText.textContent = onStage ? s.doneStage : s.donePass;
     doneSummary.textContent = onStage ? s.resultsAll : s.resultsReveal;
     doneResults.open = onStage;
+    // Everyone has already seen the results on the big screen, so there is nothing to fold away.
+    doneResults.classList.toggle('is-public', onStage);
     fillResults(doneResults);
     setStep('done');
     bringIntoView(doneHeading);
@@ -1360,9 +1374,40 @@ const modeIcons: Record<Mode, string> = { link: 'Link', pass: 'Smartphone', stag
     display: grid;
     gap: 6px;
     margin: 0;
-    padding-left: 1.6em;
-    line-height: 1.6;
+    padding: 0;
+    line-height: 1.4;
+    list-style: none;
+    counter-reset: row;
+  }
+  /* The words between the names are the same on every row, so the names line up in two columns. */
+  .ge-results :global(li) {
+    display: grid;
+    grid-template-columns: 1.4em minmax(0, 1fr) fit-content(27%) minmax(0, var(--to, 1fr));
+    gap: 0 0.5em;
+    align-items: baseline;
+    padding: 0.55em 0.8em;
+    text-align: left;
     overflow-wrap: anywhere;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    counter-increment: row;
+  }
+  .ge-results :global(li)::before {
+    content: counter(row);
+    font-size: 0.8em;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .ge-results :global(.ge-row-from) {
+    text-align: right;
+  }
+  .ge-results :global(.ge-row-to) {
+    color: color-mix(in oklab, var(--accent-hover) 88%, black);
+  }
+  .ge-results :global(.ge-row-word) {
+    font-size: 0.8em;
+    color: var(--text-2);
   }
   .ge-results:empty {
     display: none;
@@ -1420,7 +1465,8 @@ const modeIcons: Record<Mode, string> = { link: 'Link', pass: 'Smartphone', stag
   .ge-stage.is-fullscreen .ge-big-hint,
   .ge-stage.is-fullscreen .ge-scratch-hint,
   .ge-stage.is-fullscreen .ge-revealed-h,
-  .ge-stage.is-fullscreen .ge-more {
+  .ge-stage.is-fullscreen .ge-party,
+  .ge-stage.is-fullscreen .ge-more summary {
     font-size: max(15px, 2.4vh);
   }
   .ge-stage.is-fullscreen .btn {
@@ -1477,6 +1523,24 @@ const modeIcons: Record<Mode, string> = { link: 'Link', pass: 'Smartphone', stag
   .ge-stage.is-fullscreen .ge-results,
   .ge-stage.is-fullscreen .ge-done-text {
     font-size: 2.6vh;
+  }
+  /* A long list scrolls the whole stage instead of sliding under the bar. */
+  .ge-stage.is-fullscreen .ge-done {
+    min-height: auto;
+  }
+  .ge-stage.is-fullscreen .ge-done .ge-more {
+    width: min(100%, 84vh);
+  }
+  .ge-stage.is-fullscreen .ge-done .ge-results {
+    gap: 1.1vh 2vh;
+    font-size: 3.4vh;
+  }
+  .ge-stage.is-fullscreen .ge-done .ge-more:has(:global(li:nth-child(8))) {
+    width: min(100%, 150vh);
+  }
+  .ge-stage.is-fullscreen .ge-done .ge-results:has(:global(li:nth-child(8))) {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 62vh), 1fr));
+    font-size: 2.8vh;
   }
   .ge-confetti {
     position: absolute;
@@ -1628,9 +1692,12 @@ const modeIcons: Record<Mode, string> = { link: 'Link', pass: 'Smartphone', stag
     font-size: 15px;
     color: var(--text-2);
   }
-  .ge-revealed .ge-results {
-    padding-left: 0;
-    list-style: none;
+  /* Newest first, so numbers would run the wrong way. */
+  .ge-revealed .ge-results :global(li) {
+    grid-template-columns: minmax(0, 1fr) fit-content(27%) minmax(0, var(--to, 1fr));
+  }
+  .ge-revealed .ge-results :global(li)::before {
+    content: none;
   }
 
   /* Opening */
@@ -1785,21 +1852,18 @@ const modeIcons: Record<Mode, string> = { link: 'Link', pass: 'Smartphone', stag
     line-height: 1.6;
     color: var(--text-2);
   }
-  .ge-more {
+  .ge-party {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: center;
     gap: 8px;
     margin-top: 14px;
-    padding: 0;
-    border: 0;
-    background: none;
   }
-  .ge-more[hidden] {
+  .ge-party[hidden] {
     display: none;
   }
-  .ge-more .hint {
+  .ge-party .hint {
     flex-basis: 100%;
     text-align: center;
   }
@@ -1812,8 +1876,24 @@ const modeIcons: Record<Mode, string> = { link: 'Link', pass: 'Smartphone', stag
     color: var(--text-2);
   }
   .ge-done .ge-more {
-    width: 100%;
+    width: min(100%, 520px);
     text-align: left;
+  }
+  .ge-done .ge-more-body {
+    justify-items: center;
+  }
+  .ge-done .ge-results {
+    width: 100%;
+  }
+  .ge-more.is-public {
+    background: none;
+    border: 0;
+  }
+  .ge-more.is-public summary {
+    display: none;
+  }
+  .ge-more.is-public .ge-more-body {
+    padding: 0;
   }
   @media (prefers-reduced-motion: reduce) {
     .ge-box,
