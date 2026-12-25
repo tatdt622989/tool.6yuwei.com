@@ -88,6 +88,86 @@ export const PRESET_STYLE: Record<PresetId, { mode: CardMode; cover: CoverId; th
   news: { mode: 'message', cover: 'silver', theme: 'mint', icon: 'Megaphone' },
 };
 
+/* ---------- Occasions: ready-made cards with a page of their own (en, es) ---------- */
+
+/** One page each: /en/scratch-card/<id>/ and /es/scratch-card/<id>/. */
+export const OCCASION_IDS = ['valentine', 'birthday', 'pregnancy', 'bridesmaid', 'godparent', 'gift'] as const;
+export type OccasionId = (typeof OCCASION_IDS)[number];
+/** What the page shows when its address names no occasion. */
+export const DEFAULT_OCCASION: OccasionId = 'birthday';
+
+export const OCCASION_STYLE: Record<OccasionId, { cover: CoverId; theme: ThemeId; icon: string }> = {
+  valentine: { cover: 'hearts', theme: 'blush', icon: 'Heart' },
+  birthday: { cover: 'gold', theme: 'cream', icon: 'Cake' },
+  pregnancy: { cover: 'mint', theme: 'mint', icon: 'Baby' },
+  bridesmaid: { cover: 'rose', theme: 'blush', icon: 'Flower2' },
+  godparent: { cover: 'silver', theme: 'sky', icon: 'HandHeart' },
+  gift: { cover: 'stars', theme: 'night', icon: 'Gift' },
+};
+
+/**
+ * What a card is for: an occasion, or one of the older ideas without a page. A card link carries the position in this list
+ * (?k=3), never the word, so the address does not give the surprise away. Only ever add to the end.
+ */
+export const USE_IDS = [...OCCASION_IDS, 'confession', 'gender', 'prize', 'proposal', 'news'] as const;
+export type UseId = (typeof USE_IDS)[number];
+/** The older ideas, offered under "More options". */
+export const EXTRA_PRESET_IDS = PRESET_IDS.filter((id): id is Exclude<PresetId, OccasionId> => id !== 'birthday');
+
+export const isOccasion = (v: unknown): v is OccasionId => typeof v === 'string' && (OCCASION_IDS as readonly string[]).includes(v);
+
+export const useCode = (use: UseId): number => USE_IDS.indexOf(use) + 1;
+
+/** Page of a finished card for this use. `base` is the tool's own page, e.g. '/en/scratch-card/'. */
+export function usePath(base: string, use: UseId): string {
+  return isOccasion(use) ? `${base}${use}/` : `${base}?k=${useCode(use)}`;
+}
+
+/** The use an address asks for, or null when it names none (every link made before occasions existed). */
+export function useFromUrl(pathname: string, search: string): UseId | null {
+  const last = pathname.split('/').filter(Boolean).pop();
+  if (isOccasion(last)) return last;
+  const code = new URLSearchParams(search).get('k') ?? '';
+  return /^\d{1,2}$/.test(code) ? (USE_IDS[Number(code) - 1] ?? null) : null;
+}
+
+/** Page part of a card link: always the tool's own page, whose title and preview fit any card. */
+export const sendPage = (origin: string, base: string, use: UseId): string => `${origin}${base}?k=${useCode(use)}`;
+
+export const sendUrl = (origin: string, base: string, use: UseId, card: Card): string => `${sendPage(origin, base, use)}#${encodeCard(card)}`;
+
+/** Use of a received card whose link names none: a prize card, else the idea whose title it still has, else a birthday. */
+export function guessUse(card: Pick<Card, 'title' | 'prizes'>, titles: Partial<Record<UseId, string>>): UseId {
+  if (card.prizes.length) return 'prize';
+  return USE_IDS.find((id) => card.title !== '' && titles[id] === card.title) ?? DEFAULT_OCCASION;
+}
+
+/** Drafts are kept per language and use, on this device only. */
+export const draftKey = (locale: string, use: UseId): string => `scratch-card:${locale}:${use}`;
+
+/** The saved draft of a use. One whose message was wiped gets the ready-made message back: the page never opens on a blank card. */
+export function restoreDraft(raw: unknown, ready: Draft): Draft {
+  const draft = normalizeDraft(raw, ready);
+  if (draft.mode === 'message' && cleanMessage(draft.message) === '') draft.message = ready.message;
+  if (draft.prizesText.trim() === '') draft.prizesText = ready.prizesText;
+  return draft;
+}
+
+/** Did the words change (not just the look)? */
+export function wordsChanged(a: Draft, b: Draft): boolean {
+  return a.title !== b.title || a.from !== b.from || a.message !== b.message || a.prizesText !== b.prizesText;
+}
+
+/* ---------- Analytics (en, es) ---------- */
+
+export type CardEventName = 'card_open' | 'card_edit' | 'card_link' | 'share';
+export type CardEventMethod = 'maker' | 'received' | 'typed' | 'picked' | 'native' | 'copy_link';
+
+/** Parameters of a card event. It is given only the use and the method, so no words from a card can get in. */
+export function cardEvent(name: CardEventName, use: UseId, method?: CardEventMethod): Record<string, string> {
+  return { item_id: use, ...(method && { method }), ...(name === 'share' && { content_type: 'tool_result' }) };
+}
+
 export const isCover = (v: unknown): v is CoverId => typeof v === 'string' && (COVERS as readonly string[]).includes(v);
 export const isTheme = (v: unknown): v is ThemeId => typeof v === 'string' && (THEMES as readonly string[]).includes(v);
 

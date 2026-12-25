@@ -10,6 +10,8 @@ export interface Strings {
   relight: string;
   replay: string;
   makeOwn: string;
+  /** Link to a finished birthday scratch card, in locales that have one. */
+  scratchCard?: string;
   invalidLink: string;
   themes: Record<ThemeId, string>;
   maker: {
@@ -136,6 +138,7 @@ export default defineToolI18n<Strings>({
     relight: 'Relight the candles',
     replay: 'Play the song again',
     makeOwn: 'Make one for someone',
+    scratchCard: 'Send a birthday scratch card',
     invalidLink: 'This birthday cake link can’t be opened. Part of it may have been cut off when it was copied. You can make a new one below.',
     themes: { strawberry: 'Strawberry', chocolate: 'Chocolate', matcha: 'Matcha', vanilla: 'Vanilla', blueberry: 'Blueberry' },
     maker: {

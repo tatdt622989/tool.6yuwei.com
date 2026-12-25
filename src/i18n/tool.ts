@@ -5,6 +5,8 @@ import type { Locale } from './locales';
 /** Props every Tool.astro receives from the tool page. Unmigrated (zh-only) tools may ignore it. */
 export interface ToolProps {
   locale?: Locale;
+  /** Set on a page made for one use of the tool (ToolVariant.id). */
+  variant?: string;
 }
 
 /** A tool's dictionary: one entry per locale the tool supports, all with the same shape. */

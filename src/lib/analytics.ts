@@ -50,6 +50,11 @@
 // count), scratch_top (a run until the top prize; item_id = game), scratch_friend_open (someone opened a friend's #sr=
 // result) and share (content_type = challenge | bulk | top, method = native | copy | download) for the result picture.
 
+// scratch-card (en, es) sends card_open (a card was shown; method = maker | received), card_edit (first change to the words
+// of a card; method = typed | picked), card_link (a card link was made to be sent) and share (method = native | copy_link, content_type =
+// tool_result). item_id = what the card is for (valentine | birthday | pregnancy | …), so register item_id to break them
+// down. No title, message or name is ever sent.
+
 // crush-simulator sends press_run (the press started; method = single | mix | duel, items = how many things), and
 // share (content_type = teaser, method = native | copy) for the picture that asks friends to guess.
 

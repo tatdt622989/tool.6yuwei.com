@@ -11,15 +11,25 @@ interface Props {
   compact?: boolean;
   /** The title is filled in by a script and starts empty, so it should not count as a page heading. */
   plainTitle?: boolean;
+  /** Text shown until the script runs. */
+  title?: string;
+  /** The name gets an element of its own (sc-<id>-name), so it can be edited without the "From" around it. */
+  name?: { before: string; value: string; after: string };
 }
-const { id, canvasAria, compact = false, plainTitle = false } = Astro.props;
+const { id, canvasAria, compact = false, plainTitle = false, title, name } = Astro.props;
 const Heading = compact || plainTitle ? 'p' : 'h2';
 ---
 
 <div class:list={['sc-stage', { 'is-compact': compact }]} id={`sc-${id}-stage`}>
   <div class="sc-head">
-    <Heading class="sc-title" id={`sc-${id}-title`}></Heading>
-    <p class="sc-from" id={`sc-${id}-from`} hidden></p>
+    <Heading class="sc-title" id={`sc-${id}-title`}>{title}</Heading>
+    {
+      name ? (
+        <p class="sc-from" id={`sc-${id}-from`}>{name.before}<span id={`sc-${id}-name`}>{name.value}</span>{name.after}</p>
+      ) : (
+        <p class="sc-from" id={`sc-${id}-from`} hidden />
+      )
+    }
   </div>
   <div class="sc-card" id={`sc-${id}-card`} data-theme="cream">
     <div class="sc-face" id={`sc-${id}-face`} aria-hidden="true">

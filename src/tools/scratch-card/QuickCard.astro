@@ -1,0 +1,314 @@
+---
+// en, es: a finished card first. Pick the occasion, scratch, tap the words to change them, send.
+// The full form and the link options stay below, folded away.
+import type { Locale } from '../../i18n/locales';
+import Icon from '../../components/Icon.astro';
+import { toolPath } from '../registry-core';
+import CardStage from './CardStage.astro';
+import MakerForm from './MakerForm.astro';
+import SharePanel from './SharePanel.astro';
+import { EXTRA_PRESET_IDS, OCCASION_IDS, OCCASION_STYLE, usePath, type OccasionId } from './logic';
+import type { QuickStrings, Strings } from './i18n';
+
+interface Props {
+  locale: Locale;
+  occasion: OccasionId;
+  s: Strings;
+  q: QuickStrings;
+}
+const { locale, occasion, s, q } = Astro.props;
+const base = toolPath('scratch-card', locale);
+const card = q.occasions[occasion];
+const [before, after] = s.client.fromLine.split('{name}');
+---
+
+<div class="sc-quick">
+  <nav class="sc-occasions" aria-label={q.occasionsLabel}>
+    {
+      OCCASION_IDS.map((id) => (
+        <a class="sc-occasion" href={usePath(base, id)} data-occasion={id} aria-current={id === occasion ? 'page' : undefined}>
+          <Icon name={OCCASION_STYLE[id].icon} size={18} />
+          <span>{q.occasions[id].label}</span>
+        </a>
+      ))
+    }
+  </nav>
+
+  <div class="sc-quick-main">
+    <div class="sc-quick-card">
+      <CardStage id="p" canvasAria={s.canvasAria} plainTitle title={card.title} name={{ before, value: card.from, after }} />
+      <p class="sc-quick-hint" id="sc-p-hint">{q.hintScratch}</p>
+      <div class="sc-quick-actions">
+        <button class="btn small" type="button" id="sc-p-reveal"><Icon name="Eye" size={16} />{s.revealAll}</button>
+        <button class="btn small" type="button" id="sc-p-reset"><Icon name="RotateCcw" size={16} />{s.resetCover}</button>
+        <button class="btn small" type="button" id="sc-restore" hidden><Icon name="Undo2" size={16} />{q.restore}</button>
+      </div>
+    </div>
+
+    <div class="sc-quick-side">
+      <div class="sc-lines" id="sc-lines" role="group" aria-labelledby="sc-lines-label">
+        <span class="label" id="sc-lines-label">{q.linesLabel}</span>
+        {
+          card.lines.map((line, i) => (
+            <button class="sc-line" type="button" data-line={i} aria-pressed={i === 0 ? 'true' : 'false'}>
+              <span>{line.replaceAll('\n', ' ')}</span>
+              <Icon name="Check" size={18} class="sc-line-check" />
+            </button>
+          ))
+        }
+      </div>
+
+      <div class="sc-send-bar">
+        <button class="btn primary" type="button" id="sc-send">
+          <Icon name="Send" size={18} />
+          <span id="sc-send-label">{q.send}</span>
+        </button>
+        <p class="sc-send-status" id="sc-send-status" role="status">{q.free}</p>
+        <input id="sc-send-link" type="text" readonly spellcheck="false" aria-label={s.linkLabel} hidden />
+      </div>
+    </div>
+  </div>
+
+  <details class="sc-more" id="sc-more">
+    <summary>{q.moreOptions}</summary>
+    <div class="sc-more-body">
+      <MakerForm locale={locale} presets={EXTRA_PRESET_IDS} />
+      <SharePanel locale={locale} />
+    </div>
+  </details>
+</div>
+
+<style>
+  .sc-quick {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .sc-occasions {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+  /* Phones: labels only, so the whole card shows above the send bar. */
+  @media (max-width: 639px) {
+    .sc-occasions .sc-occasion {
+      min-height: 42px;
+    }
+    .sc-occasion :global(svg) {
+      display: none;
+    }
+  }
+  @media (min-width: 640px) {
+    .sc-occasions {
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
+  }
+  .sc-occasion {
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 3px;
+    min-height: 52px;
+    padding: 6px 4px;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.25;
+    text-align: center;
+    color: var(--text);
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+  }
+  .sc-occasion:hover {
+    background: var(--surface-2);
+    text-decoration: none;
+  }
+  .sc-occasion :global(svg) {
+    color: var(--accent);
+  }
+  .sc-occasion[aria-current='page'] {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    box-shadow: inset 0 0 0 1px var(--accent);
+  }
+
+  .sc-quick-main {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+  @media (min-width: 900px) {
+    .sc-quick-main {
+      grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+      gap: 28px;
+      align-items: center;
+    }
+  }
+  .sc-quick-card,
+  .sc-quick-side {
+    display: grid;
+    gap: 12px;
+    min-width: 0;
+  }
+  .sc-quick-card {
+    justify-items: center;
+  }
+  .sc-quick-hint {
+    margin: 0;
+    font-size: 14px;
+    text-align: center;
+    color: var(--text-2);
+  }
+  .sc-quick-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+  }
+
+  /* Words that can be changed on the card. */
+  .sc-quick-card :global(.sc-edit[contenteditable]) {
+    min-width: 2ch;
+    padding: 0 4px;
+    border-radius: 6px;
+    cursor: text;
+    white-space: pre-wrap;
+    text-decoration: underline dashed color-mix(in oklab, currentColor 45%, transparent) 1.5px;
+    text-underline-offset: 0.22em;
+  }
+  .sc-quick-card :global(.sc-edit[contenteditable]:hover) {
+    background: color-mix(in oklab, currentColor 7%, transparent);
+  }
+  .sc-quick-card :global(.sc-edit[contenteditable]:focus) {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    text-decoration: none;
+  }
+  .sc-quick-card :global(.sc-edit[contenteditable]:empty::before) {
+    content: attr(data-placeholder);
+    font-weight: 600;
+    opacity: 0.85;
+  }
+
+  .sc-lines {
+    display: grid;
+    gap: 8px;
+  }
+  .sc-lines .label {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-2);
+  }
+  .sc-line {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-height: 44px;
+    padding: 9px 12px;
+    font: inherit;
+    font-size: 15px;
+    line-height: 1.4;
+    text-align: left;
+    color: var(--text);
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+  }
+  .sc-line:hover {
+    background: var(--surface-2);
+  }
+  .sc-line :global(.sc-line-check) {
+    flex: none;
+    color: var(--accent);
+    visibility: hidden;
+  }
+  .sc-line[aria-pressed='true'] {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+  }
+  .sc-line[aria-pressed='true'] :global(.sc-line-check) {
+    visibility: visible;
+  }
+  .sc-occasion:focus-visible,
+  .sc-line:focus-visible,
+  .sc-more > summary:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  /* Phones: always within reach at the bottom of the screen. */
+  .sc-send-bar {
+    display: grid;
+    gap: 6px;
+  }
+  @media (max-width: 899px) {
+    .sc-send-bar {
+      position: fixed;
+      inset: auto 0 0;
+      z-index: 25;
+      padding: 10px 16px calc(8px + env(safe-area-inset-bottom, 0px));
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      box-shadow: 0 -6px 20px -12px rgb(20 20 25 / 0.3);
+    }
+    /* The end of the page stays clear of the bar. */
+    :global(body:has(#sc-maker:not([hidden]) #sc-send)) {
+      padding-bottom: 108px;
+    }
+  }
+  .sc-send-bar .btn {
+    width: 100%;
+    min-height: 48px;
+    font-size: 16px;
+  }
+  .sc-send-status {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.4;
+    text-align: center;
+    color: var(--text-2);
+  }
+  .sc-send-status.is-error {
+    font-weight: 600;
+    color: color-mix(in oklab, var(--danger) 82%, black);
+  }
+  #sc-send-link {
+    font-family: var(--mono);
+    font-size: 16px;
+  }
+  /* Copied: dark green with white text, never green on the button's coral. */
+  .sc-send-bar .btn.primary.is-done,
+  .sc-more-body :global(.btn.primary.is-done) {
+    color: var(--on-accent);
+    background: color-mix(in oklab, var(--success) 82%, black);
+    border-color: transparent;
+  }
+  .sc-more-body :global(.btn.primary.is-done .is-done) {
+    color: inherit;
+  }
+
+  .sc-more {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+  }
+  .sc-more > summary {
+    padding: 12px 14px;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .sc-more-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+    padding: 6px 14px 16px;
+  }
+  @media (min-width: 900px) {
+    .sc-more-body {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-items: start;
+    }
+  }
+</style>

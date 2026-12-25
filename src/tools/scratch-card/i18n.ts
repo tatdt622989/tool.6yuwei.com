@@ -1,6 +1,6 @@
 import { defineToolI18n } from '../../i18n/tool';
 import type { PluralForms } from '../../i18n/format';
-import type { CoverId, PresetId, ThemeId } from './logic';
+import type { CoverId, OccasionId, PresetId, ThemeId } from './logic';
 
 export interface PresetText {
   label: string;
@@ -9,6 +9,42 @@ export interface PresetText {
   message?: string;
   /** Prize presets: one result per entry. */
   prizes?: string[];
+}
+
+/** A ready-made card. The title and the name show before anything is scratched, so they never give the message away. */
+export interface OccasionText {
+  label: string;
+  title: string;
+  /** Reads well after "From" / "De parte de", for one sender or several. */
+  from: string;
+  /** Hidden messages to pick from; the first is on the card when the page opens. */
+  lines: readonly [string, string, string];
+}
+
+/** Locales with ready-made cards (en, es). The others start from the form. */
+export interface QuickStrings {
+  occasions: Record<OccasionId, OccasionText>;
+  occasionsLabel: string;
+  linesLabel: string;
+  /** Under the card: while covered, once revealed, and once a prize card is revealed. */
+  hintScratch: string;
+  hintEdit: string;
+  hintPrize: string;
+  /** Placeholders and names of the texts you can tap on the card. */
+  titleEmpty: string;
+  nameEmpty: string;
+  titleAria: string;
+  messageAria: string;
+  nameAria: string;
+  restore: string;
+  moreOptions: string;
+  send: string;
+  sending: string;
+  /** Under the send button. */
+  free: string;
+  copied: string;
+  copiedNote: string;
+  copyFailed: string;
 }
 
 export interface Strings {
@@ -49,6 +85,7 @@ export interface Strings {
   prizeRecipientNote: string;
   canvasAria: string;
   client: {
+    quick?: QuickStrings;
     presets: Record<PresetId, PresetText>;
     /** Under the prize list: how results are drawn, normally and with "no repeats". */
     prizeNote: string;
@@ -170,7 +207,7 @@ export default defineToolI18n<Strings>({
     },
   },
   en: {
-    presetsLabel: 'Start from an idea',
+    presetsLabel: 'More card ideas',
     modeLabel: 'Under the scratch layer',
     modeMessage: 'A message',
     modePrize: 'A random prize',
@@ -199,13 +236,87 @@ export default defineToolI18n<Strings>({
     qrCaption: 'They can also scan this QR code with a phone to open the card.',
     qrDownload: 'Download QR code',
     qrAria: 'QR code of the card link',
-    draftHint: 'Your draft is saved in this browser only and comes back next time.',
+    draftHint: 'Your words are saved in this browser only.',
     scratchHint: 'Scratch the layer with your finger or mouse',
     revealAll: 'Reveal all',
-    makeOwn: 'Make your own card',
+    makeOwn: 'Make one to send back',
     prizeRecipientNote: 'The result was drawn at random when you opened the card.',
     canvasAria: 'Scratch-off layer. Scratch it with your finger or mouse, or use “Reveal all”.',
     client: {
+      quick: {
+        occasions: {
+          valentine: {
+            label: 'Valentine’s',
+            title: 'For my favorite person',
+            from: 'your not-so-secret admirer',
+            lines: ['Will you be my Valentine?', 'Dinner, dessert and you.\nBe my Valentine?', 'I’d pick you again,\nevery single time.'],
+          },
+          birthday: {
+            label: 'Birthday',
+            title: 'Happy birthday!',
+            from: 'your biggest fan',
+            lines: [
+              'Dinner is on me tonight.\nYou pick the place!',
+              'You’re not getting older,\nyou’re getting cake.',
+              'Good for one whole day\nof whatever you want.',
+            ],
+          },
+          pregnancy: {
+            label: 'Pregnancy',
+            title: 'We have a little secret',
+            from: 'us, with love',
+            lines: ['We’re having a baby!', 'Our family is growing\nby two tiny feet.', 'You’re about to meet\nyour new favorite person.\nBaby on the way!'],
+          },
+          bridesmaid: {
+            label: 'Bridesmaid',
+            title: 'I have a question for you',
+            from: 'the bride-to-be',
+            lines: [
+              'Will you be my bridesmaid?',
+              'I said yes.\nNow it’s your turn:\nwill you be my bridesmaid?',
+              'I can’t do this day\nwithout you.\nBe my bridesmaid?',
+            ],
+          },
+          godparent: {
+            label: 'Godparent',
+            title: 'We saved you a special role',
+            from: 'our little family',
+            lines: [
+              'Will you be\nour child’s godparent?',
+              'You’re already family.\nLet’s make it official:\nwill you be the godparent?',
+              'Our little one needs\nsomeone just like you.\nWill you be the godparent?',
+            ],
+          },
+          gift: {
+            label: 'Gift teaser',
+            title: 'Something is coming your way',
+            from: 'someone with good taste',
+            lines: [
+              'Your gift is on its way.\nNo peeking!',
+              'Keep your weekend free.\nYour gift is a day out with me.',
+              'Watch your front door.\nA box with your name on it\nis coming.',
+            ],
+          },
+        },
+        occasionsLabel: 'What is the card for?',
+        linesLabel: 'Pick a hidden message',
+        hintScratch: 'Scratch it, then tap any words to change them.',
+        hintEdit: 'Tap the title, message or name to change it.',
+        hintPrize: 'Edit the list of results under “More options”.',
+        titleEmpty: 'Add a title',
+        nameEmpty: 'add your name',
+        titleAria: 'Card title',
+        messageAria: 'Hidden message',
+        nameAria: 'Your name',
+        restore: 'Undo my changes',
+        moreOptions: 'More options: colors, prize draw, QR code',
+        send: 'Send this card',
+        sending: 'Making the link…',
+        free: 'Free, no sign-up. They get a fresh card to scratch.',
+        copied: 'Link copied',
+        copiedNote: 'Paste it in a chat to send the card.',
+        copyFailed: 'The link could not be copied. Select it here and copy it:',
+      },
       prizeNote: 'A result is drawn at random every time the link is opened. Scratching again on the same phone brings up results it has not shown yet. Different people draw separately and can get the same one; tick “No repeats” above to avoid that. List a result twice to make it twice as likely.',
       privacyNote: 'The card lives inside the link itself and is never uploaded. Anyone who has the link can open it, so only send it to the people you mean it for.',
       copyLink: 'Copy link',
@@ -240,7 +351,7 @@ export default defineToolI18n<Strings>({
       prizesCount: { one: '{n} result (up to {max})', other: '{n} results (up to {max})' },
       prizesOverflow: 'Only the first {max} are used; {n} more lines are left out.',
       qrTooLong: 'This card is too long for a QR code. Send the link instead.',
-      shareTitle: '{name} sent you a scratch card',
+      shareTitle: 'A scratch card from {name}',
       shareTitleAnon: 'A scratch card for you',
       shareText: 'Scratch it to see what it says.',
       revealed: 'Revealed: {text}',
@@ -324,7 +435,7 @@ export default defineToolI18n<Strings>({
     },
   },
   es: {
-    presetsLabel: 'Empieza con una idea',
+    presetsLabel: 'Más ideas',
     modeLabel: 'Debajo de la capa para raspar',
     modeMessage: 'Un mensaje',
     modePrize: 'Un premio al azar',
@@ -353,13 +464,83 @@ export default defineToolI18n<Strings>({
     qrCaption: 'También pueden escanear este código QR con el celular para abrir la tarjeta.',
     qrDownload: 'Descargar código QR',
     qrAria: 'Código QR del enlace de la tarjeta',
-    draftHint: 'Tu borrador se guarda solo en este navegador y aparece la próxima vez.',
+    draftHint: 'Tus textos se guardan solo en este navegador.',
     scratchHint: 'Raspa la capa con el dedo o el mouse',
     revealAll: 'Raspar todo',
-    makeOwn: 'Haz tu propia tarjeta',
+    makeOwn: 'Responde con otra tarjeta',
     prizeRecipientNote: 'El resultado se sorteó al azar al abrir la tarjeta.',
     canvasAria: 'Capa para raspar. Ráspala con el dedo o el mouse, o usa “Raspar todo”.',
     client: {
+      quick: {
+        occasions: {
+          valentine: {
+            label: 'San Valentín',
+            title: 'Para mi persona favorita',
+            from: 'quien más te quiere',
+            lines: ['¿Quieres ser mi San Valentín?', 'Cena, postre y tú.\nNo me hace falta más.', 'Te volvería a elegir\ntodas las veces.'],
+          },
+          birthday: {
+            label: 'Cumpleaños',
+            title: '¡Feliz cumpleaños!',
+            from: 'alguien que te quiere mucho',
+            lines: ['Hoy la cena la pago yo.\n¡Tú eliges el lugar!', 'Un año más,\ny cada vez te queda mejor.', 'Vale por un día entero\nde lo que tú quieras.'],
+          },
+          pregnancy: {
+            label: 'Embarazo',
+            title: 'Te contamos un secreto',
+            from: 'nosotros, con cariño',
+            lines: ['¡Vamos a tener un bebé!', 'La familia crece:\nhay un bebé en camino.', 'Pronto vas a conocer\na tu nueva persona favorita.\n¡Esperamos un bebé!'],
+          },
+          bridesmaid: {
+            label: 'Dama de honor',
+            title: 'Tengo una pregunta para ti',
+            from: 'la novia',
+            lines: [
+              '¿Quieres ser\nmi dama de honor?',
+              'Yo ya dije que sí.\nAhora te toca a ti:\n¿quieres ser mi dama de honor?',
+              'No me imagino ese día\nsin ti a mi lado.\n¿Serías mi dama de honor?',
+            ],
+          },
+          godparent: {
+            label: 'Padrinos',
+            title: 'Queremos pedirte algo',
+            from: 'nuestra pequeña familia',
+            lines: [
+              '¿Te gustaría ser\nmadrina o padrino\nde nuestro bebé?',
+              'Ya eres de la familia.\n¿Lo hacemos oficial\ncomo madrina o padrino?',
+              'Buscamos a alguien\nen quien confiar siempre\ny pensamos en ti.\n¿Nos acompañas como\nmadrina o padrino?',
+            ],
+          },
+          gift: {
+            label: 'Regalo',
+            title: 'Algo va en camino',
+            from: 'alguien con buen gusto',
+            lines: [
+              'Tu regalo ya va en camino.\n¡No vale espiar!',
+              'Deja libre el fin de semana.\nTu regalo es un plan conmigo.',
+              'Atención a la puerta:\nestá por llegar una caja\ncon tu nombre.',
+            ],
+          },
+        },
+        occasionsLabel: '¿Para qué es la tarjeta?',
+        linesLabel: 'Elige el mensaje oculto',
+        hintScratch: 'Ráspala y toca cualquier texto para cambiarlo.',
+        hintEdit: 'Toca el título, el mensaje o el nombre para cambiarlo.',
+        hintPrize: 'La lista de resultados se cambia en “Más opciones”.',
+        titleEmpty: 'Agrega un título',
+        nameEmpty: 'tu nombre',
+        titleAria: 'Título de la tarjeta',
+        messageAria: 'Mensaje oculto',
+        nameAria: 'Tu nombre',
+        restore: 'Deshacer mis cambios',
+        moreOptions: 'Más opciones: colores, sorteo y código QR',
+        send: 'Enviar esta tarjeta',
+        sending: 'Creando el enlace…',
+        free: 'Gratis y sin registro. Le llega sin raspar.',
+        copied: 'Enlace copiado',
+        copiedNote: 'Pégalo en un chat para enviar la tarjeta.',
+        copyFailed: 'No se pudo copiar el enlace. Selecciónalo aquí y cópialo:',
+      },
       prizeNote: 'Cada vez que se abre el enlace se sortea un resultado al azar. Si se vuelve a raspar en el mismo celular, salen resultados que todavía no aparecieron. Cada persona sortea por su cuenta y dos pueden sacar el mismo; para evitarlo, marca “Sin repetir” arriba. Si escribes un resultado dos veces, sale con el doble de probabilidad.',
       privacyNote: 'La tarjeta va dentro del propio enlace y nunca se sube. Cualquiera que tenga el enlace puede abrirla, así que mándala solo a quien quieras.',
       copyLink: 'Copiar enlace',
@@ -394,8 +575,8 @@ export default defineToolI18n<Strings>({
       prizesCount: { one: '{n} resultado (máximo {max})', other: '{n} resultados (máximo {max})' },
       prizesOverflow: 'Solo se usan los primeros {max}; quedan fuera {n} líneas más.',
       qrTooLong: 'Esta tarjeta es demasiado larga para un código QR. Mejor manda el enlace.',
-      shareTitle: '{name} te mandó una tarjeta para raspar',
-      shareTitleAnon: 'Una tarjeta para raspar para ti',
+      shareTitle: 'Tarjeta raspadita de parte de {name}',
+      shareTitleAnon: 'Una tarjeta raspadita para ti',
       shareText: 'Ráspala para ver lo que dice.',
       revealed: 'Revelado: {text}',
     },

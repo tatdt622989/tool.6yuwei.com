@@ -1,6 +1,8 @@
 ---
 import { i18nAttrs, pickStrings, type ToolProps } from '../../i18n/tool';
 import Icon from '../../components/Icon.astro';
+import { toolPath } from '../registry-core';
+import { usePath } from '../scratch-card/logic';
 import { CAKE, DEFAULT_THEME, LIMITS, THEME_IDS } from './logic';
 import { PALETTES } from './themes';
 import i18n from './i18n';
@@ -62,6 +64,14 @@ const viewBox = `0 ${CAKE.viewTop} ${CAKE.width} ${CAKE.viewBottom - CAKE.viewTo
           <span>{s.relight}</span>
         </button>
       </div>
+
+      {
+        s.scratchCard && (
+          <a class="bc-more" id="bc-scratch-card" href={usePath(toolPath('scratch-card', locale), 'birthday')}>
+            {s.scratchCard}
+          </a>
+        )
+      }
 
       <div class="bc-foot" id="bc-foot">
         <p class="bc-privacy">{s.micPrivacy}</p>
@@ -1005,6 +1015,19 @@ const viewBox = `0 ${CAKE.viewTop} ${CAKE.width} ${CAKE.viewBottom - CAKE.viewTo
   }
   .bc-mute-icon {
     display: inline-flex;
+  }
+  /* Only on the result: once every candle is out. */
+  .bc-more {
+    display: none;
+    padding: 6px 4px;
+    font-size: 15px;
+    font-weight: 600;
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .bc:not([data-mode='maker']) .bc-stage[data-phase='out'] .bc-more {
+    display: block;
   }
 
   /* ---------- Message card ---------- */

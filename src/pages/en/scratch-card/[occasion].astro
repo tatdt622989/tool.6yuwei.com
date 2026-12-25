@@ -1,0 +1,12 @@
+---
+// A finished scratch card for one occasion, e.g. /en/scratch-card/valentine/.
+import ToolView from '../../../views/ToolView.astro';
+import { OCCASION_IDS, type OccasionId } from '../../../tools/scratch-card/logic';
+import { occasionVariant } from '../../../tools/scratch-card/occasions';
+
+export function getStaticPaths() {
+  return OCCASION_IDS.map((occasion) => ({ params: { occasion } }));
+}
+---
+
+<ToolView locale="en" slug="scratch-card" variant={occasionVariant('en', Astro.params.occasion as OccasionId)} />

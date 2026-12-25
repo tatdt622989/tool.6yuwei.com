@@ -50,6 +50,17 @@ export interface ToolMeta {
   noAdsWithHash?: string | string[];
 }
 
+/** A page of its own for one use of a tool: same UI, its own address and words. */
+export interface ToolVariant {
+  /** Handed to Tool.astro, which starts with this use. */
+  id: string;
+  /** Site path, locale prefix included. */
+  path: string;
+  /** The same page in each locale that has it. */
+  alternates: Partial<Record<Locale, string>>;
+  meta: Pick<ToolMeta, 'name' | 'seoTitle' | 'description' | 'intro' | 'keywords' | 'sections'>;
+}
+
 export function defineTool(meta: ToolMeta): ToolMeta {
   return meta;
 }

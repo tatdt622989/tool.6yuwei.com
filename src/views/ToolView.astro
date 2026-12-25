@@ -16,22 +16,28 @@ import { getToolComponent } from '../tools/components';
 import { breadcrumbJsonLd, faqJsonLd, toolJsonLd } from '../lib/seo';
 import { convertPath, pairs } from '../conversions/pairs';
 import { nameHtml } from '../lib/wrap';
+import type { ToolVariant } from '../tools/types';
 
 interface Props {
   locale: Locale;
   slug: string;
+  /** A page for one use of the tool, e.g. /en/scratch-card/valentine/. */
+  variant?: ToolVariant;
 }
-const { locale, slug } = Astro.props;
+const { locale, slug, variant } = Astro.props;
 const s = getUi(locale);
-const tool = getTool(slug, locale);
+const main = getTool(slug, locale);
+const tool = { ...main, ...variant?.meta };
+const path = variant?.path ?? toolPath(tool.slug, locale);
 const category = getCategory(tool.category, locale);
 const ToolUI = getToolComponent(tool.slug);
-const related = relatedTools(tool, 8);
+const related = relatedTools(main, 8);
 const siblings = toolsInCategory(tool.category, locale).filter((t) => t.slug !== tool.slug);
 const crumbs = [
   { name: s.homeCrumb, path: localeHome(locale) },
   { name: category.name, path: categoryPath(category.id, locale) },
-  { name: tool.name, path: toolPath(tool.slug, locale) },
+  { name: main.name, path: toolPath(tool.slug, locale) },
+  ...(variant ? [{ name: tool.name, path }] : []),
 ];
 const [firstSection, ...restSections] = tool.sections;
 const brand = getBrand(locale);
@@ -43,15 +49,15 @@ const conversionLinks = locale === 'zh-TW' && ['unit-converter', 'ping-converter
 
 <BaseLayout
   locale={locale}
-  alternates={toolAlternates(tool.slug)}
+  alternates={variant?.alternates ?? toolAlternates(tool.slug)}
   title={tool.seoTitle}
   description={tool.description}
-  path={toolPath(tool.slug, locale)}
+  path={path}
   ogImage={`/og/${locale}/${tool.slug}.png`}
   ogSize={tool.ogSize}
   activeCategory={category.id}
   noAdsWithHash={tool.noAdsWithHash}
-  jsonLd={[toolJsonLd(tool, category), breadcrumbJsonLd(crumbs), faqJsonLd(tool.faq)]}
+  jsonLd={[{ ...toolJsonLd(tool, category), url: absoluteUrl(path) }, breadcrumbJsonLd(crumbs), faqJsonLd(tool.faq)]}
 >
   <div class="container layout">
     <div class="primary">
@@ -70,10 +76,10 @@ const conversionLinks = locale === 'zh-TW' && ['unit-converter', 'ping-converter
         data-tool-id={tool.slug}
         data-tool-locale={locale}
       >
-        <ToolUI locale={locale} />
+        <ToolUI locale={locale} variant={variant?.id} />
       </section>
 
-      <ShareBar locale={locale} url={absoluteUrl(toolPath(tool.slug, locale))} title={shareTitle} />
+      <ShareBar locale={locale} url={absoluteUrl(path)} title={shareTitle} />
 
       <AdSlot slot="afterTool" />
 

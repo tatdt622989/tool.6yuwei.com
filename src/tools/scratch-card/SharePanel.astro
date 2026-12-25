@@ -1,0 +1,105 @@
+---
+// The card link: copy, share, open and QR code.
+import type { Locale } from '../../i18n/locales';
+import { pickStrings } from '../../i18n/tool';
+import Icon from '../../components/Icon.astro';
+import i18n from './i18n';
+
+interface Props {
+  locale: Locale;
+}
+const { locale } = Astro.props;
+const s = pickStrings(i18n, locale);
+---
+
+<section class="sc-share" aria-labelledby="sc-share-heading">
+  <h3 class="sc-share-heading" id="sc-share-heading">{s.shareHeading}</h3>
+  <p class="notice" id="sc-share-error" hidden></p>
+  <div class="field">
+    <label for="sc-link">{s.linkLabel}</label>
+    <input id="sc-link" class="mono" type="text" readonly spellcheck="false" />
+  </div>
+  <div class="sc-share-actions">
+    <button class="btn primary" type="button" id="sc-copy"><Icon name="Link" size={18} /><span id="sc-copy-label">{s.client.copyLink}</span></button>
+    <button class="btn" type="button" id="sc-native" hidden><Icon name="Share2" size={18} />{s.share}</button>
+    <a class="btn ghost" id="sc-open" href="#" target="_blank" rel="noopener"><Icon name="ExternalLink" size={18} />{s.openLink}</a>
+  </div>
+  <div class="sc-qr" id="sc-qr-box" hidden>
+    <canvas id="sc-qr" role="img" aria-label={s.qrAria}></canvas>
+    <div class="sc-qr-text">
+      <p>{s.qrCaption}</p>
+      <button class="btn small" type="button" id="sc-qr-download"><Icon name="Download" size={16} />{s.qrDownload}</button>
+    </div>
+  </div>
+  <p class="hint" id="sc-qr-note" hidden></p>
+  <p class="sc-note"><Icon name="ShieldCheck" size={18} class="sc-note-icon" /><span id="sc-privacy-note">{s.client.privacyNote}</span></p>
+</section>
+
+<style>
+  .sc-share {
+    display: grid;
+    gap: 12px;
+  }
+  .sc-share-heading {
+    margin: 0;
+    font-size: 17px;
+  }
+  .sc-share .notice {
+    margin: 0;
+  }
+  .sc-share-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .sc-share-actions .btn.is-disabled {
+    opacity: 0.5;
+    pointer-events: none;
+  }
+  #sc-link {
+    font-size: 13px;
+    color: var(--text-2);
+    text-overflow: ellipsis;
+  }
+  .sc-qr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px;
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+  }
+  #sc-qr {
+    flex: none;
+    width: 168px;
+    height: 168px;
+  }
+  .sc-qr-text {
+    flex: 1 1 140px;
+    display: grid;
+    gap: 8px;
+    justify-items: start;
+    font-size: 14px;
+    color: var(--text-2);
+  }
+  .sc-qr-text p {
+    margin: 0;
+  }
+  .sc-note {
+    display: flex;
+    gap: 8px;
+    margin: 0;
+    padding: 10px 12px;
+    font-size: 14px;
+    line-height: 1.6;
+    color: var(--text-2);
+    background: var(--surface-2);
+    border-radius: var(--radius-sm);
+  }
+  .sc-note :global(.sc-note-icon) {
+    flex: none;
+    margin-top: 2px;
+    color: var(--accent);
+  }
+</style>
