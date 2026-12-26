@@ -1,5 +1,6 @@
 ---
 import { i18nAttrs, pickStrings, type ToolProps } from '../../i18n/tool';
+import { localePath } from '../../i18n/locales';
 import Icon from '../../components/Icon.astro';
 import { toolPath } from '../registry-core';
 import { usePath } from '../scratch-card/logic';
@@ -63,6 +64,14 @@ const viewBox = `0 ${CAKE.viewTop} ${CAKE.width} ${CAKE.viewBottom - CAKE.viewTo
           <Icon name="Flame" size={18} />
           <span>{s.relight}</span>
         </button>
+        {
+          s.cardPack && (
+            <a class="btn" id="bc-card-pack" href={localePath(locale, '/custom-card-pack/')}>
+              <Icon name="PackageOpen" size={18} />
+              <span>{s.cardPack}</span>
+            </a>
+          )
+        }
       </div>
 
       {

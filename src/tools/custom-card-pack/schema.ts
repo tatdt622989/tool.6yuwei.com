@@ -4,6 +4,7 @@ import { dealOne } from '../../lib/deal';
 import type { Tier } from '../youtuber-gacha/logic';
 import { CHARSET_Y } from './charset.ts';
 import { PACK_STYLES } from '../youtuber-gacha/art';
+import type { Phase } from '../youtuber-gacha/stage3d';
 import { parseIconColor, parseIconName } from './icons';
 
 /** Limits keep a pack small enough to fit in a share link that chat apps pass along intact. */
@@ -19,6 +20,16 @@ export const LIMITS = {
   rarityName: 8,
   link: 6000,
 } as const;
+
+export type PackLimits = { readonly [K in keyof typeof LIMITS]: number };
+
+/** Languages a pack can be written in: each has its own samples, prompt and text lengths. */
+export type PackLang = 'zh' | 'ja' | 'en';
+
+/** English says the same thing in more, narrower letters, so its text gets more room; everything else is the same. */
+export const LIMITS_EN: PackLimits = { ...LIMITS, title: 32, sub: 48, name: 28, text: 90, rarityName: 12 };
+
+export const limitsFor = (lang: PackLang): PackLimits => (lang === 'en' ? LIMITS_EN : LIMITS);
 
 export interface Rarity {
   name: string;
@@ -208,35 +219,35 @@ function parseJsonValue(text: string): unknown {
 const get = (o: Record<string, unknown>, ...keys: string[]) => keys.map((k) => o[k]).find((v) => v !== undefined);
 
 /** Reads a pack from JSON text (as an AI or a player wrote it), fixing what it can and listing what it changed. */
-export function parsePack(text: string): { pack: CustomPack | null; issues: Issue[] } {
+export function parsePack(text: string, limits: PackLimits = LIMITS): { pack: CustomPack | null; issues: Issue[] } {
   let raw: unknown;
   try {
     raw = parseJsonValue(text);
   } catch {
     return { pack: null, issues: [{ level: 'error', code: 'json' }] };
   }
-  return readPack(raw);
+  return readPack(raw, limits);
 }
 
 /** Validates an already parsed object: the shared-link reader uses this too. */
-export function readPack(raw: unknown): { pack: CustomPack | null; issues: Issue[] } {
+export function readPack(raw: unknown, limits: PackLimits = LIMITS): { pack: CustomPack | null; issues: Issue[] } {
   const issues: Issue[] = [];
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { pack: null, issues: [{ level: 'error', code: 'notObject' }] };
   const o = raw as Record<string, unknown>;
 
-  const [title, titleCut] = clip(get(o, 'title', 'name'), LIMITS.title);
+  const [title, titleCut] = clip(get(o, 'title', 'name'), limits.title);
   if (titleCut) issues.push({ level: 'warn', code: 'cut', v: 'title' });
-  const [sub, subCut] = clip(get(o, 'subtitle', 'sub', 'description'), LIMITS.sub);
+  const [sub, subCut] = clip(get(o, 'subtitle', 'sub', 'description'), limits.sub);
   if (subCut) issues.push({ level: 'warn', code: 'cut', v: 'subtitle' });
 
   // Rarities, rarest first.
   let rarities: Rarity[] = DEFAULT_RARITIES;
   const rawRarities = get(o, 'rarities', 'rarity');
   if (Array.isArray(rawRarities) && rawRarities.length) {
-    if (rawRarities.length > LIMITS.rarities) issues.push({ level: 'warn', code: 'tooManyRarities', n: LIMITS.rarities });
-    rarities = rawRarities.slice(0, LIMITS.rarities).map((r, i) => {
+    if (rawRarities.length > limits.rarities) issues.push({ level: 'warn', code: 'tooManyRarities', n: limits.rarities });
+    rarities = rawRarities.slice(0, limits.rarities).map((r, i) => {
       const ro = (r && typeof r === 'object' ? r : { name: r }) as Record<string, unknown>;
-      const [name] = clip(get(ro, 'name', 'id', 'label') ?? `R${i + 1}`, LIMITS.rarityName);
+      const [name] = clip(get(ro, 'name', 'id', 'label') ?? `R${i + 1}`, limits.rarityName);
       const w = parseFloat(String(get(ro, 'weight', 'rate', 'chance', 'probability') ?? ''));
       if (!(w > 0)) issues.push({ level: 'warn', code: 'badWeight', v: name });
       return { name: name || `R${i + 1}`, weight: w > 0 ? Math.min(w, 1e6) : 1 };
@@ -247,21 +258,21 @@ export function readPack(raw: unknown): { pack: CustomPack | null; issues: Issue
   // Cards.
   const rawCards = get(o, 'cards', 'items');
   if (!Array.isArray(rawCards) || !rawCards.length) return { pack: null, issues: [...issues, { level: 'error', code: 'noCards' }] };
-  if (rawCards.length > LIMITS.cards) issues.push({ level: 'warn', code: 'tooManyCards', n: LIMITS.cards });
+  if (rawCards.length > limits.cards) issues.push({ level: 'warn', code: 'tooManyCards', n: limits.cards });
   const cards: PackCard[] = [];
   const seen = new Set<string>();
-  rawCards.slice(0, LIMITS.cards).forEach((c, i) => {
+  rawCards.slice(0, limits.cards).forEach((c, i) => {
     const co = (c && typeof c === 'object' ? c : { name: c }) as Record<string, unknown>;
-    const [name, nameCut] = clip(get(co, 'name', 'title'), LIMITS.name);
+    const [name, nameCut] = clip(get(co, 'name', 'title'), limits.name);
     if (!name) return void issues.push({ level: 'warn', code: 'noName', n: i + 1 });
     if (nameCut) issues.push({ level: 'warn', code: 'cut', n: i + 1, v: 'name' });
-    const [cardText, textCut] = clip(get(co, 'text', 'description', 'desc', 'flavor'), LIMITS.text);
+    const [cardText, textCut] = clip(get(co, 'text', 'description', 'desc', 'flavor'), limits.text);
     if (textCut) issues.push({ level: 'warn', code: 'cut', n: i + 1, v: 'text' });
     // "icon" is an icon name; older packs (and some AI answers) put an emoji there instead.
     const rawIcon = get(co, 'icon', 'iconName');
     const icon = parseIconName(rawIcon);
     const emoji = graphemes(String(get(co, 'emoji') ?? (icon ? '' : rawIcon) ?? '').trim())
-      .slice(0, LIMITS.emoji)
+      .slice(0, limits.emoji)
       .join('');
     const r = get(co, 'rarity', 'rank', 'tier');
     let rarity =
@@ -287,8 +298,8 @@ export function readPack(raw: unknown): { pack: CustomPack | null; issues: Issue
     if (icon && iconColor) card.iconColor = iconColor;
     cards.push(card);
   });
-  if (cards.length < LIMITS.minCards)
-    return { pack: null, issues: [...issues, { level: 'error', code: 'tooFewCards', n: LIMITS.minCards }] };
+  if (cards.length < limits.minCards)
+    return { pack: null, issues: [...issues, { level: 'error', code: 'tooFewCards', n: limits.minCards }] };
 
   const hue = parseHue(get(o, 'color', 'hue')) ?? hashHue(title || cards[0].name);
   const pack: CustomPack = { title: title || cards[0].name, sub, hue, rarities, cards };
@@ -299,6 +310,43 @@ export function readPack(raw: unknown): { pack: CustomPack | null; issues: Issue
   if (Number.isInteger(styleIndex) && styleIndex > 0 && styleIndex < PACK_STYLES.length) pack.style = styleIndex;
   return { pack, issues };
 }
+
+/* ---------- Editing on the page ---------- */
+
+/** What the editor's boxes hold. A card without `emoji` keeps its picture (cards showing an icon have no emoji box). */
+export interface PackEdit {
+  title: string;
+  sub: string;
+  cards: { name: string; text: string; emoji?: string }[];
+}
+
+/**
+ * Puts edited words into a pack, cut and cleaned like any other input. Boxes that must not be empty (the pack name and the
+ * card names) are listed in `blank`, the pack as 0 and cards from 1; the pack keeps its old words there.
+ */
+export function editPack(pack: CustomPack, edit: PackEdit, limits: PackLimits = LIMITS): { pack: CustomPack; blank: number[] } {
+  const blank: number[] = [];
+  const [title] = clip(edit.title, limits.title);
+  if (!title) blank.push(0);
+  const cards = pack.cards.map((c, i) => {
+    const e = edit.cards[i];
+    if (!e) return c;
+    const [name] = clip(e.name, limits.name);
+    if (!name) blank.push(i + 1);
+    const emoji = e.emoji === undefined ? c.emoji : clip(e.emoji, limits.emoji)[0];
+    return { ...c, name: name || c.name, text: clip(e.text, limits.text)[0], emoji };
+  });
+  return { pack: { ...pack, title: title || pack.title, sub: clip(edit.sub, limits.sub)[0], cards }, blank };
+}
+
+/** Whether two packs hold the same words, cards and rates (page settings such as the style do not count). */
+export const samePack = (a: CustomPack, b: CustomPack) => toJson(a) === toJson(b);
+
+/**
+ * Whether a friend who opened a shared pack is offered to make one back: only once every card they just drew has been
+ * turned over ("shown"), so never before the pack is open, and never to the maker.
+ */
+export const offersMakeBack = (shared: boolean, phase: Phase, drawn: number) => shared && phase === 'shown' && drawn >= 1;
 
 /* ---------- Drawing ---------- */
 
@@ -360,10 +408,13 @@ export function tierFor(rarity: number, rarities: number): Tier {
   return (ladder[rarities] ?? ladder[5])[Math.min(rarity, 4)];
 }
 
-export function ratesText(pack: CustomPack): string {
+/** One rarity's chance as a percentage: 4%, 0.5%. */
+export const percent = (chance: number) => `${+(chance * 100).toFixed(chance < 0.1 ? 1 : 0)}%`;
+
+export function ratesText(pack: CustomPack, separator = '・'): string {
   return chances(pack)
-    .map((g) => `${pack.rarities[g.rarity].name} ${+(g.chance * 100).toFixed(g.chance < 0.1 ? 1 : 0)}%`)
-    .join('・');
+    .map((g) => `${pack.rarities[g.rarity].name} ${percent(g.chance)}`)
+    .join(separator);
 }
 
 /* ---------- Share links ---------- */
@@ -481,7 +532,7 @@ export async function encodePack(pack: CustomPack): Promise<string> {
 }
 
 /** Reads a pack from a link; null when it is broken. The result is validated like any other input. */
-export async function decodePack(code: string): Promise<CustomPack | null> {
+export async function decodePack(code: string, limits: PackLimits = LIMITS): Promise<CustomPack | null> {
   try {
     const kind = code[0],
       body = fromB64(code.slice(1));
@@ -501,7 +552,7 @@ export async function decodePack(code: string): Promise<CustomPack | null> {
     // Refuse anything that inflates beyond any pack the limits allow.
     if (bytes.length > MAX_BYTES) return null;
     const raw = fromText(unpackBytes(bytes));
-    return readPack(raw).pack;
+    return readPack(raw, limits).pack;
   } catch {
     return null;
   }
@@ -553,7 +604,8 @@ export function toJson(pack: CustomPack): string {
 /* ---------- AI prompt ---------- */
 
 /** The AI prompt. With icons, every card also names an open-source icon (icons.ts), keeping the emoji as a fallback. */
-export function promptFor(lang: 'zh' | 'ja', theme: string, count: number, icons = false): string {
+export function promptFor(lang: PackLang, theme: string, count: number, icons = false): string {
+  if (lang === 'en') return promptEn(theme.trim() || '(your theme here)', count, icons);
   const t = theme.trim() || (lang === 'ja' ? '（ここにテーマ）' : '（在這裡填主題）');
   const iconFieldJa = icons ? ', "icon": "カードのアイコン名（省略可。入れるとアイコン、入れなければ絵文字が絵になる。例：cat、pizza、tabler:bowl-chopsticks）", "iconColor": "#アイコンの色（省略可、省略すると白）"' : '';
   const iconRulesJa = icons
@@ -624,4 +676,45 @@ export function promptFor(lang: 'zh' | 'ja', theme: string, count: number, icons
 - rarities 從最稀有排到最常見，最多 ${LIMITS.rarities} 種；weight 是出現機率的比例。越稀有的卡張數越少。
 - 每張卡的 rarity 必須是 rarities 裡的其中一個 name。${iconRulesZh}
 - 內容要符合主題、有趣、讓人想分享；不要包含真實人物的隱私、歧視、色情或暴力內容。`;
+}
+
+function promptEn(theme: string, count: number, icons: boolean): string {
+  const L = LIMITS_EN;
+  const iconField = icons
+    ? ', "icon": "icon name (optional: with one the card shows the icon, without one it shows the emoji, e.g. cat, pizza, tabler:bowl-chopsticks)", "iconColor": "#icon color (optional, white if left out)"'
+    : '';
+  const iconRules = icons
+    ? `
+- Pick an emoji or an icon for each card, whichever suits it better. Mixing them is fine. If the emoji works better, leave out icon.
+- icon must be the name of an icon that really exists in Lucide (https://lucide.dev/icons) or Tabler Icons (https://tabler.io/icons): lowercase, words joined with - (e.g. cat, ice-cream-cone, gamepad-2).
+- A name on its own means Lucide. For a Tabler icon, put "tabler:" in front (e.g. tabler:bowl-chopsticks, tabler:pig-money).
+- Never make up an icon name. If you aren't sure one exists, leave out icon. Always fill in emoji on every card: it is used when an icon can't be found.
+- iconColor is optional (white). If you use it, write #RRGGBB in a light color that stands out on a colored background.`
+    : '';
+  return `Design a pack of collectible cards for a pack-opening game. The theme is: "${theme}".
+Don't explain anything. Reply with one \`\`\`json code block containing only JSON in this shape:
+
+\`\`\`json
+{
+  "title": "pack name (up to ${L.title} characters)",
+  "subtitle": "one short line under the name (up to ${L.sub} characters)",
+  "color": "#main color of the pack",
+  "rarities": [
+    { "name": "Legendary", "weight": 3 },
+    { "name": "Epic", "weight": 12 },
+    { "name": "Rare", "weight": 35 },
+    { "name": "Common", "weight": 50 }
+  ],
+  "cards": [
+    { "name": "card name (up to ${L.name} characters)", "rarity": "Legendary", "emoji": "the card's picture: one emoji, or one or two characters", "text": "what the card says (up to ${L.text} characters)"${iconField} }
+  ]
+}
+\`\`\`
+
+Rules:
+- Write exactly ${count} cards, each with a different name.
+- List rarities from rarest to most common, ${L.rarities} at most, with names of up to ${L.rarityName} characters. weight is how often each one comes up compared with the others. The rarer it is, the fewer cards it should have.
+- The rarity of every card must be one of the names in rarities.${iconRules}
+- Keep it on theme, funny and specific, like something a friend would write. No private details about real people, and nothing hateful, sexual or violent.
+- Make everything up yourself. No names, characters or logos from existing games, shows or brands.`;
 }

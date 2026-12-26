@@ -1,9 +1,35 @@
 import { defineToolI18n } from '../../i18n/tool';
 import type { IssueCode } from './schema';
 
+/** Strings of the on-page editor. A language that has them gets the maker built around samples and editing in place. */
+export interface EditorStrings {
+  sampleStep: string;
+  sampleHint: string;
+  undo: string;
+  /** Beside a sample just loaded: goes straight to the share step, for sending it as it is. */
+  toLink: string;
+  aiTitle: string;
+  editStep: string;
+  editHint: string;
+  titleLabel: string;
+  subLabel: string;
+  shareStep: string;
+  shareHint: string;
+  /** Beside the link buttons: what a card can show and what the link carries. */
+  linkNote: string;
+  /** What friends get when they open the link. */
+  drawNote: string;
+  /** The same as linkNote, for the link that also shows the maker's own cards. */
+  resultNote: string;
+  resultLinkLabel: string;
+}
+
 export interface Strings {
+  editor?: EditorStrings;
+  /** Offered to friends once every card they drew is turned over; languages without it have no such link. */
+  makeBack?: string;
   makeTitle: string;
-  /** Beginner walkthrough at the top of the maker. */
+  /** Beginner walkthrough at the top of the maker; empty = none. */
   guideTitle: string;
   guide: string[];
   templatesLabel: string;
@@ -133,6 +159,28 @@ export interface Strings {
     /** {n} {v} */
     iconMissing: string;
     iconNone: string;
+    editor?: {
+      /** {title} */
+      loaded: string;
+      /** {title} */
+      replaced: string;
+      restored: string;
+      /** {n} */
+      cards: string;
+      /** {n} {rarity} {rate}: the chance of the whole rarity, not of this one card */
+      cardTag: string;
+      emoji: string;
+      icon: string;
+      name: string;
+      text: string;
+      /** {n} {label}: a card box's full name for screen readers */
+      boxAria: string;
+      blankTitle: string;
+      /** {n} */
+      blankCard: string;
+      copyFail: string;
+      promptFail: string;
+    };
   };
 }
 
@@ -271,6 +319,171 @@ export default defineToolI18n<Strings>({
       iconCopied: '已複製 {v}',
       iconMissing: '第 {n} 張卡的圖示「{v}」找不到，先用 emoji 代替。',
       iconNone: '沒有找到符合的圖示，換個英文單字試試。',
+    },
+  },
+  en: {
+    makeTitle: 'Make your own card pack',
+    guideTitle: '',
+    guide: [],
+    editor: {
+      sampleStep: 'Pick a sample',
+      sampleHint: 'Each one is a finished pack. You can send it as it is or change the words first.',
+      undo: 'Undo',
+      toLink: 'Go to the link',
+      aiTitle: 'Or use AI to write the cards',
+      editStep: 'Change the words',
+      editHint: 'The pack above and the link below update as you type.',
+      titleLabel: 'Pack name',
+      subLabel: 'Subtitle',
+      shareStep: 'Send it to a friend',
+      shareHint: 'They open the link, tear the pack and flip the cards. No sign-in needed.',
+      linkNote:
+        'Cards can only show an emoji, characters, or a Lucide or Tabler icon. Photos can’t be uploaded or sent. The link carries the pack name, subtitle, rarities and odds, plus each card’s name, text and emoji or icon. Anyone who opens it can see all of that.',
+      drawNote: 'Everyone who opens this link draws their own random cards. To show the ones you got, open the pack above and press “Share my card”. That link carries your cards too.',
+      resultNote:
+        'This link carries the whole pack and the cards you drew, and anyone who opens it can see them. Cards only show emoji, characters or icons. There are no photos in the link.',
+      resultLinkLabel: 'Link to your cards',
+    },
+    makeBack: 'Make one back',
+    templatesLabel: 'Samples',
+    styleLabel: 'Pack and card style',
+    styleNames: ['Classic', 'Galaxy', 'Comic', 'Minimal', 'Candy'],
+    loading: 'Getting the pack ready…',
+    step1: 'Copy the prompt',
+    step1Hint: 'Type a theme, copy the prompt and paste it into ChatGPT, Gemini or Claude. It replies with a block of JSON.',
+    themeLabel: 'Theme',
+    themePlaceholder: 'e.g. my cat Mochi, our book club',
+    countLabel: 'Cards',
+    copyPrompt: 'Copy prompt',
+    showPrompt: 'Show the prompt',
+    step2: 'Paste the JSON',
+    step2Hint: 'Paste the whole reply and press “Use this JSON”. Extra text around it is fine.',
+    step3: 'Send it to a friend',
+    step3Hint: '',
+    linkLabel: 'Pack link',
+    shareLink: 'Share…',
+    apply: 'Use this JSON',
+    loadSample: 'Load the first sample',
+    download: 'Download JSON',
+    copyPack: 'Copy link',
+    copyShort: 'Make a short link',
+    limitLabel: 'Cards each person can draw',
+    uniqueLabel: 'No repeats: everyone draws from one deck, and each card comes out once',
+    limitNone: 'No limit',
+    limitUnit: '{n}',
+    makeOwn: 'Make your own pack',
+    modeAria: 'Cards per pack',
+    mode1: '1 card',
+    mode10: '10 cards',
+    stageAria: 'Card pack. Swipe right across the top to tear it open.',
+    sound: 'Sound',
+    bookTitle: 'All the cards',
+    sharedLabel: 'Homemade pack',
+    sharedNote: 'Whoever made this pack wrote everything in it. It isn’t from this site.',
+    dialogAria: 'Card',
+    close: 'Close',
+    viewerHint: 'Slide over the card to catch the light',
+    shareTitle: 'Share',
+    notice:
+      'A regular pack link holds the whole pack in the address, and nothing is sent to our server. Only a short link or a “No repeats” pack is stored there. It is encrypted in your browser first, and the key is only in the link, so we can’t read it.',
+    shortNotice: 'Short links and “No repeats” packs are stored encrypted on our server and deleted after six months without being opened.',
+    useIcons: 'Let the AI use Lucide and Tabler icons as well as emoji',
+    iconSearchTitle: 'Find an icon',
+    iconSearchHint: 'Search for a word like cat, pizza or coffee. Press an icon to copy its name, then paste it into a card’s "icon" in the JSON. "iconColor" sets its color, for example "#ffd54a".',
+    iconSearchPlaceholder: 'e.g. cat',
+    termsTitle: 'Before you share',
+    terms: [
+      'You’re responsible for what you put in a pack. We don’t check packs, and they don’t speak for this site.',
+      'Don’t make or share anything illegal, sexual, violent, hateful, bullying or meant to scam people. Leave out other people’s private details, and ask before you put a real person in a pack.',
+      'Don’t use characters, artwork or brand names that belong to someone else.',
+      'We can’t read encrypted packs, but we may delete a short link after a report, a legal request or heavy abuse, without notice. We can’t promise that links will work forever.',
+    ],
+    client: {
+      tear: 'Open the pack',
+      flip: 'Flip the card',
+      flipAll: 'Flip them all',
+      next: 'Open another',
+      hintTear: 'Swipe up, or along the dotted line',
+      hintFlip: 'Tap the card to flip it',
+      hintFlipAll: 'Tap the cards to flip them',
+      hintZoom: 'Tap a card to see it up close',
+      hintOpen: 'Tap the card to see it up close',
+      packSub: 'Card pack',
+      packTear: 'Tear here',
+      contents: 'Cards inside: {n}',
+      kinds: '{n} cards to find',
+      summary: '{title}: {n} cards ({rates})',
+      drawn: 'Drawn: {n}',
+      progress: 'Collected: {have} of {total}',
+      applied: 'Pack updated',
+      copied: 'Copied',
+      tooLong: 'This pack is too big for a regular link. Press “Make a short link”, or use fewer cards or shorter text. You can still open it on this device.',
+      noBrowser: 'This browser is too old to open shared packs. Try the latest Chrome, Safari or Edge.',
+      brokenLink: 'This link is incomplete or damaged, so here’s a sample pack instead. Ask your friend to send the whole link again.',
+      issues: {
+        json: 'This isn’t valid JSON. Check that you pasted all of it, from the first { to the last }, or ask the AI to reply with only the JSON.',
+        notObject: 'The JSON has to be one object that starts with { and ends with }.',
+        noCards: 'There’s no “cards” list in the JSON. Ask the AI to add one.',
+        tooFewCards: 'A pack needs at least {n} cards with names.',
+        tooManyCards: 'A pack holds up to {n} cards. The rest were left out.',
+        tooManyRarities: 'A pack holds up to {n} rarities. The rest were left out.',
+        cut: '{where}{field} was too long, so it was shortened.',
+        unknownRarity: 'Card {n} has the rarity “{v}”, which isn’t in “rarities”. It was set to the most common one.',
+        noRarity: 'Card {n} has no rarity. It was set to the most common one.',
+        noName: 'Card {n} has no name, so it was left out.',
+        dupName: '“{v}” is used on more than one card.',
+        badWeight: 'The weight for “{v}” isn’t a number above 0. It was set to 1.',
+      },
+      fields: { title: 'Pack name', subtitle: 'Subtitle', name: 'name', text: 'text' },
+      cardN: 'Card {n} ',
+      friendTitle: 'Your friend’s cards from “{title}”',
+      friendCta: 'Your turn. Open the pack and see what you get.',
+      shareBig: 'Share my card',
+      shareBig10: 'Share my 10 cards',
+      shareTitle1: 'Look what I pulled',
+      shareTitle10: 'My 10 cards',
+      shareNote: 'What will you get?',
+      shareCta: 'Open “{title}” free →',
+      shareText: 'I got “{name}” from the “{title}” pack. Your turn:',
+      shareText10: 'I opened 10 cards from the “{title}” pack. What will you get?',
+      sharePackText: 'I made you a card pack called “{title}”. Open it:',
+      shareNative: 'Share picture',
+      copyLink: 'Copy link',
+      downloadImg: 'Download picture',
+      resetConfirm: 'Clear the cards you’ve collected from this pack?',
+      left: 'Draws left: {n}',
+      limitNote: 'Draw limit for this pack: {n} per person.',
+      lockedTitle: 'That’s all of them',
+      lockedHint: 'The draw limit for this pack is {n} per person. For more, make your own and send it to a friend.',
+      makeShort: 'Make a short link',
+      deckNew: 'Reshuffle and make a new link',
+      deckLinkHint: 'Press “Copy link” to make it',
+      deckNote: 'Everyone draws from the same deck, so each card comes out only once.',
+      deckLeft: 'Left in the deck: {n}',
+      deckEmpty: 'Every card in this deck has been drawn. Ask whoever made it to reshuffle, or make your own pack.',
+      deckFail: 'Couldn’t reach the server, so no card was drawn. Check your connection and open the pack again.',
+      shortCopied: 'Short link copied',
+      shortFail: 'Couldn’t make the short link. Try again in a moment, or send the regular link.',
+      shortMissing: 'This short link doesn’t lead to a pack. Part of it may be missing, or it was deleted after six months without being opened. Here’s a sample pack instead.',
+      iconCopied: 'Copied {v}',
+      iconMissing: 'Card {n}: there’s no icon called “{v}”, so its emoji is used.',
+      iconNone: 'No icons found. Try another word.',
+      editor: {
+        loaded: 'Loaded “{title}”. Change any of the words below.',
+        replaced: '“{title}” replaced the pack you were editing.',
+        restored: 'Your pack is back.',
+        cards: 'Cards ({n})',
+        cardTag: 'Card {n}: {rarity} (rarity odds {rate})',
+        emoji: 'Emoji',
+        icon: 'Icon',
+        name: 'Name',
+        text: 'Text',
+        boxAria: 'Card {n} {label}',
+        blankTitle: 'The pack needs a name. Type one to get the link.',
+        blankCard: 'Card {n} needs a name. Type one to get the link.',
+        copyFail: 'Couldn’t copy by itself. The link is selected: copy it with Ctrl+C or ⌘C, or press and hold it on a phone.',
+        promptFail: 'Couldn’t copy by itself. The prompt is selected below: copy it from there.',
+      },
     },
   },
   ja: {

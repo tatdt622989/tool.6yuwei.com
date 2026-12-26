@@ -1,10 +1,13 @@
 // Ready-made packs players can start from. Each has a suggested style (a page setting, not part of the JSON). The first
 // one of each language opens with the page, so it plays at once and shows the JSON shape to copy.
 import type { PackStyle } from '../youtuber-gacha/art';
+import type { PackLang } from './schema';
 
 export interface Template {
   id: string;
   style: PackStyle;
+  /** What the sample is about, for its button; without one the button shows the pack name. */
+  label?: string;
   data: {
     title: string;
     subtitle: string;
@@ -16,7 +19,7 @@ export interface Template {
 
 const card = (name: string, rarity: string, emoji: string, text: string) => ({ name, rarity, emoji, text });
 
-export const TEMPLATES: Record<'zh' | 'ja', Template[]> = {
+export const TEMPLATES: Record<PackLang, Template[]> = {
   zh: [
     {
       id: 'night-market',
@@ -425,7 +428,102 @@ export const TEMPLATES: Record<'zh' | 'ja', Template[]> = {
       },
     },
   ],
+  // Written to be sent after changing a few words: each card is something that happens in most groups, couples or homes.
+  en: [
+    {
+      id: 'friends',
+      label: 'Friend group',
+      style: 'classic',
+      data: {
+        title: 'The Group Chat',
+        subtitle: 'Which one of us will you pull?',
+        color: '#ff6b4a',
+        rarities: [
+          { name: 'Legendary', weight: 4 },
+          { name: 'Rare', weight: 16 },
+          { name: 'Uncommon', weight: 35 },
+          { name: 'Common', weight: 45 },
+        ],
+        cards: [
+          card('The Group Trip', 'Legendary', '✈️', 'Planned fourteen times. Happened once.'),
+          card('On Time for Once', 'Legendary', '⏰', 'Everyone was there by seven. Nobody can explain it.'),
+          card('The Planner', 'Rare', '📋', 'Has a spreadsheet for brunch. We’d be lost without them.'),
+          card('Car DJ', 'Rare', '🎧', 'Holds the speaker. Takes no requests.'),
+          card('Midnight Pizza', 'Rare', '🍕', 'Nobody was hungry. The box was empty in four minutes.'),
+          card('“Five Minutes Away”', 'Uncommon', '🚗', 'Still in the shower.'),
+          card('The Photographer', 'Uncommon', '📸', 'Took 200 photos of us. Isn’t in any of them.'),
+          card('Six-Minute Voice Note', 'Uncommon', '🎤', 'The point comes up at 5:40.'),
+          card('The Inside Joke', 'Uncommon', '🤫', 'Three years old. You had to be there.'),
+          card('Seen, No Reply', 'Common', '👀', 'They read it on Tuesday.'),
+          card('Typing…', 'Common', '💬', 'Typed for ten minutes. Sent “ok”.'),
+          card('Splitting the Bill', 'Common', '🧾', 'Eight people, one receipt, way too much math.'),
+          card('“I’m Easy, You Pick”', 'Common', '🍜', 'Turned down the first five places.'),
+        ],
+      },
+    },
+    {
+      id: 'anniversary',
+      label: 'Couple anniversary',
+      style: 'candy',
+      data: {
+        title: 'Us, One Year In',
+        subtitle: 'Little things I’d do all over again',
+        color: '#f2588f',
+        rarities: [
+          { name: 'Forever', weight: 5 },
+          { name: 'Favorite', weight: 15 },
+          { name: 'Sweet', weight: 35 },
+          { name: 'Everyday', weight: 45 },
+        ],
+        cards: [
+          card('The Day We Met', 'Forever', '💫', 'I acted calm. I was not calm.'),
+          card('The First “I Love You”', 'Forever', '💌', 'You said it first. I still bring it up.'),
+          card('Our First Trip', 'Favorite', '🧳', 'We missed the train and had the best day anyway.'),
+          card('Kitchen Dancing', 'Favorite', '💃', 'No music. Dinner slightly burned. Worth it.'),
+          card('Our Song', 'Favorite', '🎵', 'It comes on and we both stop talking.'),
+          card('Your Hoodie', 'Sweet', '🧥', 'It’s mine now. We both know it.'),
+          card('Good Morning Text', 'Sweet', '🌞', 'Still my favorite notification.'),
+          card('Rainy Day In', 'Sweet', '🌧️', 'One blanket, two snacks, nowhere to be.'),
+          card('Holding Hands', 'Sweet', '💞', 'Even when it’s way too hot for it.'),
+          card('The Last Bite', 'Everyday', '🍰', 'You said you didn’t want dessert.'),
+          card('Blanket Thief', 'Everyday', '🌙', 'Caught every night. Never sorry.'),
+          card('“What’s for Dinner?”', 'Everyday', '🍝', 'We’ll still be asking when we’re eighty.'),
+        ],
+      },
+    },
+    {
+      id: 'my-cat',
+      label: 'My cat',
+      style: 'comic',
+      data: {
+        title: 'My Cat Runs This Place',
+        subtitle: 'Every mood of a very small boss',
+        color: '#7a5cf0',
+        rarities: [
+          { name: 'Legendary', weight: 4 },
+          { name: 'Epic', weight: 11 },
+          { name: 'Rare', weight: 30 },
+          { name: 'Common', weight: 55 },
+        ],
+        cards: [
+          card('Sat on My Lap', 'Legendary', '👑', 'I was chosen. I didn’t move for three hours.'),
+          card('Came When Called', 'Legendary', '🔔', 'It happened once. There were no witnesses.'),
+          card('The Belly Trap', 'Epic', '🐾', 'Looks soft. You get two seconds, then teeth.'),
+          card('3 a.m. Zoomies', 'Epic', '💨', 'Hallway, sofa, my face, hallway.'),
+          card('Caught the Red Dot', 'Epic', '🔴', 'Now nobody knows what to do.'),
+          card('The Cardboard Box', 'Rare', '📦', 'The cat bed is still in its wrapper.'),
+          card('Helping Me Work', 'Rare', '💻', 'Sent “gggggg;;” to my boss.'),
+          card('Window Patrol', 'Rare', '🐦', 'The bird has been warned.'),
+          card('The Slow Blink', 'Rare', '😽', 'That’s “I love you” in cat.'),
+          card('The Empty Bowl', 'Common', '🍽️', 'You can see the bottom. This is an emergency.'),
+          card('Off the Table', 'Common', '🥛', 'Looked me in the eye and pushed the glass.'),
+          card('Sixteen-Hour Nap', 'Common', '😴', 'Worn out from yesterday’s nap.'),
+          card('Cat Hair', 'Common', '🖤', 'On the black coat. Always the black coat.'),
+        ],
+      },
+    },
+  ],
 };
 
 /** The pack each page opens with (also used by the tests). */
-export const SAMPLES = { zh: TEMPLATES.zh[0].data, ja: TEMPLATES.ja[0].data };
+export const SAMPLES = { zh: TEMPLATES.zh[0].data, ja: TEMPLATES.ja[0].data, en: TEMPLATES.en[0].data };

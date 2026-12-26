@@ -19,6 +19,7 @@ import {
   type PackTheme,
 } from '../youtuber-gacha/art';
 import type { Tier } from '../youtuber-gacha/logic';
+import { fitWords } from './layout';
 import { graphemes, type CustomPack } from './schema';
 
 export interface CustomFace {
@@ -36,6 +37,8 @@ export interface CustomFace {
   style?: PackStyle;
   /** An open-source icon, already loaded (icons.ts); drawn instead of the emoji. */
   icon?: CanvasImageSource | null;
+  /** Break lines between words (English) instead of between characters. */
+  byWord?: boolean;
 }
 
 /** The pack's colors for the 3D foil pack. */
@@ -228,11 +231,18 @@ export function drawCustomFace(t: CustomFace, { bake = false } = {}): [HTMLCanva
 
   // Name (comic cards get a marker highlight behind it).
   g.textAlign = 'center';
-  g.font = `900 50px ${F}`;
-  let lines = wrap(g, t.name, CX - 110);
-  if (lines.length > 1) {
-    g.font = `900 42px ${F}`;
+  let lines: string[];
+  if (t.byWord) {
+    const fit = fitWords(t.name, CX - 110, 2, [50, 42, 36], measureAt(g, 900));
+    g.font = `900 ${fit.lines.length > 1 ? Math.min(fit.size, 42) : fit.size}px ${F}`;
+    lines = fit.lines;
+  } else {
+    g.font = `900 50px ${F}`;
     lines = wrap(g, t.name, CX - 110);
+    if (lines.length > 1) {
+      g.font = `900 42px ${F}`;
+      lines = wrap(g, t.name, CX - 110);
+    }
   }
   const ny = lines.length > 1 ? 532 : 548;
   if (style === 'comic') {
@@ -256,7 +266,12 @@ export function drawCustomFace(t: CustomFace, { bake = false } = {}): [HTMLCanva
   g.lineTo(CX - 80, ty);
   g.stroke();
   emblem(g, CX / 2, ty, 10, { a: '', b: '', ink: st.b });
-  if (t.text) {
+  if (t.text && t.byWord) {
+    g.fillStyle = ink.text;
+    const fit = fitWords(t.text, CX - 110, 3, [30, 27, 24], measureAt(g, 600));
+    g.font = `600 ${fit.size}px ${F}`;
+    fit.lines.forEach((l, k) => g.fillText(l, CX / 2, ty + 50 + k * 42));
+  } else if (t.text) {
     g.fillStyle = ink.text;
     g.font = `600 30px ${F}`;
     const words = graphemes(t.text);
@@ -297,6 +312,11 @@ export function drawCustomFace(t: CustomFace, { bake = false } = {}): [HTMLCanva
     });
   return [c, m];
 }
+
+const measureAt = (g: CanvasRenderingContext2D, weight: number) => (text: string, size: number) => {
+  g.font = `${weight} ${size}px ${font()}`;
+  return g.measureText(text).width;
+};
 
 /** The picture window's background in each style; the picture itself is drawn on top. */
 function drawArtBackground(g: CanvasRenderingContext2D, hue: number, style: PackStyle, rand: () => number, cx: number, cy: number) {

@@ -12,6 +12,8 @@ export interface Strings {
   makeOwn: string;
   /** Link to a finished birthday scratch card, in locales that have one. */
   scratchCard?: string;
+  /** Link to the custom card pack once the candles are out. Left out where it is not offered. */
+  cardPack?: string;
   invalidLink: string;
   themes: Record<ThemeId, string>;
   maker: {
@@ -139,6 +141,7 @@ export default defineToolI18n<Strings>({
     replay: 'Play the song again',
     makeOwn: 'Make one for someone',
     scratchCard: 'Send a birthday scratch card',
+    cardPack: 'Make a card pack for a friend',
     invalidLink: 'This birthday cake link can’t be opened. Part of it may have been cut off when it was copied. You can make a new one below.',
     themes: { strawberry: 'Strawberry', chocolate: 'Chocolate', matcha: 'Matcha', vanilla: 'Vanilla', blueberry: 'Blueberry' },
     maker: {

@@ -1,0 +1,32 @@
+---
+// The JSON box: paste what the AI replied, find icon names, apply.
+import type { Strings } from './i18n';
+
+interface Props {
+  s: Strings;
+}
+const { s } = Astro.props;
+---
+
+<p class="hint">{s.step2Hint}</p>
+<textarea id="cp-json" class="mono" rows="14" spellcheck="false" autocomplete="off" aria-label={s.editor && s.step2}></textarea>
+<ul class="cp-issues" id="cp-issues"></ul>
+<details class="cp-icon-box" id="cp-icon-box">
+  <summary>{s.iconSearchTitle}</summary>
+  <p class="hint">{s.iconSearchHint}</p>
+  <input
+    type="search"
+    id="cp-icon-q"
+    placeholder={s.iconSearchPlaceholder}
+    autocomplete="off"
+    spellcheck="false"
+    aria-label={s.editor && s.iconSearchTitle}
+  />
+  <p class="hint cp-icon-msg" id="cp-icon-msg" role="status"></p>
+  <div class="cp-icon-grid" id="cp-icon-grid"></div>
+</details>
+<div class="row cp-edit-actions">
+  <button class="btn primary" type="button" id="cp-apply">{s.apply}</button>
+  <button class="btn ghost" type="button" id="cp-sample">{s.loadSample}</button>
+  <button class="btn ghost" type="button" id="cp-download">{s.download}</button>
+</div>

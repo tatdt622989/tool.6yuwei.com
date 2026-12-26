@@ -52,7 +52,8 @@ export function flashButton(button: HTMLElement, label = copiedLabel(), ms = 140
   button.textContent = label;
   button.classList.add('is-done');
   window.setTimeout(() => {
-    button.textContent = original;
+    // A tool may have changed data-label in the meantime, when the button now does something else.
+    button.textContent = button.dataset.label ?? original;
     button.classList.remove('is-done');
   }, ms);
 }

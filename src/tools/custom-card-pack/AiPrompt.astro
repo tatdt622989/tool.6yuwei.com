@@ -1,0 +1,30 @@
+---
+// The prompt to paste into an AI chat: theme, number of cards and the copy button.
+import type { Strings } from './i18n';
+import { LIMITS } from './schema';
+
+interface Props {
+  s: Strings;
+}
+const { s } = Astro.props;
+const COUNTS = [10, 15, 20, 30, 40, 60, 100, LIMITS.cards];
+---
+
+<p class="hint">{s.step1Hint}</p>
+<div class="cp-prompt-row">
+  <div class="field cp-theme">
+    <label for="cp-theme">{s.themeLabel}</label>
+    <input type="text" id="cp-theme" maxlength="60" placeholder={s.themePlaceholder} autocomplete="off" />
+  </div>
+  <div class="field cp-count">
+    <label for="cp-count">{s.countLabel}</label>
+    <select id="cp-count">{COUNTS.map((n) => <option value={n} selected={n === 20}>{n}</option>)}</select>
+  </div>
+  <button class="btn primary" type="button" id="cp-copy-prompt">{s.copyPrompt}</button>
+</div>
+<label class="cp-check"><input type="checkbox" id="cp-use-icons" checked /> {s.useIcons}</label>
+<p class="cp-msg" id="cp-prompt-msg" role="status"></p>
+<details class="cp-prompt-box" id="cp-prompt-box">
+  <summary>{s.showPrompt}</summary>
+  <pre class="cp-prompt" id="cp-prompt"></pre>
+</details>

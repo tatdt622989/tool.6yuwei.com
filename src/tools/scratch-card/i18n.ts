@@ -82,6 +82,8 @@ export interface Strings {
   scratchHint: string;
   revealAll: string;
   makeOwn: string;
+  /** Link to the custom card pack once the card is scratched. Left out where it is not offered. */
+  cardPack?: string;
   prizeRecipientNote: string;
   canvasAria: string;
   client: {
@@ -240,6 +242,7 @@ export default defineToolI18n<Strings>({
     scratchHint: 'Scratch the layer with your finger or mouse',
     revealAll: 'Reveal all',
     makeOwn: 'Make one to send back',
+    cardPack: 'Make a card pack',
     prizeRecipientNote: 'The result was drawn at random when you opened the card.',
     canvasAria: 'Scratch-off layer. Scratch it with your finger or mouse, or use “Reveal all”.',
     client: {

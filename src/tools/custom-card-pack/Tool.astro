@@ -6,13 +6,17 @@
 import { t } from '../../i18n/format';
 import { i18nAttrs, pickStrings, type ToolProps } from '../../i18n/tool';
 import i18n from './i18n';
-import { DRAW_LIMITS, LIMITS } from './schema';
-import { PACK_STYLES } from '../youtuber-gacha/art';
+import { localePath } from '../../i18n/locales';
+import { DRAW_LIMITS, LIMITS_EN } from './schema';
+import AiPrompt from './AiPrompt.astro';
+import PackJson from './PackJson.astro';
+import PackStyles from './PackStyles.astro';
 
 type Props = ToolProps;
 const { locale = 'zh-TW' } = Astro.props;
 const s = pickStrings(i18n, locale);
-const COUNTS = [10, 15, 20, 30, 40, 60, 100, LIMITS.cards];
+/** Languages with an on-page editor start from samples and edit in place; the AI prompt is the other way in. */
+const ed = s.editor;
 ---
 
 <div class="tool cp" data-tool="custom-card-pack" {...i18nAttrs(locale, s.client)}>
@@ -68,6 +72,16 @@ const COUNTS = [10, 15, 20, 30, 40, 60, 100, LIMITS.cards];
     </div>
   </div>
 
+  {
+    s.makeBack && (
+      <p class="cp-back" id="cp-back" hidden>
+        <a class="btn primary" id="cp-make-back" href={localePath(locale, '/custom-card-pack/')}>
+          {s.makeBack}
+        </a>
+      </p>
+    )
+  }
+
   <div class="row cp-actions">
     <div class="seg" role="radiogroup" aria-label={s.modeAria}>
       <label><input type="radio" name="cp-mode" value="1" checked /><span>{s.mode1}</span></label>
@@ -80,67 +94,78 @@ const COUNTS = [10, 15, 20, 30, 40, 60, 100, LIMITS.cards];
 
   <details class="cp-make" id="cp-make" open>
     <summary>{s.makeTitle}</summary>
-    <div class="cp-guide">
-      <h3>{s.guideTitle}</h3>
-      <ol>{s.guide.map((step) => <li>{step}</li>)}</ol>
-    </div>
-    <div class="cp-step">
-      <h3>{s.templatesLabel}</h3>
-      <div class="cp-templates" id="cp-templates"></div>
-      <h3 class="cp-style-title">{s.styleLabel}</h3>
-      <div class="cp-styles" role="radiogroup" aria-label={s.styleLabel}>
-        {
-          PACK_STYLES.map((_, i) => (
-            <label class="cp-style">
-              <input type="radio" name="cp-style" value={i} checked={i === 0} />
-              <canvas class="cp-style-preview" data-style={i} width="240" height="180" aria-hidden="true" />
-              <span>{s.styleNames[i]}</span>
-            </label>
-          ))
-        }
-      </div>
-    </div>
-    <div class="cp-step">
-      <h3>1. {s.step1}</h3>
-      <p class="hint">{s.step1Hint}</p>
-      <div class="cp-prompt-row">
-        <div class="field cp-theme">
-          <label for="cp-theme">{s.themeLabel}</label>
-          <input type="text" id="cp-theme" maxlength="60" placeholder={s.themePlaceholder} autocomplete="off" />
+    {
+      s.guide.length > 0 && (
+        <div class="cp-guide">
+          <h3>{s.guideTitle}</h3>
+          <ol>{s.guide.map((step) => <li>{step}</li>)}</ol>
         </div>
-        <div class="field cp-count">
-          <label for="cp-count">{s.countLabel}</label>
-          <select id="cp-count">{COUNTS.map((n) => <option value={n} selected={n === 20}>{n}</option>)}</select>
-        </div>
-        <button class="btn primary" type="button" id="cp-copy-prompt">{s.copyPrompt}</button>
-      </div>
-      <label class="cp-check"><input type="checkbox" id="cp-use-icons" checked /> {s.useIcons}</label>
-      <details class="cp-prompt-box">
-        <summary>{s.showPrompt}</summary>
-        <pre class="cp-prompt" id="cp-prompt"></pre>
-      </details>
-    </div>
-    <div class="cp-step">
-      <h3>2. {s.step2}</h3>
-      <p class="hint">{s.step2Hint}</p>
-      <textarea id="cp-json" class="mono" rows="14" spellcheck="false" autocomplete="off"></textarea>
-      <ul class="cp-issues" id="cp-issues"></ul>
-      <details class="cp-icon-box" id="cp-icon-box">
-        <summary>{s.iconSearchTitle}</summary>
-        <p class="hint">{s.iconSearchHint}</p>
-        <input type="search" id="cp-icon-q" placeholder={s.iconSearchPlaceholder} autocomplete="off" spellcheck="false" />
-        <p class="hint cp-icon-msg" id="cp-icon-msg" role="status"></p>
-        <div class="cp-icon-grid" id="cp-icon-grid"></div>
-      </details>
-      <div class="row cp-edit-actions">
-        <button class="btn primary" type="button" id="cp-apply">{s.apply}</button>
-        <button class="btn ghost" type="button" id="cp-sample">{s.loadSample}</button>
-        <button class="btn ghost" type="button" id="cp-download">{s.download}</button>
-      </div>
-    </div>
-    <div class="cp-step cp-share-step">
-      <h3>3. {s.step3}</h3>
-      <p class="hint">{s.step3Hint}</p>
+      )
+    }
+    {
+      ed ? (
+        <>
+          <div class="cp-step">
+            <h3>1. {ed.sampleStep}</h3>
+            <p class="hint">{ed.sampleHint}</p>
+            <div class="cp-templates cp-samples" id="cp-templates" />
+            <div class="cp-sample-msg" id="cp-sample-msg" hidden>
+              <span id="cp-sample-text" role="status" />
+              <button class="btn small" type="button" id="cp-undo" hidden>
+                {ed.undo}
+              </button>
+              <button class="btn small" type="button" id="cp-to-link">
+                {ed.toLink}
+              </button>
+            </div>
+            <details class="cp-ai" id="cp-ai">
+              <summary>{ed.aiTitle}</summary>
+              <h4>{s.step1}</h4>
+              <AiPrompt s={s} />
+              <h4>{s.step2}</h4>
+              <PackJson s={s} />
+            </details>
+          </div>
+          <div class="cp-step" id="cp-step-edit">
+            <h3>2. {ed.editStep}</h3>
+            <p class="hint">{ed.editHint}</p>
+            <div class="field">
+              <label for="cp-title">{ed.titleLabel}</label>
+              <input type="text" id="cp-title" maxlength={LIMITS_EN.title} autocomplete="off" />
+              <p class="cp-box-error" id="cp-title-error" hidden />
+            </div>
+            <div class="field">
+              <label for="cp-sub">{ed.subLabel}</label>
+              <input type="text" id="cp-sub" maxlength={LIMITS_EN.sub} autocomplete="off" />
+            </div>
+            <details class="cp-cards" id="cp-cards" open>
+              <summary id="cp-cards-title" />
+              <ol id="cp-card-list" />
+            </details>
+            <PackStyles s={s} />
+          </div>
+        </>
+      ) : (
+        <>
+          <div class="cp-step">
+            <h3>{s.templatesLabel}</h3>
+            <div class="cp-templates" id="cp-templates" />
+            <PackStyles s={s} />
+          </div>
+          <div class="cp-step">
+            <h3>1. {s.step1}</h3>
+            <AiPrompt s={s} />
+          </div>
+          <div class="cp-step">
+            <h3>2. {s.step2}</h3>
+            <PackJson s={s} />
+          </div>
+        </>
+      )
+    }
+    <div class="cp-step cp-share-step" id="cp-share-step">
+      <h3>3. {ed ? ed.shareStep : s.step3}</h3>
+      <p class="hint">{ed ? ed.shareHint : s.step3Hint}</p>
       <label class="cp-link-label" for="cp-link">{s.linkLabel}</label>
       <div class="cp-link-box">
         <input type="text" id="cp-link" class="mono" readonly spellcheck="false" autocomplete="off" />
@@ -150,6 +175,17 @@ const COUNTS = [10, 15, 20, 30, 40, 60, 100, LIMITS.cards];
         <button class="btn" type="button" id="cp-copy-short">{s.copyShort}</button>
         <button class="btn" type="button" id="cp-share-link" hidden>{s.shareLink}</button>
       </div>
+      {
+        ed && (
+          <>
+            <p class="cp-msg" id="cp-link-msg" role="status" />
+            <p class="cp-link-note" id="cp-link-note">
+              {ed.linkNote}
+            </p>
+            <p class="cp-link-note">{ed.drawNote}</p>
+          </>
+        )
+      }
       <div class="cp-limit-row">
         <label for="cp-limit">{s.limitLabel}</label>
         <select id="cp-limit">
@@ -188,12 +224,14 @@ const COUNTS = [10, 15, 20, 30, 40, 60, 100, LIMITS.cards];
   <dialog class="cp-dialog cp-share-dialog" id="cp-share-dialog" aria-label={s.shareTitle}>
     <img class="cp-share-img" id="cp-share-img" alt="" width="1080" height="1350" />
     <p class="cp-share-note" id="cp-share-note" hidden></p>
+    {ed && <input type="text" class="mono cp-share-url" id="cp-share-url" readonly spellcheck="false" autocomplete="off" aria-label={ed.resultLinkLabel} />}
     <div class="row cp-share-main">
       <button class="btn small primary" type="button" id="cp-share-native" hidden>{s.client.shareNative}</button>
       <a class="btn small" id="cp-share-download" href="#" download="card-pack.png">{s.client.downloadImg}</a>
       <button class="btn small" type="button" id="cp-share-copy">{s.client.copyLink}</button>
       <button class="btn small" type="button" id="cp-share-short">{s.client.makeShort}</button>
     </div>
+    {ed && <p class="hint cp-share-hint" id="cp-result-note">{ed.resultNote}</p>}
     <p class="hint cp-share-hint">{s.shortNotice}</p>
     <div class="row cp-share-social" id="cp-share-social">
       <a class="btn small ghost" data-social="x" href="#" target="_blank" rel="noopener">X</a>
@@ -207,7 +245,7 @@ const COUNTS = [10, 15, 20, 30, 40, 60, 100, LIMITS.cards];
 </div>
 
 <script>
-  import { $, $$, copyText, downloadBlob, flashButton, loadPref, savePref } from '../../lib/client';
+  import { $, $$, copyText, debounce, downloadBlob, flashButton, loadPref, loadTabState, savePref, saveTabState } from '../../lib/client';
   import { track } from '../../lib/analytics';
   import { readDealt } from '../../lib/deal';
   import { readI18n } from '../../i18n/client';
@@ -221,13 +259,40 @@ const COUNTS = [10, 15, 20, 30, 40, 60, 100, LIMITS.cards];
   import { drawCardBack, drawHoloPattern, drawPackFront, PACK_STYLES } from '../youtuber-gacha/art';
   import { drawCustomFace, packTheme } from './art';
   import { iconImage, iconSvg, searchIcons } from './icons';
+  import { mountEditor } from './editor';
   import { drawShared, openShort, saveShort, type DeckState } from './shortLink';
-  import { cardWeights, cleanJson, decodePack, drawCards, drawUnique, encodePack, LIMITS, packId, parsePack, promptFor, ratesText, readHash, tierFor, toJson, type CustomPack, type Issue } from './schema';
+  import {
+    cardWeights,
+    cleanJson,
+    decodePack,
+    drawCards,
+    drawUnique,
+    editPack,
+    encodePack,
+    LIMITS,
+    limitsFor,
+    offersMakeBack,
+    packId,
+    parsePack,
+    promptFor,
+    ratesText,
+    readHash,
+    samePack,
+    tierFor,
+    toJson,
+    type CustomPack,
+    type Issue,
+    type PackEdit,
+    type PackLang,
+  } from './schema';
   import { SAMPLES, TEMPLATES } from './samples';
 
   const root = $('[data-tool="custom-card-pack"]');
   const { locale, s } = readI18n<Strings['client']>(root);
-  const lang = locale === 'ja' ? 'ja' : 'zh';
+  const lang: PackLang = locale === 'ja' || locale === 'en' ? locale : 'zh';
+  const limits = limitsFor(lang);
+  /** Between the parts of a line, e.g. rarities and their rates. */
+  const DOT = lang === 'en' ? ' · ' : '・';
   const stageEl = $('#cp-stage', root);
   const canvas = $<HTMLCanvasElement>('#cp-canvas', root);
   const hintEl = $('#cp-hint', root);
@@ -240,9 +305,12 @@ const COUNTS = [10, 15, 20, 30, 40, 60, 100, LIMITS.cards];
   const dialog = $<HTMLDialogElement>('#cp-dialog', root);
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const DRAFT = `custom-card-pack-draft-${lang}`;
+  const STYLE_PREF = lang === 'en' ? 'custom-card-pack-style-en' : 'custom-card-pack-style';
+  /** Set by “Make one back”, so the maker page opens at its samples. */
+  const MAKE_BACK = 'custom-card-pack-make-back';
   root.style.setProperty('--cp-pattern', `url(${drawHoloPattern().toDataURL()})`);
 
-  let pack: CustomPack = parsePack(JSON.stringify(SAMPLES[lang])).pack!;
+  let pack: CustomPack = parsePack(JSON.stringify(SAMPLES[lang]), limits).pack!;
   let code = '';
   /** `dealt`: cards already out, oldest first, so a card repeats only after the rest of its rarity (see drawCards). */
   let col: { owned: Record<number, number>; draws: number; dealt?: number[] } = { owned: {}, draws: 0 };
@@ -320,6 +388,7 @@ const COUNTS = [10, 15, 20, 30, 40, 60, 100, LIMITS.cards];
         fresh,
         style: PACK_STYLES[pack.style ?? 0],
         icon: iconArt.get(i),
+        byWord: lang === 'en',
       },
       { bake },
     );
@@ -331,7 +400,7 @@ const COUNTS = [10, 15, 20, 30, 40, 60, 100, LIMITS.cards];
     el.className = `cp-card r-${tierOf(i)}${big ? ' big' : ''}`;
     el.dataset.i = String(i);
     el.setAttribute('role', 'img');
-    el.setAttribute('aria-label', `${pack.cards[i].name}・${pack.rarities[pack.cards[i].rarity].name}`);
+    el.setAttribute('aria-label', `${pack.cards[i].name}${DOT}${pack.rarities[pack.cards[i].rarity].name}`);
     let [cv] = face(i, { fresh });
     if (!big) {
       const small = document.createElement('canvas');
@@ -363,6 +432,13 @@ const COUNTS = [10, 15, 20, 30, 40, 60, 100, LIMITS.cards];
     alertEl.hidden = !text;
   }
 
+  /** Problems with a link are said beside the link where the page has a place for them, or at the top. */
+  const linkMsgEl = root.querySelector<HTMLElement>('#cp-link-msg');
+  function linkMsg(text: string) {
+    if (linkMsgEl) linkMsgEl.textContent = text;
+    else if (text) alertMsg(text);
+  }
+
   /* ---------- Pack ---------- */
 
   function packText() {
@@ -374,7 +450,7 @@ const COUNTS = [10, 15, 20, 30, 40, 60, 100, LIMITS.cards];
       count: mode,
       tear: s.packTear,
       contents: t(s.contents, { n: mode }),
-      rates: ratesText(pack),
+      rates: ratesText(pack, DOT),
       style: PACK_STYLES[pack.style ?? 0],
     };
   }
@@ -382,19 +458,28 @@ const COUNTS = [10, 15, 20, 30, 40, 60, 100, LIMITS.cards];
   /** Switches to a pack; returns the cards whose icons could not be found. */
   async function usePack(next: CustomPack) {
     const missingIcons = await loadIcons(next);
+    edits++;
+    blank = [];
     pack = next;
+    editor?.show(pack);
+    editor?.mark(blank);
     code = await encodePack(pack);
+    await showPack();
+    setStyleRadio(pack.style ?? 0);
+    renderLink();
+    return missingIcons;
+  }
+
+  /** Puts the current pack on the stage, with its own collection. */
+  async function showPack() {
     colKey = `custom-card-pack-${packId(await encodePack({ ...pack, limit: undefined }))}`;
     used = limited() ? Number(loadPref<number>(usedKey(), 0)) || 0 : 0;
     col = loadPref(colKey, { owned: {}, draws: 0 });
     if (!col || typeof col.owned !== 'object') col = { owned: {}, draws: 0 };
-    $('#cp-summary', root).textContent = t(s.summary, { title: pack.title, n: pack.cards.length, rates: ratesText(pack) });
+    $('#cp-summary', root).textContent = t(s.summary, { title: pack.title, n: pack.cards.length, rates: ratesText(pack, DOT) });
     renderBook();
     newPack();
     drawPreviews();
-    setStyleRadio(pack.style ?? 0);
-    renderLink();
-    return missingIcons;
   }
 
   function renderIssues(issues: Issue[]) {
@@ -410,23 +495,29 @@ const COUNTS = [10, 15, 20, 30, 40, 60, 100, LIMITS.cards];
     );
   }
 
+  /** The share limit comes from the page's selector. */
+  function setLimit(p: CustomPack) {
+    const lim = Number(limitEl.value);
+    if (lim > 0) p.limit = lim;
+    else delete p.limit;
+  }
+
   async function apply(source: 'button' | 'sample' | 'start') {
     const cleaned = cleanJson(jsonEl.value);
     if (cleaned !== jsonEl.value) jsonEl.value = cleaned;
-    const { pack: next, issues } = parsePack(jsonEl.value);
+    const { pack: next, issues } = parsePack(jsonEl.value, limits);
     renderIssues(issues);
     if (!next) return false;
     // The pack is now the player's own: no limit for them, and the share limit comes from the selector.
     if (fromLink && source !== 'start') leaveLink();
-    const lim = Number(limitEl.value);
-    if (lim > 0) next.limit = lim;
-    else delete next.limit;
+    setLimit(next);
     const styleIndex = Number($<HTMLInputElement>('input[name="cp-style"]:checked', root).value);
     if (styleIndex > 0) next.style = styleIndex;
     else delete next.style;
     const missingIcons = await usePack(next);
     for (const m of missingIcons)
       issuesEl.append(Object.assign(document.createElement('li'), { className: 'warn', textContent: t(s.iconMissing, m) }));
+    syncedJson = jsonEl.value;
     savePref(DRAFT, jsonEl.value);
     if (source !== 'start') track('custom_pack_apply', { cards: next.cards.length, source, fits: linkFits() });
     if (!linkFits()) issuesEl.append(Object.assign(document.createElement('li'), { className: 'warn', textContent: s.tooLong }));
@@ -443,12 +534,26 @@ const COUNTS = [10, 15, 20, 30, 40, 60, 100, LIMITS.cards];
     $('#cp-stage-share', root).hidden = !sharing;
     stageEl.classList.toggle('has-share', sharing);
     if (sharing) $('#cp-share-big-label', root).textContent = drawn.length > 1 ? s.shareBig10 : s.shareBig;
+    showMakeBack(p);
     if (p === 'shown') {
       renderBook();
       track('custom_pack_reveal', { count: drawn.length });
     }
     if (p === 'shown' || p === 'sealed') updateLimit();
   }
+
+  /** “Make one back”, under the stage, for a friend who has turned over every card of this pack. */
+  const backEl = root.querySelector<HTMLElement>('#cp-back');
+  function showMakeBack(p: Phase) {
+    if (!backEl) return;
+    backEl.hidden = !offersMakeBack(fromLink, p, drawn.length);
+    goBtn.classList.toggle('primary', backEl.hidden);
+  }
+  backEl?.addEventListener('click', (e) => {
+    if (!(e.target as Element).closest('a')) return;
+    track('custom_pack_make_own', { from: 'make_back' });
+    saveTabState(MAKE_BACK, true);
+  });
 
   function showHint(kind: HintKind | null) {
     if (!$('#cp-locked', root).hidden) kind = null;
@@ -504,7 +609,7 @@ const COUNTS = [10, 15, 20, 30, 40, 60, 100, LIMITS.cards];
     const leftEl = $('#cp-left', root);
     leftEl.hidden = !on;
     const shared = sharedDeck();
-    leftEl.textContent = !on ? '' : !left ? lockedText() : [limited() && t(s.left, { n: left }), shared && t(s.deckLeft, { n: shared.left })].filter(Boolean).join('・');
+    leftEl.textContent = !on ? '' : !left ? lockedText() : [limited() && t(s.left, { n: left }), shared && t(s.deckLeft, { n: shared.left })].filter(Boolean).join(DOT);
     // A ten-pack needs ten cards left.
     const ten = $<HTMLInputElement>('input[name="cp-mode"][value="10"]', root);
     ten.disabled = on && left < 10;
@@ -514,7 +619,7 @@ const COUNTS = [10, 15, 20, 30, 40, 60, 100, LIMITS.cards];
     }
     const done = on && left === 0;
     goBtn.hidden = done && phase !== 'closed';
-    $('.cp-actions [data-make-own]', root).toggleAttribute('hidden', !done);
+    $('.cp-actions [data-make-own]', root).toggleAttribute('hidden', !done || backEl?.hidden === false);
   }
 
   const lockedText = () => (sharedDeck()?.left === 0 ? s.deckEmpty : t(s.lockedHint, { n: pack.limit! }));
@@ -528,6 +633,7 @@ const COUNTS = [10, 15, 20, 30, 40, 60, 100, LIMITS.cards];
 
   function newPack() {
     drawn = [];
+    showMakeBack('sealed');
     $('#cp-stage-share', root).hidden = true;
     stageEl.classList.remove('has-share');
     $('#cp-locked', root).hidden = true;
@@ -559,6 +665,7 @@ const COUNTS = [10, 15, 20, 30, 40, 60, 100, LIMITS.cards];
       if (cards.length === 1) tilt(el);
     }
     goBtn.textContent = s.next;
+    showMakeBack('shown');
     updateLimit();
     $('#cp-stage-share', root).hidden = false;
     stageEl.classList.add('has-share');
@@ -568,6 +675,7 @@ const COUNTS = [10, 15, 20, 30, 40, 60, 100, LIMITS.cards];
 
   function toFlat() {
     stage = null;
+    showMakeBack('sealed');
     stageEl.classList.remove('is-3d', 'has-share');
     $('#cp-stage-share', root).hidden = true;
     hintEl.hidden = true;
@@ -579,7 +687,7 @@ const COUNTS = [10, 15, 20, 30, 40, 60, 100, LIMITS.cards];
 
   function renderBook() {
     const have = pack.cards.filter((_, i) => col.owned[i]).length;
-    $('#cp-progress', root).textContent = `${t(s.progress, { have, total: pack.cards.length })}・${t(s.drawn, { n: col.draws })}`;
+    $('#cp-progress', root).textContent = `${t(s.progress, { have, total: pack.cards.length })}${DOT}${t(s.drawn, { n: col.draws })}`;
     grid.replaceChildren(
       ...pack.cards.map((c, i) => {
         if (col.owned[i]) {
@@ -603,6 +711,16 @@ const COUNTS = [10, 15, 20, 30, 40, 60, 100, LIMITS.cards];
   const nativeBtn = $<HTMLButtonElement>('#cp-share-native', root);
   const downloadLink = $<HTMLAnchorElement>('#cp-share-download', root);
   let share: { text: string; url: string; file: File } | null = null;
+  const shareUrlEl = root.querySelector<HTMLInputElement>('#cp-share-url');
+  shareUrlEl?.addEventListener('focus', () => shareUrlEl.select());
+  /** Copies the results link; if the browser refuses, the link is left selected with a note on how to copy it. */
+  async function copyShare(button: HTMLElement, done: string) {
+    if (await copyText(`${share!.text} ${share!.url}`)) return flashButton(button, done);
+    if (!shareUrlEl) return;
+    shareUrlEl.select();
+    $('#cp-share-note', root).textContent = s.editor!.copyFail;
+    $('#cp-share-note', root).hidden = false;
+  }
 
   async function openShare() {
     if (!drawn.length) return;
@@ -634,6 +752,7 @@ const COUNTS = [10, 15, 20, 30, 40, 60, 100, LIMITS.cards];
     nativeBtn.hidden = !navigator.canShare?.({ files: [file] });
     for (const l of socialLinks(url, text)) $<HTMLAnchorElement>(`[data-social="${l.id}"]`, shareDialog).href = l.href;
     share = { text, url, file };
+    if (shareUrlEl) shareUrlEl.value = url;
     track('custom_pack_share_open', { count: drawn.length });
     shareDialog.showModal();
   }
@@ -653,7 +772,7 @@ const COUNTS = [10, 15, 20, 30, 40, 60, 100, LIMITS.cards];
     const button = e.currentTarget as HTMLElement;
     if (!share) return;
     shared('copy_link');
-    if (await copyText(`${share.text} ${share.url}`)) flashButton(button, s.copied);
+    await copyShare(button, s.copied);
   });
   $('#cp-share-short', root).addEventListener('click', async (e) => {
     const button = e.currentTarget as HTMLButtonElement;
@@ -661,10 +780,11 @@ const COUNTS = [10, 15, 20, 30, 40, 60, 100, LIMITS.cards];
     button.disabled = true;
     try {
       share.url = await shortLink(drawn);
+      if (shareUrlEl) shareUrlEl.value = share.url;
       for (const l of socialLinks(share.url, share.text)) $<HTMLAnchorElement>(`[data-social="${l.id}"]`, shareDialog).href = l.href;
       $('#cp-share-note', root).hidden = true;
       shared('short_link');
-      if (await copyText(`${share.text} ${share.url}`)) flashButton(button, s.shortCopied);
+      await copyShare(button, s.shortCopied);
     } catch {
       $('#cp-share-note', root).textContent = s.shortFail;
       $('#cp-share-note', root).hidden = false;
@@ -728,7 +848,13 @@ const COUNTS = [10, 15, 20, 30, 40, 60, 100, LIMITS.cards];
     const button = e.currentTarget as HTMLElement;
     updatePrompt();
     track('custom_pack_prompt_copy', { count: Number(countEl.value), themed: themeEl.value.trim() !== '' });
-    if (await copyText(promptEl.textContent ?? '')) flashButton(button, s.copied);
+    const ok = await copyText(promptEl.textContent ?? '');
+    if (ok) flashButton(button, s.copied);
+    if (!s.editor) return;
+    $('#cp-prompt-msg', root).textContent = ok ? '' : s.editor.promptFail;
+    if (ok) return;
+    $<HTMLDetailsElement>('#cp-prompt-box', root).open = true;
+    getSelection()?.selectAllChildren(promptEl);
   });
   // Some AI apps (notably Gemini's copy button on bare JSON) copy Markdown escapes like leading &#x20; and trailing \.
   jsonEl.addEventListener('paste', (e) => {
@@ -744,11 +870,86 @@ const COUNTS = [10, 15, 20, 30, 40, 60, 100, LIMITS.cards];
   });
   $('#cp-apply', root).addEventListener('click', async (e) => {
     const button = e.currentTarget as HTMLElement;
-    if (await apply('button')) flashButton(button, s.applied);
+    if (!(await apply('button'))) return;
+    flashButton(button, s.applied);
+    sampleMsg('');
   });
   $('#cp-sample', root).addEventListener('click', () => useTemplate(0));
 
+  /* ---------- Editing in place ---------- */
+
+  /** Card names (1…) and the pack name (0) left empty: no link until they are filled in. */
+  let blank: number[] = [];
+  /** Goes up with every change, so the end of a slow one cannot undo a newer one. */
+  let edits = 0;
+  /** The JSON box as the page last filled or read it; text the player has not applied yet is never overwritten. */
+  let syncedJson = '';
+  /** The link being remade after an edit. */
+  let linking: Promise<unknown> = Promise.resolve();
+  const editor = s.editor ? mountEditor(root, s.editor, limits, (edit) => (linking = edited(edit))) : null;
+  const redraw = debounce((run: number) => {
+    if (run === edits) void showPack();
+  }, 450);
+
+  async function edited(edit: PackEdit) {
+    const run = ++edits;
+    const got = editPack(pack, edit, limits);
+    if (fromLink) {
+      leaveLink();
+      setLimit(got.pack);
+    }
+    pack = got.pack;
+    blank = got.blank;
+    editor!.mark(blank);
+    sampleMsg('');
+    linkMsg('');
+    const json = toJson(pack);
+    if (jsonEl.value === syncedJson) jsonEl.value = syncedJson = json;
+    savePref(DRAFT, json);
+    const next = await encodePack(pack);
+    if (run !== edits) return;
+    code = next;
+    renderLink();
+    redraw(run);
+  }
+
+  /** Before a link is given out: the latest words are in it, and no name is missing. */
+  async function linkReady() {
+    if (!editor) return true;
+    await linking;
+    linkMsg('');
+    if (!blank.length) return true;
+    linkMsg(blankText());
+    editor.focus(blank[0]);
+    return false;
+  }
+  const blankText = () => (blank[0] ? t(s.editor!.blankCard, { n: blank[0] }) : s.editor!.blankTitle);
+
   /* ---------- Templates and styles ---------- */
+
+  let undo: { json: string; style: number } | null = null;
+  function sampleMsg(text: string, before: typeof undo = null) {
+    undo = before;
+    if (!editor) return;
+    $('#cp-sample-text', root).textContent = text;
+    $('#cp-sample-msg', root).hidden = !text;
+    $('#cp-undo', root).hidden = !undo;
+  }
+  if (editor) {
+    $('#cp-to-link', root).addEventListener('click', () => {
+      $('#cp-share-step', root).scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+      $('#cp-copy-pack', root).focus({ preventScroll: true });
+    });
+    $('#cp-undo', root).addEventListener('click', async () => {
+      if (!undo) return;
+      jsonEl.value = undo.json;
+      setStyleRadio(undo.style);
+      savePref(STYLE_PREF, undo.style);
+      await apply('sample');
+      sampleMsg(s.editor!.restored);
+    });
+  }
+  const samplePacks = TEMPLATES[lang].map((tp) => parsePack(JSON.stringify(tp.data), limits).pack!);
 
   function setStyleRadio(index: number) {
     const input = $<HTMLInputElement>(`input[name="cp-style"][value="${index}"]`, root);
@@ -763,18 +964,24 @@ const COUNTS = [10, 15, 20, 30, 40, 60, 100, LIMITS.cards];
 
   function useTemplate(k: number) {
     const tp = TEMPLATES[lang][k];
+    // Words the player wrote are not lost to a tap on a sample: they can be brought back.
+    const mine = !!editor && !fromLink && !samplePacks.some((p) => samePack(p, pack));
+    const before = mine ? { json: toJson(pack), style: pack.style ?? 0 } : null;
     jsonEl.value = JSON.stringify(tp.data, null, 2);
     setStyleRadio(PACK_STYLES.indexOf(tp.style));
     track('custom_pack_template', { id: tp.id });
-    void apply('sample');
+    if (!editor) return void apply('sample');
+    savePref(STYLE_PREF, PACK_STYLES.indexOf(tp.style));
+    void apply('sample').then(() => sampleMsg(t(before ? s.editor!.replaced : s.editor!.loaded, { title: tp.data.title }), before));
   }
 
   $('#cp-templates', root).replaceChildren(
     ...TEMPLATES[lang].map((tp, k) => {
       const b = document.createElement('button');
       b.type = 'button';
-      b.className = 'btn small ghost';
-      b.textContent = tp.data.title;
+      b.className = editor ? 'btn' : 'btn small ghost';
+      b.textContent = tp.label ?? tp.data.title;
+      b.dataset.sample = tp.id;
       b.addEventListener('click', () => useTemplate(k));
       return b;
     }),
@@ -786,9 +993,10 @@ const COUNTS = [10, 15, 20, 30, 40, 60, 100, LIMITS.cards];
       const i = Number(input.value);
       if (i > 0) pack.style = i;
       else delete pack.style;
-      savePref('custom-card-pack-style', i);
+      savePref(STYLE_PREF, i);
       track('custom_pack_style', { style: PACK_STYLES[i] });
       code = await encodePack(pack);
+      if (editor) renderLink();
       renderBook();
       if (!stage || phase === 'sealed' || phase === 'shown') newPack();
     });
@@ -820,6 +1028,7 @@ const COUNTS = [10, 15, 20, 30, 40, 60, 100, LIMITS.cards];
           fresh: false,
           style,
           icon: iconArt.get(i),
+          byWord: lang === 'en',
         });
         g.save();
         g.translate(170, 92);
@@ -844,19 +1053,31 @@ const COUNTS = [10, 15, 20, 30, 40, 60, 100, LIMITS.cards];
     const viaDeck = unique() || !!sharedDeck();
     shownLink = !viaDeck && linkFits() ? packLink() : '';
     linkEl.value = shownLink;
-    linkEl.placeholder = shownLink ? '' : viaDeck ? s.deckLinkHint : s.tooLong;
-    copyShortBtn.textContent = unique() ? s.deckNew : s.makeShort;
+    if (blank.length) linkEl.value = shownLink = '';
+    linkEl.placeholder = shownLink ? '' : blank.length ? blankText() : viaDeck ? s.deckLinkHint : s.tooLong;
+    // Also the label flashButton goes back to after "copied".
+    copyShortBtn.textContent = copyShortBtn.dataset.label = unique() ? s.deckNew : s.makeShort;
   }
   linkEl.addEventListener('focus', () => linkEl.select());
   const shareText = () => t(s.sharePackText, { title: pack.title });
+  /** Copies the link shown; if the browser refuses, the link is left selected with a note on how to copy it. */
+  async function copyShown(button: HTMLElement, done: string) {
+    const ok = await copyText(`${shareText()} ${shownLink}`);
+    if (ok) flashButton(button, done);
+    if (!s.editor) return;
+    linkMsg(ok ? '' : s.editor.copyFail);
+    if (!ok) linkEl.select();
+  }
   $('#cp-copy-pack', root).addEventListener('click', async (e) => {
     const button = e.currentTarget as HTMLElement;
+    if (!(await linkReady())) return;
     if (!shownLink && (unique() || sharedDeck())) return void makeShortLink(button as HTMLButtonElement);
-    if (!shownLink) return alertMsg(s.tooLong);
+    if (!shownLink) return linkMsg(s.tooLong);
     track('share', { method: shownLink.includes('#s=') ? 'short_link' : 'copy_link', content_type: 'custom_pack', item_id: 'pack' });
-    if (await copyText(`${shareText()} ${shownLink}`)) flashButton(button, s.copied);
+    await copyShown(button, s.copied);
   });
-  copyShortBtn.addEventListener('click', () => {
+  copyShortBtn.addEventListener('click', async () => {
+    if (!(await linkReady())) return;
     // For a "no repeats" pack this button starts another round: a new link with a newly shuffled deck.
     if (unique()) shortTokens.delete(`unique:${code}`);
     void makeShortLink(copyShortBtn);
@@ -864,14 +1085,19 @@ const COUNTS = [10, 15, 20, 30, 40, 60, 100, LIMITS.cards];
   async function makeShortLink(button: HTMLButtonElement, copy = true) {
     button.disabled = true;
     try {
-      shownLink = await shortLink();
+      // Words changed while the link was being made: make it again, so it never leads to older ones.
+      let made = '';
+      while (made !== code) {
+        made = code;
+        shownLink = await shortLink();
+      }
       linkEl.value = shownLink;
       linkEl.placeholder = '';
       if (!copy) return;
       track('share', { method: 'short_link', content_type: 'custom_pack', item_id: 'pack' });
-      if (await copyText(`${shareText()} ${shownLink}`)) flashButton(button, s.shortCopied);
+      await copyShown(button, s.shortCopied);
     } catch {
-      alertMsg(s.shortFail);
+      linkMsg(s.shortFail);
     } finally {
       button.disabled = false;
     }
@@ -884,8 +1110,9 @@ const COUNTS = [10, 15, 20, 30, 40, 60, 100, LIMITS.cards];
   const shareLinkBtn = $<HTMLButtonElement>('#cp-share-link', root);
   shareLinkBtn.hidden = typeof navigator.share !== 'function';
   shareLinkBtn.addEventListener('click', async () => {
+    if (!(await linkReady())) return;
     if (!shownLink && (unique() || sharedDeck())) await makeShortLink(shareLinkBtn, false);
-    else if (!shownLink) return alertMsg(s.tooLong);
+    else if (!shownLink) return linkMsg(s.tooLong);
     if (!shownLink) return;
     track('share', { method: 'native_link', content_type: 'custom_pack', item_id: 'pack' });
     try {
@@ -900,6 +1127,7 @@ const COUNTS = [10, 15, 20, 30, 40, 60, 100, LIMITS.cards];
     fromLink = false;
     $('#cp-shared', root).hidden = true;
     $('#cp-friend', root).hidden = true;
+    showMakeBack(phase);
   }
   for (const b of $$<HTMLButtonElement>('[data-make-own]', root))
     b.addEventListener('click', () => {
@@ -912,9 +1140,7 @@ const COUNTS = [10, 15, 20, 30, 40, 60, 100, LIMITS.cards];
     savePref('custom-card-pack-limit', Number(limitEl.value));
     track('custom_pack_limit_set', { limit: Number(limitEl.value) });
     if (fromLink) return;
-    const lim = Number(limitEl.value);
-    if (lim > 0) pack.limit = lim;
-    else delete pack.limit;
+    setLimit(pack);
     code = await encodePack(pack);
     renderLink();
   });
@@ -971,10 +1197,10 @@ const COUNTS = [10, 15, 20, 30, 40, 60, 100, LIMITS.cards];
     if (!fromHash.code) alertMsg(s.shortMissing);
   }
   if (fromHash.code) {
-    const linked = await decodePack(fromHash.code);
+    const linked = await decodePack(fromHash.code, limits);
     if (linked) {
       fromLink = true;
-      jsonEl.value = toJson(linked);
+      jsonEl.value = syncedJson = toJson(linked);
       await usePack(linked);
       $('#cp-shared', root).hidden = false;
       if (linked.limit || deck) {
@@ -998,11 +1224,15 @@ const COUNTS = [10, 15, 20, 30, 40, 60, 100, LIMITS.cards];
     } else alertMsg(fromHash.code[0] === 'z' && typeof DecompressionStream === 'undefined' ? s.noBrowser : s.brokenLink);
   }
   if (!fromLink) {
-    setStyleRadio(Number(loadPref<number>('custom-card-pack-style', PACK_STYLES.indexOf(TEMPLATES[lang][0].style))) || 0);
+    setStyleRadio(Number(loadPref<number>(STYLE_PREF, PACK_STYLES.indexOf(TEMPLATES[lang][0].style))) || 0);
     jsonEl.value = loadPref<string>(DRAFT, '') || JSON.stringify(SAMPLES[lang], null, 2);
     if (!(await apply('start'))) {
       jsonEl.value = JSON.stringify(SAMPLES[lang], null, 2);
       await apply('start');
+    }
+    if (loadTabState(MAKE_BACK)) {
+      saveTabState(MAKE_BACK, null);
+      $('#cp-make', root).scrollIntoView({ block: 'start' });
     }
   }
 
@@ -1460,6 +1690,140 @@ const COUNTS = [10, 15, 20, 30, 40, 60, 100, LIMITS.cards];
   .cp-step .hint {
     margin: 0 0 10px;
   }
+
+  /* On-page editor. */
+  #cp-step-edit .field + .field {
+    margin-top: 12px;
+  }
+  .cp-samples .btn {
+    flex: 1 1 150px;
+  }
+  .cp-sample-msg {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    margin-top: 10px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: var(--accent-soft);
+    font-size: 0.9rem;
+  }
+  .cp-sample-msg[hidden] {
+    display: none;
+  }
+  .cp-ai {
+    margin-top: 14px;
+    padding: 0 14px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+  }
+  .cp-ai[open] {
+    padding-bottom: 14px;
+  }
+  .cp-ai > summary,
+  .cp-cards > summary {
+    padding: 11px 0;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .cp-ai h4 {
+    margin: 6px 0 4px;
+    font-size: 0.95rem;
+  }
+  .cp-prompt-box + h4 {
+    margin-top: 20px;
+  }
+  .cp-cards ol {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+    gap: 10px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .cp-cards li {
+    display: grid;
+    grid-template-columns: 74px minmax(0, 1fr);
+    align-content: start;
+    gap: 6px 8px;
+    padding: 10px 12px 12px;
+    border-radius: 12px;
+    background: var(--bg);
+  }
+  .cp-card-tag,
+  .cp-box-text,
+  .cp-cards .cp-box-error {
+    grid-column: 1 / -1;
+  }
+  .cp-card-tag {
+    margin: 0;
+    font-size: 0.82rem;
+    font-weight: 700;
+  }
+  .cp-box {
+    display: grid;
+    align-content: start;
+    gap: 3px;
+    min-width: 0;
+    font-size: 0.78rem;
+  }
+  .cp-box > span {
+    color: var(--muted);
+  }
+  .cp-box input {
+    width: 100%;
+    min-width: 0;
+    padding: 8px 10px;
+  }
+  .cp-box-emoji input {
+    text-align: center;
+  }
+  .cp-box-emoji b {
+    overflow: hidden;
+    padding: 10px 0;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .cp input[aria-invalid] {
+    border-color: #b3261e;
+  }
+  .cp-box-error {
+    margin: 0;
+    color: #b3261e;
+    font-size: 0.85rem;
+    font-weight: 700;
+  }
+  .cp-msg {
+    margin: 10px 0 0;
+    color: #8a4b00;
+    font-size: 0.9rem;
+    font-weight: 700;
+  }
+  .cp-msg:empty {
+    display: none;
+  }
+  .cp-link-note {
+    margin: 10px 0 0;
+    font-size: 0.88rem;
+    line-height: 1.55;
+  }
+  .cp-share-url {
+    width: 100%;
+    margin-top: 12px;
+    font-size: 0.85rem;
+  }
+  .cp-back {
+    display: grid;
+    justify-items: center;
+    margin: 12px 0 0;
+  }
+  .cp-back[hidden] {
+    display: none;
+  }
+  .cp-back .btn {
+    min-width: 220px;
+  }
   .cp-prompt-row {
     display: flex;
     flex-wrap: wrap;
@@ -1607,7 +1971,7 @@ const COUNTS = [10, 15, 20, 30, 40, 60, 100, LIMITS.cards];
     border: 1.5px dashed #c9ccd3;
     border-radius: 10px;
     background: #f8f9fa;
-    color: #a3a7b0;
+    color: #62666f;
   }
   .cp-slot.empty.r-XL {
     border-color: #e2ae45;

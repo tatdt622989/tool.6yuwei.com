@@ -87,6 +87,7 @@
   "meeting-cost": ["long meetings", "waste of time", "boring meeting", "cost of employees"],
   "salary-per-second": ["bored at work", "how much am I earning now", "paid to poop", "slacking off"],
   "stopwatch": ["time a race", "laps", "running", "how many seconds"],
+  "custom-card-pack": ["make my own cards", "open a pack", "booster pack", "cards about friends", "anniversary surprise", "cat cards"],
   "scratch-card": ["surprise", "reveal a secret", "gender reveal", "pregnancy announcement", "valentine"],
   "markdown-preview": ["readme", "notes formatting", "md file"],
   "line-tools": ["remove duplicates", "alphabetical order", "sort a list", "blank lines", "email list"],

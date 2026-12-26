@@ -1,5 +1,6 @@
 ---
 import { i18nAttrs, pickStrings, type ToolProps } from '../../i18n/tool';
+import { localePath } from '../../i18n/locales';
 import Icon from '../../components/Icon.astro';
 import { toolPath } from '../registry-core';
 import CardStage from './CardStage.astro';
@@ -28,6 +29,14 @@ const occasion = isOccasion(variant) ? variant : DEFAULT_OCCASION;
     <div class="sc-actions">
       <button class="btn" type="button" id="sc-r-reveal"><Icon name="Eye" size={18} />{s.revealAll}</button>
       <button class="btn ghost" type="button" id="sc-r-make"><Icon name="PenLine" size={18} />{s.makeOwn}</button>
+      {
+        s.cardPack && (
+          <a class="btn ghost" id="sc-r-card-pack" href={localePath(locale, '/custom-card-pack/')} hidden>
+            <Icon name="PackageOpen" size={18} />
+            {s.cardPack}
+          </a>
+        )
+      }
     </div>
     <p class="hint sc-r-prize" id="sc-r-prize" hidden>{s.prizeRecipientNote}</p>
     <p class="visually-hidden" id="sc-r-live" aria-live="polite"></p>
@@ -266,6 +275,7 @@ const occasion = isOccasion(variant) ? variant : DEFAULT_OCCASION;
   const rHint = $('#sc-r-hint', root);
   const rReveal = $<HTMLButtonElement>('#sc-r-reveal', root);
   const rMake = $<HTMLButtonElement>('#sc-r-make', root);
+  const rPack = root.querySelector<HTMLElement>('#sc-r-card-pack');
   const rPrize = $('#sc-r-prize', root);
   const rLive = $('#sc-r-live', root);
 
@@ -280,6 +290,7 @@ const occasion = isOccasion(variant) ? variant : DEFAULT_OCCASION;
     rReveal.hidden = true;
     rHint.hidden = true;
     rMake.classList.replace('ghost', 'primary');
+    if (rPack) rPack.hidden = false;
     rLive.textContent = t(s.revealed, { text: view.text });
   });
 
@@ -290,6 +301,7 @@ const occasion = isOccasion(variant) ? variant : DEFAULT_OCCASION;
     rReveal.hidden = false;
     rHint.hidden = false;
     rMake.classList.replace('primary', 'ghost');
+    if (rPack) rPack.hidden = true;
     rPrize.hidden = card.prizes.length === 0;
     rLive.textContent = '';
     if (quick) receivedUse = useFromUrl(location.pathname, location.search) ?? guessUse(card, USE_TITLES);

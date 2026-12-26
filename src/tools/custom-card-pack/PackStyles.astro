@@ -1,0 +1,23 @@
+---
+// The wrapper and card design picker; the previews are drawn by the tool's script.
+import { PACK_STYLES } from '../youtuber-gacha/art';
+import type { Strings } from './i18n';
+
+interface Props {
+  s: Strings;
+}
+const { s } = Astro.props;
+---
+
+<h3 class="cp-style-title">{s.styleLabel}</h3>
+<div class="cp-styles" role="radiogroup" aria-label={s.styleLabel}>
+  {
+    PACK_STYLES.map((_, i) => (
+      <label class="cp-style">
+        <input type="radio" name="cp-style" value={i} checked={i === 0} />
+        <canvas class="cp-style-preview" data-style={i} width="240" height="180" aria-hidden="true" />
+        <span>{s.styleNames[i]}</span>
+      </label>
+    ))
+  }
+</div>

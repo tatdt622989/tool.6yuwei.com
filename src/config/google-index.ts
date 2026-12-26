@@ -26,6 +26,7 @@ export const GOOGLE_INDEX: readonly string[] = [
   '/birthday-candles/',
   '/prize-draw/',
   '/custom-card-pack/',
+  '/en/custom-card-pack/',
   '/reaction-test/',
   '/ichiban-kuji/',
   '/ja/ichiban-kuji/',
