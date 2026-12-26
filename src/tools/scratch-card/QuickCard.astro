@@ -65,6 +65,7 @@ const [before, after] = s.client.fromLine.split('{name}');
         </button>
         <p class="sc-send-status" id="sc-send-status" role="status">{q.free}</p>
         <input id="sc-send-link" type="text" readonly spellcheck="false" aria-label={s.linkLabel} hidden />
+        <a class="sc-cake" id="sc-cake" href={toolPath('birthday-candles', locale)} hidden>{q.cake}</a>
       </div>
     </div>
   </div>
@@ -277,6 +278,14 @@ const [before, after] = s.client.fromLine.split('{name}');
   #sc-send-link {
     font-family: var(--mono);
     font-size: 16px;
+  }
+  .sc-cake {
+    padding: 6px 4px;
+    font-size: 15px;
+    font-weight: 600;
+    text-align: center;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
   }
   /* Copied: dark green with white text, never green on the button's coral. */
   .sc-send-bar .btn.primary.is-done,

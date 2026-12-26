@@ -1,0 +1,590 @@
+---
+// The stage: the cake, its headline, the microphone and tap controls, the message and what follows it.
+// zh-TW and ja show it next to a form; en and es are changed right on it (ids ending in -name).
+// The script behind it is stage.ts.
+import { localePath, type Locale } from '../../i18n/locales';
+import Icon from '../../components/Icon.astro';
+import { toolPath } from '../registry-core';
+import { usePath } from '../scratch-card/logic';
+import { CAKE, headlineParts } from './logic';
+import type { Strings } from './i18n';
+
+interface Props {
+  locale: Locale;
+  s: Strings;
+}
+const { locale, s } = Astro.props;
+const q = s.client.quick;
+const viewBox = `0 ${CAKE.viewTop} ${CAKE.width} ${CAKE.viewBottom - CAKE.viewTop}`;
+const title = headlineParts({ name: '', age: null }, s.client.headline, String, true);
+const [before = '', after = ''] = s.client.sign.split('{from}');
+const sign = { before, after };
+---
+
+<section class="bc-stage" id="bc-stage" data-phase="lit" aria-labelledby="bc-title">
+  <canvas class="bc-confetti" id="bc-confetti" aria-hidden="true"></canvas>
+  <p class="bc-from" id="bc-from">{s.client.fromNone}</p>
+  {
+    q ? (
+      <h2 class="bc-title" id="bc-title"><span id="bc-title-before">{title.before}</span><span id="bc-title-name" /><span id="bc-title-after">{title.after}</span></h2>
+    ) : (
+      <h2 class="bc-title" id="bc-title">{s.client.headline.plain}</h2>
+    )
+  }
+  <svg class="bc-cake" id="bc-cake" viewBox={viewBox} role="img" aria-label={s.cakeAria}></svg>
+
+  {
+    q && (
+      <div class="bc-fallback" id="bc-fallback" role="alert" hidden>
+        <p class="bc-fallback-hint">{q.fallbackHint}</p>
+        <p class="bc-fallback-text" id="bc-fallback-text" />
+        <button class="btn" type="button" id="bc-fallback-btn">
+          <Icon name="Pointer" size={18} />
+          <span>{s.quickBlow}</span>
+        </button>
+      </div>
+    )
+  }
+
+  <div class="bc-controls" id="bc-controls">
+    {q?.wish && <p class="bc-wish" id="bc-wish">{q.wish}</p>}
+    <p class="bc-prompt" id="bc-prompt" aria-live="polite">{s.client.wish}</p>
+    <div class="bc-meter" id="bc-meter" hidden>
+      <span class="bc-meter-label">{s.meterLabel}</span>
+      <span class="bc-meter-track"><span class="bc-meter-fill" id="bc-meter-fill"></span></span>
+    </div>
+    <div class="bc-actions">
+      <button class="btn primary bc-mic" type="button" id="bc-mic">
+        <Icon name="Mic" size={18} />
+        <span id="bc-mic-label">{s.client.micStart}</span>
+      </button>
+      <button class="btn bc-quick" type="button" id="bc-quick">
+        <Icon name="Pointer" size={18} />
+        <span>{s.quickBlow}</span>
+      </button>
+    </div>
+    <p class="bc-note" id="bc-note">{s.tapHint}</p>
+    <p class="bc-error" id="bc-mic-error" role="alert" hidden></p>
+  </div>
+
+  <div class="bc-card" id="bc-card" hidden>
+    <p class="bc-message" id="bc-message"></p>
+    {
+      q ? (
+        <p class="bc-sign" id="bc-sign">{sign.before}<span id="bc-sign-name" />{sign.after}</p>
+      ) : (
+        <p class="bc-sign" id="bc-sign"></p>
+      )
+    }
+  </div>
+
+  {
+    q && (
+      <a class="btn primary bc-next" id="bc-make" href={`${toolPath('birthday-candles', locale)}#new`} hidden>
+        <Icon name="CakeSlice" size={18} />
+        <span>{s.makeOwn}</span>
+      </a>
+    )
+  }
+
+  <div class="bc-after" id="bc-after" hidden>
+    <button class="btn" type="button" id="bc-replay">
+      <Icon name="Music" size={18} />
+      <span>{s.replay}</span>
+    </button>
+    <button class="btn" type="button" id="bc-mute">
+      <span class="bc-mute-icon" id="bc-mute-on"><Icon name="Volume2" size={18} /></span>
+      <span class="bc-mute-icon" id="bc-mute-off" hidden><Icon name="VolumeX" size={18} /></span>
+      <span id="bc-mute-label">{s.client.mute}</span>
+    </button>
+    <button class="btn" type="button" id="bc-relight">
+      <Icon name="Flame" size={18} />
+      <span>{s.relight}</span>
+    </button>
+    {
+      s.cardPack && (
+        <a class="btn bc-pack" id="bc-card-pack" href={localePath(locale, '/custom-card-pack/')}>
+          <Icon name="PackageOpen" size={18} />
+          <span>{s.cardPack}</span>
+        </a>
+      )
+    }
+  </div>
+
+  {
+    s.scratchCard && (
+      <a class="bc-more" id="bc-scratch-card" href={usePath(toolPath('scratch-card', locale), 'birthday')}>
+        {s.scratchCard}
+      </a>
+    )
+  }
+
+  <div class="bc-foot" id="bc-foot">
+    <p class="bc-privacy">{s.micPrivacy}</p>
+    {
+      !q && (
+        <button class="btn small bc-make" type="button" id="bc-make">
+          <Icon name="Pencil" size={16} />
+          <span>{s.makeOwn}</span>
+        </button>
+      )
+    }
+  </div>
+</section>
+
+<style>
+  /* ---------- Stage ---------- */
+  .bc-stage {
+    --lit: 1;
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    display: grid;
+    justify-items: center;
+    gap: 10px;
+    padding: 20px 14px 18px;
+    border-radius: var(--radius);
+    color: #fff;
+    text-align: center;
+    background: linear-gradient(180deg, var(--bc-night1, #3a1c3d), var(--bc-night2, #150a18));
+    transition: color 1s ease 0.3s;
+    /* Japanese: break lines between phrases, not inside a word like 誕生日 (Chrome; others ignore it). */
+    word-break: auto-phrase;
+  }
+  /* Candlelight on the room, then the lights coming back on. */
+  .bc-stage::before,
+  .bc-stage::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+  }
+  .bc-stage::before {
+    background: radial-gradient(60% 42% at 50% 40%, rgb(255 184 96 / 0.36), transparent 72%);
+    opacity: var(--lit);
+    transition: opacity 0.5s ease;
+  }
+  .bc-stage::after {
+    background: linear-gradient(180deg, var(--bc-day1, #fff6f8), var(--bc-day2, #ffe3ec));
+    opacity: 0;
+    transition: opacity 1.2s ease 0.3s;
+  }
+  .bc-stage[data-phase='out'] {
+    color: var(--text);
+  }
+  .bc-stage[data-phase='out']::after {
+    opacity: 1;
+  }
+  .bc-confetti {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    /* Above the cake and buttons, below the message card so it stays readable. */
+    z-index: 1;
+    pointer-events: none;
+  }
+  .bc-from {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 600;
+    opacity: 0.8;
+    overflow-wrap: anywhere;
+  }
+  .bc-title {
+    margin: 0;
+    max-width: 100%;
+    font-family: var(--display);
+    font-size: clamp(24px, 6.4vw, 34px);
+    font-weight: 800;
+    line-height: 1.25;
+    letter-spacing: -0.01em;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+  }
+  .bc-cake {
+    display: block;
+    width: 100%;
+    max-width: 440px;
+    height: auto;
+    aspect-ratio: 360 / 270;
+    margin: -4px 0 -6px;
+    overflow: visible;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  :global(.bc[data-mode='recipient']) .bc-stage:not([data-phase='out']) .bc-cake {
+    cursor: pointer;
+    touch-action: pan-y;
+  }
+
+  /* SVG parts are created by the script, so they need :global(). */
+  .bc-cake :global(.bc-flame) {
+    transition: opacity 0.35s ease;
+  }
+  .bc-cake :global(.bc-flame.is-out) {
+    opacity: 0;
+  }
+  .bc-cake :global(.bc-flicker) {
+    transform-box: fill-box;
+    transform-origin: 50% 100%;
+    animation: bc-flicker 1.3s ease-in-out infinite alternate;
+  }
+  .bc-cake :global(.bc-flame.is-out .bc-flicker) {
+    animation: bc-snuff 0.3s ease-in forwards;
+  }
+  .bc-cake :global(.bc-glow) {
+    animation: bc-glow 1.7s ease-in-out infinite alternate;
+  }
+  .bc-cake :global(.bc-ember) {
+    fill: #ff6a2a;
+    animation: bc-ember 1.6s ease-out forwards;
+  }
+  .bc-cake :global(.bc-wisp) {
+    fill: none;
+    stroke: rgb(226 228 238 / 0.7);
+    stroke-width: 2.2;
+    stroke-linecap: round;
+    transform-box: fill-box;
+    transform-origin: 50% 100%;
+    opacity: 0;
+    animation: bc-smoke 2.6s ease-out forwards;
+  }
+  .bc-cake :global(.bc-wisp-2) {
+    stroke-width: 1.6;
+    animation-delay: 0.25s;
+  }
+  @keyframes bc-flicker {
+    0% {
+      transform: scale(1, 1) skewX(0deg);
+    }
+    25% {
+      transform: scale(0.96, 1.05) skewX(-2deg);
+    }
+    50% {
+      transform: scale(1.03, 0.96) skewX(1.5deg);
+    }
+    75% {
+      transform: scale(0.97, 1.04) skewX(-1deg);
+    }
+    100% {
+      transform: scale(1.02, 0.98) skewX(2deg);
+    }
+  }
+  @keyframes bc-glow {
+    from {
+      opacity: 0.75;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  @keyframes bc-snuff {
+    to {
+      transform: scale(0.2, 0.05);
+    }
+  }
+  @keyframes bc-ember {
+    from {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+    }
+  }
+  @keyframes bc-smoke {
+    0% {
+      opacity: 0;
+      transform: translateY(0) scale(0.6, 0.4);
+    }
+    15% {
+      opacity: 0.8;
+    }
+    100% {
+      opacity: 0;
+      transform: translateY(-34px) scale(1.4, 1.2);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .bc-cake :global(.bc-flicker),
+    .bc-cake :global(.bc-glow) {
+      animation: none;
+    }
+    .bc-cake :global(.bc-wisp) {
+      animation: bc-ember 1.8s ease-out forwards;
+    }
+    .bc-stage,
+    .bc-stage::before,
+    .bc-stage::after {
+      transition-duration: 0.01s;
+      transition-delay: 0s;
+    }
+  }
+
+  /* ---------- Recipient controls ---------- */
+  .bc-controls,
+  .bc-after,
+  .bc-foot {
+    display: grid;
+    justify-items: center;
+    gap: 10px;
+    width: 100%;
+  }
+  .bc-prompt {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 700;
+    text-wrap: balance;
+  }
+  .bc-actions,
+  .bc-after {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+  }
+  .bc-mic {
+    min-height: 48px;
+    padding: 10px 22px;
+    font-size: 16px;
+    border-radius: 999px;
+    box-shadow: 0 8px 24px -10px rgb(240 82 46 / 0.8);
+  }
+  .bc-mic.is-on {
+    background: rgb(255 255 255 / 0.14);
+    border-color: rgb(255 255 255 / 0.4);
+    box-shadow: none;
+  }
+  .bc-quick {
+    min-height: 48px;
+    border-radius: 999px;
+    color: #fff;
+    background: rgb(255 255 255 / 0.1);
+    border-color: rgb(255 255 255 / 0.3);
+  }
+  .bc-quick:hover {
+    background: rgb(255 255 255 / 0.18);
+  }
+  .bc-note,
+  .bc-privacy {
+    margin: 0;
+    max-width: 46ch;
+    font-size: 13px;
+    line-height: 1.6;
+    opacity: 0.78;
+    text-wrap: pretty;
+  }
+  .bc-error {
+    margin: 0;
+    max-width: 46ch;
+    padding: 8px 12px;
+    font-size: 14px;
+    border-radius: var(--radius-sm);
+    color: #ffe2e0;
+    background: rgb(224 54 78 / 0.28);
+  }
+  .bc-meter {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: min(100%, 300px);
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .bc-meter-track {
+    flex: 1;
+    height: 8px;
+    border-radius: 999px;
+    background: rgb(255 255 255 / 0.16);
+    overflow: hidden;
+  }
+  .bc-meter-fill {
+    display: block;
+    height: 100%;
+    background: rgb(255 255 255 / 0.65);
+    transform: scaleX(0);
+    transform-origin: left center;
+  }
+  .bc-meter.is-blowing .bc-meter-fill {
+    background: #ffc46b;
+  }
+  .bc-foot {
+    gap: 8px;
+    padding-top: 4px;
+  }
+  .bc-make {
+    color: inherit;
+    background: transparent;
+    border-color: rgb(255 255 255 / 0.3);
+  }
+  .bc-make:hover {
+    background: rgb(255 255 255 / 0.12);
+  }
+  .bc-stage[data-phase='out'] .bc-make {
+    border-color: var(--border-strong);
+  }
+  .bc-stage[data-phase='out'] .bc-make:hover {
+    background: var(--surface-2);
+  }
+  .bc-after .btn {
+    border-radius: 999px;
+  }
+  .bc-mute-icon {
+    display: inline-flex;
+  }
+  /* Only on the result: once every candle is out. */
+  .bc-more {
+    display: none;
+    padding: 6px 4px;
+    font-size: 15px;
+    font-weight: 600;
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  :global(.bc:not([data-mode='maker'])) .bc-stage[data-phase='out'] .bc-more {
+    display: block;
+  }
+
+  /* Whoever is still making a cake sends that one first. */
+  :global(.bc[data-mode='maker']) .bc-pack {
+    display: none;
+  }
+
+  /* ---------- Message card ---------- */
+  .bc-card {
+    position: relative;
+    z-index: 2;
+    width: min(100%, 520px);
+    margin-top: 2px;
+    padding: 18px 20px 14px;
+    color: var(--text);
+    text-align: start;
+    background: #fff;
+    border-radius: var(--radius);
+    box-shadow: 0 12px 32px -16px rgb(20 20 25 / 0.45);
+  }
+  :global(.bc[data-mode='recipient']) .bc-card {
+    animation: bc-card-in 0.7s ease-out both;
+  }
+  @keyframes bc-card-in {
+    from {
+      opacity: 0;
+      transform: translateY(12px) scale(0.97);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :global(.bc[data-mode='recipient']) .bc-card {
+      animation: none;
+    }
+  }
+  .bc-message {
+    margin: 0;
+    font-size: 17px;
+    line-height: 1.8;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    /* The sender's own text: fill the lines rather than breaking by phrase. */
+    word-break: normal;
+  }
+  .bc-sign {
+    margin: 8px 0 0;
+    font-weight: 700;
+    text-align: end;
+    color: var(--text-2);
+    overflow-wrap: anywhere;
+  }
+  .bc-message[hidden] + .bc-sign {
+    margin-top: 0;
+  }
+
+  /* ---------- en, es ---------- */
+  .bc-wish {
+    margin: 0;
+    font-family: var(--display);
+    font-size: 24px;
+    font-weight: 800;
+    line-height: 1.2;
+  }
+  .bc-stage[data-started] .bc-wish {
+    display: none;
+  }
+  .bc-fallback {
+    scroll-margin-bottom: 12px;
+    display: grid;
+    justify-items: center;
+    gap: 6px;
+    width: min(100%, 440px);
+    padding: 12px 14px 14px;
+    color: var(--text);
+    background: #fff;
+    border-radius: var(--radius-sm);
+  }
+  .bc-fallback p {
+    margin: 0;
+    text-wrap: pretty;
+  }
+  .bc-fallback-hint {
+    font-size: 16px;
+    font-weight: 700;
+  }
+  .bc-fallback-text {
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--text-2);
+  }
+  .bc-fallback .btn {
+    min-height: 44px;
+    margin-top: 4px;
+  }
+  .bc-next {
+    min-height: 48px;
+    padding: 10px 22px;
+    font-size: 16px;
+    border-radius: 999px;
+  }
+  .bc-next:hover {
+    text-decoration: none;
+  }
+  .bc-fallback[hidden],
+  .bc-next[hidden] {
+    display: none;
+  }
+
+  /* Words that can be changed on the cake (added by editable.ts). */
+  .bc-stage :global(.sc-edit[contenteditable]) {
+    display: inline-block;
+    min-width: 2ch;
+    max-width: 100%;
+    margin: 0 -3px;
+    padding: 0 4px;
+    border-radius: 6px;
+    cursor: text;
+    white-space: pre-wrap;
+    text-decoration: underline dashed color-mix(in oklab, currentColor 55%, transparent) 1.5px;
+    text-underline-offset: 0.22em;
+  }
+  /* A longer text gets a dashed frame instead of a line under every row. */
+  .bc-message:global(.sc-edit[contenteditable]) {
+    display: block;
+    margin: 0;
+    padding: 6px 8px;
+    text-decoration: none;
+    box-shadow: none;
+    border: 1.5px dashed var(--border-strong);
+  }
+  .bc-stage :global(.sc-edit[contenteditable]:hover) {
+    background: color-mix(in oklab, currentColor 9%, transparent);
+  }
+  .bc-stage :global(.sc-edit[contenteditable]:focus) {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+    text-decoration: none;
+  }
+  .bc-stage :global(.sc-edit[contenteditable]:empty::before) {
+    content: attr(data-placeholder);
+    opacity: 0.8;
+  }
+</style>

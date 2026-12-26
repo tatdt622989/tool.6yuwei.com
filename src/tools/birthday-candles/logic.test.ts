@@ -1,38 +1,56 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import i18n, { type QuickStrings } from './i18n';
 import {
   BASS,
   CAKE,
+  CANDLE_IDS,
   DEFAULT_TUNING,
+  FACE_SIZE,
+  FACE_TONES,
   IDLE_BLOW,
   LIMITS,
+  MAX_ZOOM,
   MELODY,
+  NO_WAIT,
+  STEPS,
   THEME_IDS,
   blowOrder,
   blowSeconds,
   blowStrength,
   candlePlan,
   cleanText,
+  createSender,
+  cropSquare,
   decodeHash,
   encodeCard,
+  faceTones,
   flameCount,
   fromBase64Url,
   headline,
+  headlineParts,
   hitCandle,
+  isOwnDraft,
   layoutCandles,
   median,
   midiToHz,
   normalizeCard,
   ordinal,
+  packFace,
   parseAge,
   rmsDb,
   schedule,
   shareUrl,
   spectrumFeatures,
   stepBlow,
+  stepCounter,
+  stepQuiet,
   sweepCandles,
   toBase64Url,
+  tooQuiet,
   totalBeats,
   tuningFor,
+  unpackFace,
+  whatsappUrl,
   type BlowState,
   type Card,
   type Features,
@@ -486,6 +504,38 @@ describe('blow detector', () => {
   });
 });
 
+describe('soft or silent blowing', () => {
+  const FRAME = 20;
+  const listen = (levelDb: number, floorDb: number, ms: number, blowing = false) => {
+    let q = NO_WAIT;
+    for (let t = 0; t < ms; t += FRAME) q = stepQuiet(q, levelDb, floorDb, blowing, FRAME);
+    return q;
+  };
+
+  it('offers tapping after 0.6 s of a sound over the room that does not count', () => {
+    expect(tooQuiet(listen(-45, -60, 580))).toBe(false);
+    expect(tooQuiet(listen(-45, -60, 600))).toBe(true);
+  });
+
+  it('takes 6 dB over the room as a sound, not less', () => {
+    expect(tooQuiet(listen(-54, -60, 1000))).toBe(false);
+    expect(tooQuiet(listen(-53.9, -60, 1000))).toBe(true);
+  });
+
+  it('offers it after 4 s of nothing, also while the room level is unknown', () => {
+    expect(tooQuiet(listen(-60, -60, 3980))).toBe(false);
+    expect(tooQuiet(listen(-60, -60, 4000))).toBe(true);
+    expect(listen(-20, Number.NaN, 1000).faintMs).toBe(0);
+  });
+
+  it('starts over when a breath counts, and short sounds fade', () => {
+    expect(stepQuiet({ waitMs: 3990, faintMs: 590 }, -10, -60, true, FRAME)).toEqual(NO_WAIT);
+    expect(stepQuiet({ waitMs: 0, faintMs: 300 }, -60, -60, false, 100).faintMs).toBe(200);
+    // A stalled frame counts as 100 ms at most.
+    expect(stepQuiet(NO_WAIT, -45, -60, false, 9000)).toEqual({ waitMs: 100, faintMs: 100 });
+  });
+});
+
 describe('Happy Birthday melody', () => {
   it('has the 25 notes of the tune in 3/4 with a one-beat pick-up', () => {
     expect(MELODY).toHaveLength(25);
@@ -517,5 +567,249 @@ describe('Happy Birthday melody', () => {
     for (let i = 1; i < notes.length; i++) expect(notes[i].start).toBeCloseTo(notes[i - 1].start + notes[i - 1].duration);
     const end = notes[notes.length - 1].start + notes[notes.length - 1].duration;
     expect(end).toBeCloseTo(12.5);
+  });
+});
+
+/* ---------- The ready-made cake (en, es) ---------- */
+
+const quickOf = (locale: 'en' | 'es'): QuickStrings => i18n[locale]!.client.quick!;
+
+describe('links sent before the candle looks and portraits', () => {
+  const OLD: [string, Card][] = [
+    [
+      'c=eyJ2IjoxLCJuIjoi5bCP5a6JIiwiYSI6MzAsIm0iOiLnlJ_ml6Xlv6vmqILvvIFcbumhmOS9oOaWsOeahOS4gOatsuW5s-WuieWBpeW6t-OAgiIsImYiOiLpmL_lk7IiLCJ0IjoibWF0Y2hhIn0',
+      card(),
+    ],
+    [
+      'c=eyJ2IjoxLCJuIjoiU2FtIiwiYSI6MjEsIm0iOiJIYXBweSBiaXJ0aGRheSwgU2FtIVxuU2VlIHlvdSBGcmlkYXkuIiwiZiI6IkFsZXgiLCJ0IjoiY2hvY29sYXRlIn0',
+      { name: 'Sam', age: 21, message: 'Happy birthday, Sam!\nSee you Friday.', from: 'Alex', theme: 'chocolate' },
+    ],
+    [
+      'c=eyJ2IjoxLCJuIjoi44GV44GP44KJIiwiYSI6NywibSI6IuOBiuiqleeUn-aXpeOBiuOCgeOBp-OBqOOBhu-8gSIsImYiOiLjgobjgYbjgY0iLCJ0IjoiYmx1ZWJlcnJ5In0',
+      { name: 'さくら', age: 7, message: 'お誕生日おめでとう！', from: 'ゆうき', theme: 'blueberry' },
+    ],
+  ];
+  it('still open in Chinese, English and Japanese, and the same cake still gives the same link', () => {
+    for (const [hash, c] of OLD) {
+      expect(decodeHash(`#${hash}`)).toEqual({ status: 'ok', card: c });
+      expect(encodeCard(c)).toBe(hash);
+      expect(encodeCard({ ...c, candle: 'striped' })).toBe(hash);
+    }
+  });
+});
+
+describe('Spanish letters in a link', () => {
+  const c = normalizeCard({ name: 'María José', message: '¡Feliz cumpleaños, ñaño! ¿Qué tal?' });
+  it('come back as typed from the en and es pages', () => {
+    for (const locale of ['en', 'es']) {
+      const url = shareUrl(`https://tool.6yuwei.com/${locale}/birthday-candles/`, c);
+      // Nothing a chat app could cut the link at.
+      expect(url).toMatch(/^[A-Za-z0-9:/.#=_-]+$/);
+      const back = decodeHash(new URL(url).hash);
+      expect(back).toEqual({ status: 'ok', card: c });
+      expect(back.status === 'ok' && back.card.name).toBe('María José');
+      expect(back.status === 'ok' && back.card.message).toBe('¡Feliz cumpleaños, ñaño! ¿Qué tal?');
+      // The whole message survives WhatsApp's address too.
+      const wa = whatsappUrl('Te hice un pastel. ¡Ábrelo!', url);
+      expect(wa.startsWith('https://wa.me/?text=')).toBe(true);
+      expect(new URL(wa).searchParams.get('text')).toBe(`Te hice un pastel. ¡Ábrelo! ${url}`);
+      expect(new URL(wa).hash).toBe('');
+    }
+  });
+});
+
+describe('candle looks and portraits', () => {
+  const tones = Uint8Array.from({ length: FACE_SIZE * FACE_SIZE }, (_, i) => (i * 7 + (i >> 5)) % FACE_TONES);
+  const face = packFace(tones);
+
+  it('packs 40 × 40 cells of four shades into 534 characters', () => {
+    expect(tones).toHaveLength(1600);
+    expect(face).toHaveLength(534);
+    expect(unpackFace(face)).toEqual(tones);
+    expect(unpackFace(face.slice(1))).toBeNull();
+    expect(unpackFace(`${face}A`)).toBeNull();
+    expect(unpackFace(`${face.slice(0, -1)}!`)).toBeNull();
+  });
+
+  it('travel in the link, and nonsense is dropped', () => {
+    for (const candle of CANDLE_IDS) {
+      const back = decodeHash(encodeCard(card({ candle, face })));
+      expect(back).toEqual({ status: 'ok', card: normalizeCard(card({ candle, face })) });
+      expect(back.status === 'ok' && back.card.face).toBe(face);
+      expect(back.status === 'ok' && back.card.candle).toBe(candle === 'striped' ? undefined : candle);
+    }
+    expect(decodeHash(`#c=${b64json({ v: 1, t: 'matcha', k: 'neon', p: 'AAAA' })}`)).toEqual({
+      status: 'ok',
+      card: { name: '', age: null, message: '', from: '', theme: 'matcha' },
+    });
+  });
+
+  it('keeps the largest card with a portrait under the decode limit', () => {
+    const rare = String.fromCodePoint(0x20bb7);
+    const big = card({ name: rare.repeat(30), from: rare.repeat(30), message: rare.repeat(300), age: 120, candle: 'pastel', face });
+    const encoded = encodeCard(big);
+    expect(encoded.length - 2).toBeLessThan(LIMITS.hash);
+    expect(decodeHash(encoded)).toEqual({ status: 'ok', card: big });
+  });
+
+  it('turns brightness into four shades, darkest = 3, whatever the exposure', () => {
+    const ramp = (from: number, to: number) => Array.from({ length: 1600 }, (_, i) => from + ((to - from) * (i % FACE_SIZE)) / (FACE_SIZE - 1));
+    for (const [from, to] of [[0, 255], [90, 150]]) {
+      const out = faceTones(ramp(from, to));
+      expect(new Set(out)).toEqual(new Set([0, 1, 2, 3]));
+      expect(out[20 * FACE_SIZE]).toBe(3);
+      expect(out[21 * FACE_SIZE - 1]).toBe(0);
+    }
+    const flat = faceTones(new Array(1600).fill(128));
+    expect(flat).toHaveLength(1600);
+    expect(new Set(flat).size).toBeLessThanOrEqual(2);
+  });
+});
+
+describe('cropping the photo', () => {
+  it('takes the largest square at zoom 1 and never leaves the photo', () => {
+    expect(cropSquare(400, 300, { zoom: 1, x: 0.5, y: 0.5 })).toEqual({ left: 50, top: 0, size: 300, framing: { zoom: 1, x: 0.5, y: 0.5 } });
+    expect(cropSquare(400, 300, { zoom: 1, x: -5, y: 0 })).toMatchObject({ left: 0, top: 0, size: 300 });
+    expect(cropSquare(400, 300, { zoom: 2, x: 9, y: 9 })).toMatchObject({ left: 250, top: 150, size: 150 });
+    // The centre comes back inside, so dragging the other way moves the photo at once.
+    expect(cropSquare(400, 300, { zoom: 2, x: 9, y: 9 }).framing).toEqual({ zoom: 2, x: 325 / 400, y: 225 / 300 });
+  });
+  it('limits the zoom to 1–4', () => {
+    expect(MAX_ZOOM).toBe(4);
+    expect(cropSquare(400, 400, { zoom: 99, x: 0.5, y: 0.5 }).size).toBe(100);
+    expect(cropSquare(400, 400, { zoom: 0, x: 0.5, y: 0.5 }).size).toBe(400);
+    expect(cropSquare(400, 400, { zoom: Number.NaN, x: 0.5, y: 0.5 }).size).toBe(400);
+  });
+});
+
+describe('headline cut around the name', () => {
+  const join = (p: { before: string; name: string; after: string }) => p.before + p.name + p.after;
+  it('reads the same as the whole headline in every language', () => {
+    for (const { client } of Object.values(i18n)) {
+      const ord = (n: number) => ordinal(n, client.ordinal, 'en-US');
+      for (const name of ['', 'María José', '{age}'])
+        for (const age of [null, 15]) {
+          expect(join(headlineParts({ name, age }, client.headline, ord))).toBe(headline({ name, age }, client.headline, ord));
+        }
+    }
+  });
+  it('keeps a place for a name that is still empty', () => {
+    const { headline: tpl } = i18n.es!.client;
+    expect(headlineParts({ name: '', age: null }, tpl, String, true)).toEqual({ before: '¡Feliz cumpleaños, ', name: '', after: '!' });
+    expect(headlineParts({ name: '', age: null }, tpl, String)).toEqual({ before: '¡Feliz cumpleaños!', name: '', after: '' });
+  });
+});
+
+describe('sending', () => {
+  const data = { title: 't', text: 'x', url: 'https://tool.6yuwei.com/es/birthday-candles/#c=abc' };
+  const abort = () => new DOMException('closed', 'AbortError');
+
+  it('shares when the device can, without touching the clipboard', async () => {
+    const share = vi.fn(async () => {});
+    const copy = vi.fn(async () => true);
+    expect(await createSender({ share, copy }).send(data)).toBe('shared');
+    expect(share).toHaveBeenCalledWith(data);
+    expect(copy).not.toHaveBeenCalled();
+  });
+
+  it('copies the full link without a share menu', async () => {
+    const copy = vi.fn(async () => true);
+    expect(await createSender({ copy }).send(data)).toBe('copied');
+    expect(copy).toHaveBeenCalledExactlyOnceWith(data.url);
+  });
+
+  it('ignores presses while the share menu is open, then copies when it is closed', async () => {
+    let close = (_: unknown) => {};
+    const share = vi.fn(() => new Promise<void>((_, reject) => (close = reject)));
+    const copy = vi.fn(async () => true);
+    const sender = createSender({ share, copy });
+    const first = sender.send(data);
+    expect(sender.busy).toBe(true);
+    expect(await sender.send(data)).toBe('busy');
+    expect(await sender.send(data)).toBe('busy');
+    expect(share).toHaveBeenCalledTimes(1);
+    expect(copy).not.toHaveBeenCalled();
+    close(abort());
+    expect(await first).toBe('copied');
+    expect(copy).toHaveBeenCalledExactlyOnceWith(data.url);
+    expect(sender.busy).toBe(false);
+    void sender.send(data);
+    expect(share).toHaveBeenCalledTimes(2);
+  });
+
+  it('copies on the next press, straight away, when the browser refused the copy', async () => {
+    const share = vi.fn(() => Promise.reject(abort()));
+    const copy = vi.fn(async () => true).mockRejectedValueOnce(new Error('no gesture'));
+    const sender = createSender({ share, copy });
+    expect(await sender.send(data)).toBe('copy_failed');
+    expect(await sender.send(data)).toBe('copied');
+    expect(share).toHaveBeenCalledTimes(1);
+    // Then the share menu is back.
+    await sender.send(data);
+    expect(share).toHaveBeenCalledTimes(2);
+  });
+
+  it('never says copied when it was not', async () => {
+    expect(await createSender({ copy: async () => false }).send(data)).toBe('copy_failed');
+  });
+});
+
+describe('drafts', () => {
+  const blank = normalizeCard(null);
+  const samples = [quickOf('en').lines[quickOf('en').sample].text, ...quickOf('en').oldSamples];
+  it('keeps anything its owner made', () => {
+    for (const mine of [{ name: 'Sam' }, { age: 5 }, { from: 'Alex' }, { message: 'My words' }, { theme: 'matcha' }, { candle: 'gold' }] as const)
+      expect(isOwnDraft(normalizeCard({ message: samples[0], ...mine }), samples)).toBe(true);
+  });
+  it('does not take an untouched sample for one, today or from the old page', () => {
+    expect(samples).toContain('Happy birthday! Wishing you a year full of good days, good news and good company.');
+    for (const message of ['', ...samples]) expect(isOwnDraft({ ...blank, message }, samples)).toBe(false);
+  });
+});
+
+describe('usage steps', () => {
+  it('sends each of the four steps once, and nothing but its name', () => {
+    const send = vi.fn();
+    const step = stepCounter(send);
+    expect(STEPS).toEqual(['open', 'edit', 'blow', 'link']);
+    for (const s of [...STEPS, ...STEPS]) step(s);
+    expect(send.mock.calls).toEqual([[{ step: 'open' }], [{ step: 'edit' }], [{ step: 'blow' }], [{ step: 'link' }]]);
+  });
+});
+
+describe('ready-made messages', () => {
+  it('has exactly six per language, the sixth for anyone in English and for a 15th birthday in Spanish', () => {
+    expect(quickOf('en').lines.map((l) => l.label)).toEqual(['Partner', 'Mom', 'Friend', 'Child', 'Coworker', 'Anyone']);
+    expect(quickOf('es').lines.map((l) => l.label)).toEqual(['Pareja', 'Mamá', 'Amistad', 'Hija o hijo', 'Trabajo', '15 años']);
+    expect(quickOf('es').lines[5].text).toMatch(/quince/i);
+    expect(new Set(['en', 'es'].flatMap((l) => quickOf(l as 'en').lines.map((x) => x.text))).size).toBe(12);
+  });
+
+  it('fits in a card unchanged, and the sample is one for anybody', () => {
+    for (const locale of ['en', 'es'] as const) {
+      const q = quickOf(locale);
+      for (const { text } of q.lines) expect(normalizeCard({ message: text }).message).toBe(text);
+      expect(q.lines[q.sample]).toBeDefined();
+    }
+    expect(quickOf('en').sample).toBe(5);
+    expect(quickOf('es').sample).toBe(2);
+  });
+
+  it('keeps the languages apart, and closes every ¡ and ¿ in Spanish', () => {
+    const all = (v: unknown): string[] => (typeof v === 'string' ? [v] : v && typeof v === 'object' ? Object.values(v).flatMap(all) : []);
+    for (const text of all(i18n.en)) expect(text).not.toMatch(/[áéíóúñ¡¿\u3040-\u9fff]/i);
+    const count = (text: string, c: string) => text.split(c).length;
+    for (const text of all(i18n.es)) {
+      expect(text).not.toMatch(/[\u3040-\u9fff]|\b(the|your|cake|birthday|link|send)\b/i);
+      expect(count(text, '¡')).toBe(count(text, '!'));
+      expect(count(text, '¿')).toBe(count(text, '?'));
+    }
+  });
+
+  it('leaves Chinese and Japanese on the form', () => {
+    for (const locale of ['zh-TW', 'ja'] as const) {
+      expect(i18n[locale]!.client.quick).toBeUndefined();
+      expect(i18n[locale]!.maker).toBeDefined();
+    }
   });
 });

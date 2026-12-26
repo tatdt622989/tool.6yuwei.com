@@ -1,7 +1,7 @@
 // Browser-only: draws the cake as SVG with DOM APIs (never innerHTML) and drives the flames,
 // smoke and embers. Geometry comes from logic.ts, colours from themes.ts.
-import { CAKE, layoutCandles, type CandlePlan, type CandleSpot, type Point, type ThemeId } from './logic';
-import { PALETTES } from './themes';
+import { CAKE, DEFAULT_CANDLE, FACE_SIZE, layoutCandles, unpackFace, type CandleId, type CandlePlan, type CandleSpot, type Point, type ThemeId } from './logic';
+import { CANDLE_COLORS, FACE_COLORS, PALETTES } from './themes';
 
 const NS = 'http://www.w3.org/2000/svg';
 type Attrs = Record<string, string | number>;
@@ -57,8 +57,8 @@ const DRIPS: [number, number][] = [
 
 let uidCounter = 0;
 
-/** Replace the SVG's content with a cake for this plan and theme. */
-export function drawCake(svg: SVGSVGElement, plan: CandlePlan, theme: ThemeId): CakeView {
+/** Replace the SVG's content with a cake for this plan and theme. `face` = a packed portrait for its front. */
+export function drawCake(svg: SVGSVGElement, plan: CandlePlan, theme: ThemeId, look: CandleId = DEFAULT_CANDLE, face?: string): CakeView {
   const p = PALETTES[theme];
   const C = CAKE;
   const uid = `bc${++uidCounter}`;
@@ -156,10 +156,15 @@ export function drawCake(svg: SVGSVGElement, plan: CandlePlan, theme: ThemeId): 
     items.push({ y, node: dollop(x, y, depth, p.deco[i % 2 === 0 ? 0 : 1] ?? p.deco[0], theme) });
   }
   for (const spot of spots) {
-    items.push({ y: spot.base, node: isDigits ? digitCandle(spot, p.candle, p.stripe, url('stripes')) : candle(spot, p.candle, url('stripes'), url('cyl')) });
+    const colors = look === 'striped' ? null : CANDLE_COLORS[look][spot.index % CANDLE_COLORS[look].length];
+    const fill = colors?.fill ?? p.candle;
+    const stripes = colors ? 'none' : url('stripes');
+    items.push({ y: spot.base, node: isDigits ? digitCandle(spot, fill, colors?.edge ?? p.stripe, stripes) : candle(spot, fill, stripes, url('cyl')) });
   }
   items.sort((a, b) => a.y - b.y);
   svg.append(...items.map((item) => item.node));
+  const tones = face ? unpackFace(face) : null;
+  if (tones) svg.append(portrait(tones));
 
   // Flames on top of everything, then the smoke layer.
   const flameLayer = el('g', { class: 'bc-flames' });
@@ -195,6 +200,33 @@ export function drawCake(svg: SVGSVGElement, plan: CandlePlan, theme: ThemeId): 
   const smoke = el('g', { class: 'bc-smoke' });
   svg.append(flameLayer, smoke);
   return { svg, spots, flames, smoke, leaning: false };
+}
+
+/** An icing plaque with the portrait, one path per shade, on the front of the cake. */
+function portrait(tones: Uint8Array): SVGElement {
+  const size = 92;
+  const pad = 5;
+  const left = CAKE.cx - size / 2;
+  const top = CAKE.viewBottom - size - 8;
+  const node = el('g', { class: 'bc-face' }, [
+    el('rect', { x: left - pad, y: top - pad + 2, width: size + 2 * pad, height: size + 2 * pad, rx: 9, fill: '#000000', opacity: 0.22 }),
+    el('rect', { x: left - pad, y: top - pad, width: size + 2 * pad, height: size + 2 * pad, rx: 9, fill: '#ffffff' }),
+  ]);
+  const cells = el('g', { transform: `translate(${left} ${top}) scale(${size / FACE_SIZE})`, 'shape-rendering': 'crispEdges' });
+  cells.append(el('rect', { width: FACE_SIZE, height: FACE_SIZE, fill: FACE_COLORS[0] }));
+  for (let tone = 1; tone < FACE_COLORS.length; tone++) {
+    let d = '';
+    for (let y = 0; y < FACE_SIZE; y++) {
+      for (let x = 0; x < FACE_SIZE; x++) {
+        const from = x;
+        while (x < FACE_SIZE && tones[y * FACE_SIZE + x] === tone) x++;
+        if (x > from) d += `M${from},${y}h${x - from}v1h${from - x}z`;
+      }
+    }
+    if (d) cells.append(el('path', { d, fill: FACE_COLORS[tone] }));
+  }
+  node.append(cells);
+  return node;
 }
 
 function dripPath(): string {
@@ -327,12 +359,17 @@ export function leanFlames(view: CakeView, lean: number, now: number, next: numb
   }
 }
 
+/** A flame that is out, without the show. */
+export function douse(flame: Flame): void {
+  flame.lit = false;
+  flame.root.classList.add('is-out');
+}
+
 /** Blow one flame out: it snuffs, the wick glows for a moment and smoke curls up. */
 export function putOut(view: CakeView, index: number): void {
   const flame = view.flames[index];
   if (!flame || !flame.lit) return;
-  flame.lit = false;
-  flame.root.classList.add('is-out');
+  douse(flame);
   const { x, top } = flame.spot;
   const size = flame.spot.digit === undefined ? flame.spot.scale : 1.2;
   const puff = el('g', { transform: `translate(${x.toFixed(1)} ${top.toFixed(1)}) scale(${size.toFixed(3)})` }, [

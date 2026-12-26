@@ -55,6 +55,11 @@
 // tool_result). item_id = what the card is for (valentine | birthday | pregnancy | …), so register item_id to break them
 // down. No title, message or name is ever sent.
 
+// birthday-candles sends candles_step once per page view for each step of someone making a cake (step = open | edit | blow |
+// link): the maker was shown, the first change, the first candle out, a link was copied or shared. Opening a cake someone
+// sent counts as none of them. Register step to compare them by tool_locale. share (method = native | copy_link |
+// whatsapp, content_type = tool_result) follows when the link went out. Nothing from the cake is ever sent.
+
 // crush-simulator sends press_run (the press started; method = single | mix | duel, items = how many things), and
 // share (content_type = teaser, method = native | copy) for the picture that asks friends to guess.
 

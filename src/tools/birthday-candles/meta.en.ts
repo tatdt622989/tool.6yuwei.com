@@ -3,71 +3,57 @@ import { defineTool } from '../types';
 export default defineTool({
   slug: 'birthday-candles',
   name: 'Blow Out Birthday Candles',
-  seoTitle: 'Blow Out Birthday Candles Online: Virtual Cake & Birthday Card',
+  seoTitle: 'Blow Out Candles Online: Virtual Birthday Cake to Send',
   description:
-    'Make a virtual birthday cake and send it as a link. They make a wish and blow into the mic to put out the candles, then get confetti, the song and your message.',
+    'Can’t be there for the birthday? Put a name and a message on an online birthday cake and send the link. They blow out the candles on their phone and your message appears.',
   category: 'party',
   icon: 'CakeSlice',
   keywords: [
     'blow out candles online',
+    'virtual birthday candles',
+    'birthday cake blow candles',
+    'online birthday cake with candles',
     'blow out birthday candles',
     'virtual birthday cake',
-    'online birthday card',
-    'virtual candles to blow out',
-    'birthday cake you can blow out',
+    'birthday cake with name and candles',
     'long distance birthday ideas',
     'free birthday ecard',
     'make a wish online',
   ],
-  intro:
-    'Send a birthday cake to someone far away: when they blow at their phone, the candles go out one by one and then your message appears.',
+  intro: 'Can’t be there for the birthday? Send a cake they can really blow out, with your message behind the candles.',
   howTo: [
-    'Enter the birthday person, their age, your message and your name, and pick a cake flavor.',
-    'Press “Copy link” or “Share” to send it. “Preview as the recipient” lets you try it first.',
-    'They open the link, make a wish, press “Blow with the microphone”, allow access and blow at the phone.',
+    'Press “Blow with the microphone” and blow, or tap the candles. A birthday message appears once they are all out.',
+    'Tap the name or the message to change it, or pick another message.',
+    'Press “Send to the birthday person” and choose a chat. If your browser has no share menu, the link is copied.',
   ],
   sections: [
     {
-      heading: 'Ideas for a long-distance birthday',
+      heading: 'A birthday on a video call',
       body: [
-        'The message stays hidden until the last candle is out, so opening it is part of the gift.',
-        'Send the link right at midnight, or open it together on a video call; if the call is on the same phone, the call app may be holding the microphone, so tap the candles instead. Everyone in a group chat can make their own cake.',
-      ],
-    },
-    {
-      heading: 'How hard and how long to blow',
-      body: [
-        'About two seconds of strong blowing puts out ten candles; a gentle breath takes longer, and a flame that almost went out recovers if you stop.',
+        'Send the link before the call and open it together. If the call runs on the same phone, it may be using the microphone. In that case, tap the candles.',
+        'To put a face on the cake, open “More options” and choose a photo. It is turned into a small icing portrait on your device, and the photo itself is never uploaded.',
       ],
     },
   ],
   faq: [
     {
       q: 'Why won’t the candles go out when I blow?',
-      a: 'Check that you pressed “Blow with the microphone” and allowed microphone access. On a phone the microphone is usually on the bottom edge, so get close and blow one long breath at it.',
+      a: 'Check that you allowed the microphone. On a phone it is usually on the bottom edge, so get close and blow one long breath at it. Tapping or swiping across the candles always works.',
     },
     {
-      q: 'Will talking or music blow out the candles?',
-      a: 'Usually not: only sound that is loud, noise-like and lasts about 0.2 seconds counts as blowing. A fan or hair dryer aimed right at the microphone can count, though.',
+      q: 'Who can see my message?',
+      a: 'Anyone who has the link. The cake is stored in the link itself and never reaches our server, so link previews in chats don’t show the name or the message either.',
     },
     {
-      q: 'Can I blow out the candles without a microphone?',
-      a: 'Yes. Tap a candle, swipe across a row to put out several at once, or press “Blow out with a button”.',
-    },
-    {
-      q: 'Is my message uploaded, and who can see it?',
-      a: 'It isn’t uploaded, but anyone with the link can read and forward it. Share it only with the birthday person or a group you trust, and leave out passwords, addresses and anything private.',
-    },
-    {
-      q: 'Why is there no sound?',
-      a: 'If the button says “Sound on”, the song is muted; press it to unmute. Turn up the volume too, since an iPhone in silent mode may not play sound from web pages.',
+      q: 'Can I change the cake after sending it?',
+      a: 'No. Every change makes a new link, so send that one. The old link keeps showing the old cake.',
     },
     {
       q: 'How many candles does the cake get?',
-      a: 'One candle per year up to age 10; from 11 the cake gets number candles, so a 30th birthday has a “3” and a “0”. Without an age the cake gets 5 candles.',
+      a: 'Five, unless you enter an age under “More options”. Then it gets one per year up to 10, and number candles from 11.',
     },
   ],
-  related: ['age-calculator', 'zodiac-finder', 'qr-code-generator', 'spin-wheel', 'mic-test', 'countdown-timer'],
+  related: ['scratch-card', 'gift-exchange', 'spin-wheel', 'age-calculator', 'countdown-timer', 'mic-test'],
   priority: 50,
-  updated: '2026-11-04',
+  updated: '2026-12-25',
 });

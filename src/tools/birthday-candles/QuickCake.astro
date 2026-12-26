@@ -1,0 +1,845 @@
+---
+// en, es: a finished cake first, already lit. Blow it out, tap the words to change them, send.
+// Age, candles, flavor and the portrait are folded away under "More options".
+import { i18nAttrs } from '../../i18n/tool';
+import type { Locale } from '../../i18n/locales';
+import Icon from '../../components/Icon.astro';
+import Stage from './Stage.astro';
+import { CANDLE_IDS, DEFAULT_CANDLE, DEFAULT_THEME, LIMITS, MAX_ZOOM, THEME_IDS } from './logic';
+import { CANDLE_COLORS, PALETTES } from './themes';
+import type { QuickStrings, Strings } from './i18n';
+
+interface Props {
+  locale: Locale;
+  s: Strings;
+  q: QuickStrings;
+}
+const { locale, s, q } = Astro.props;
+const candleSwatch = {
+  striped: `repeating-linear-gradient(135deg, #fff 0 5px, ${PALETTES.strawberry.stripe} 5px 9px)`,
+  pastel: `linear-gradient(90deg, ${CANDLE_COLORS.pastel.map((c, i, all) => `${c.fill} ${(i * 100) / all.length}% ${((i + 1) * 100) / all.length}%`).join(', ')})`,
+  gold: CANDLE_COLORS.gold[0].fill,
+};
+---
+
+<div class="tool bc" data-tool="birthday-candles" data-mode="maker" {...i18nAttrs(locale, s.client)}>
+  <script is:inline>
+    // Runs before first paint: someone who received a cake never sees the maker flash up.
+    if (location.hash.indexOf('#c=') === 0) document.currentScript.parentElement.dataset.mode = 'recipient';
+  </script>
+  <p class="notice error" id="bc-invalid" role="alert" hidden>{s.invalidLink}</p>
+  <div class="notice bcq-note" id="bc-draft-note" role="status" hidden>
+    <span id="bc-draft-text"></span>
+    <button class="btn small" type="button" id="bc-draft-btn"></button>
+  </div>
+  <div class="notice bcq-note" id="bc-preview-note" role="status" hidden>
+    <span>{q.previewNote}</span>
+    <button class="btn small" type="button" id="bc-preview-back"><Icon name="ArrowLeft" size={16} />{q.previewBack}</button>
+  </div>
+
+  <div class="bcq-layout">
+    <Stage locale={locale} s={s} />
+
+    <section class="bcq-side" id="bc-maker" aria-label={q.moreOptions.split(':')[0]}>
+      <div class="bcq-lines" id="bc-lines" role="group" aria-labelledby="bc-lines-label">
+        <span class="label" id="bc-lines-label">{q.linesLabel}</span>
+        {
+          q.lines.map((line, i) => (
+            <button class="bcq-line" type="button" data-line={i} aria-pressed={i === q.sample ? 'true' : 'false'}>
+              <span class="bcq-line-body">
+                <strong>{line.label}</strong>
+                <span>{line.text}</span>
+              </span>
+              <Icon name="Check" size={18} class="bcq-line-check" />
+            </button>
+          ))
+        }
+      </div>
+
+      <div class="bcq-send">
+        <button class="btn" type="button" id="bc-send">
+          <Icon name="Send" size={18} />
+          <span id="bc-send-label">{q.send}</span>
+        </button>
+        {
+          q.whatsapp && (
+            <button class="btn" type="button" id="bc-whatsapp">
+              <Icon name="MessageCircle" size={18} />
+              <span>{q.whatsapp}</span>
+            </button>
+          )
+        }
+        <p class="bcq-status" id="bc-send-status" role="status">{q.free}</p>
+        <input id="bc-send-link" type="text" readonly spellcheck="false" aria-label={q.linkLabel} hidden />
+      </div>
+
+      <details class="bcq-more" id="bc-more">
+        <summary>{q.moreOptions}</summary>
+        <div class="bcq-more-body">
+          <div class="field">
+            <label for="bc-age">{q.age}</label>
+            <input id="bc-age" type="number" inputmode="numeric" min={LIMITS.minAge} max={LIMITS.maxAge} step="1" aria-describedby="bc-age-hint bc-age-error" />
+            <span class="hint" id="bc-age-hint">{q.ageHint}</span>
+            <span class="bcq-error" id="bc-age-error" role="alert" hidden>{q.ageError}</span>
+          </div>
+
+          <div class="field">
+            <span class="label" id="bc-candle-label">{q.candle}</span>
+            <div class="bcq-chips" role="radiogroup" aria-labelledby="bc-candle-label">
+              {
+                CANDLE_IDS.map((id) => (
+                  <label class="bcq-chip">
+                    <input type="radio" name="bc-candle" value={id} checked={id === DEFAULT_CANDLE} />
+                    <span>
+                      <span class="bcq-swatch" style={`background:${candleSwatch[id]}`} aria-hidden="true" />
+                      {q.candles[id]}
+                    </span>
+                  </label>
+                ))
+              }
+            </div>
+          </div>
+
+          <div class="field">
+            <span class="label" id="bc-theme-label">{q.theme}</span>
+            <div class="bcq-chips" role="radiogroup" aria-labelledby="bc-theme-label">
+              {
+                THEME_IDS.map((id) => (
+                  <label class="bcq-chip">
+                    <input type="radio" name="bc-theme" value={id} checked={id === DEFAULT_THEME} />
+                    <span>
+                      <span
+                        class="bcq-swatch"
+                        style={`background:linear-gradient(180deg, ${PALETTES[id].frosting} 0 50%, ${PALETTES[id].drip} 50% 100%)`}
+                        aria-hidden="true"
+                      />
+                      {s.themes[id]}
+                    </span>
+                  </label>
+                ))
+              }
+            </div>
+          </div>
+
+          <div class="field">
+            <span class="label">{q.photo}</span>
+            <span class="hint" id="bc-photo-hint">{q.photoHint}</span>
+            <div class="bcq-frame" id="bc-photo-frame" hidden>
+              <canvas id="bc-photo-view" width="40" height="40" tabindex="0" role="application" aria-label={q.photoFrameAria}></canvas>
+              <div class="field">
+                <span class="hint">{q.photoFrameHint}</span>
+                <label for="bc-photo-zoom">{q.photoZoom}</label>
+                <input id="bc-photo-zoom" type="range" min="1" max={MAX_ZOOM} step="0.05" value="1" />
+              </div>
+            </div>
+            <div class="row bcq-photo-actions">
+              <input class="visually-hidden" id="bc-photo" type="file" accept="image/*" aria-describedby="bc-photo-hint" />
+              <label class="btn" for="bc-photo"><Icon name="ImagePlus" size={18} /><span id="bc-photo-label">{q.photoPick}</span></label>
+              <button class="btn" type="button" id="bc-photo-remove" hidden><Icon name="Trash2" size={18} />{q.photoRemove}</button>
+            </div>
+            <span class="bcq-error" id="bc-photo-error" role="alert" hidden>{q.photoError}</span>
+          </div>
+
+          <button class="btn" type="button" id="bc-preview"><Icon name="Eye" size={18} />{q.preview}</button>
+
+          <div class="field">
+            <label for="bc-link">{q.linkLabel}</label>
+            <input id="bc-link" type="text" readonly spellcheck="false" />
+            <span class="hint">{q.linkPrivacy}</span>
+          </div>
+        </div>
+      </details>
+    </section>
+  </div>
+</div>
+
+<script>
+  import { $, $$, copyText, debounce, loadPref, savePref } from '../../lib/client';
+  import { track as trackEvent } from '../../lib/analytics';
+  import { readI18n } from '../../i18n/client';
+  import { LOCALE_INFO } from '../../i18n/locales';
+  import { EditableText } from '../scratch-card/editable';
+  import type { QuickStrings, Strings } from './i18n';
+  import {
+    DEFAULT_CANDLE,
+    LIMITS,
+    createSender,
+    cropSquare,
+    decodeHash,
+    isOwnDraft,
+    normalizeCard,
+    packFace,
+    parseAge,
+    shareUrl,
+    stepCounter,
+    whatsappUrl,
+    type Card,
+    type Framing,
+  } from './logic';
+  import { loadPhoto, paintTones, photoTones, type Photo } from './photo';
+  import { createStage } from './stage';
+
+  type Mode = 'maker' | 'recipient' | 'preview';
+
+  const root = $('[data-tool="birthday-candles"]');
+  const { locale, s } = readI18n<Strings['client']>(root);
+  const q = s.quick as QuickStrings;
+  /** Same key as the form this page used to have, so cakes started there are still found. */
+  const DRAFT_KEY = `birthday-candles:draft:${locale}`;
+  /** One cake set aside when a new one was started. */
+  const KEPT_KEY = `birthday-candles:kept:${locale}`;
+  /** Fragment of the "make one" link: a new cake, whatever is stored. */
+  const NEW_HASH = '#new';
+  const PAGE_URL = location.origin + location.pathname;
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const scroll = { behavior: reducedMotion.matches ? 'auto' : 'smooth' } as const;
+
+  const invalidEl = $('#bc-invalid', root);
+  const draftNote = $('#bc-draft-note', root);
+  const draftText = $('#bc-draft-text', root);
+  const draftBtn = $<HTMLButtonElement>('#bc-draft-btn', root);
+  const previewNote = $('#bc-preview-note', root);
+  const cardEl = $('#bc-card', root);
+  const promptEl = $('#bc-prompt', root);
+  const makeLink = $('#bc-make', root);
+  const lineButtons = $$<HTMLButtonElement>('[data-line]', root);
+  const sendBtn = $<HTMLButtonElement>('#bc-send', root);
+  const sendLabel = $('#bc-send-label', root);
+  const statusEl = $('#bc-send-status', root);
+  const sendLink = $<HTMLInputElement>('#bc-send-link', root);
+  const whatsappBtn = root.querySelector<HTMLButtonElement>('#bc-whatsapp');
+  const ageIn = $<HTMLInputElement>('#bc-age', root);
+  const ageError = $('#bc-age-error', root);
+  const candleRadios = $$<HTMLInputElement>('input[name="bc-candle"]', root);
+  const themeRadios = $$<HTMLInputElement>('input[name="bc-theme"]', root);
+  const photoIn = $<HTMLInputElement>('#bc-photo', root);
+  const photoLabel = $('#bc-photo-label', root);
+  const photoRemove = $<HTMLButtonElement>('#bc-photo-remove', root);
+  const photoError = $('#bc-photo-error', root);
+  const photoFrame = $('#bc-photo-frame', root);
+  const photoView = $<HTMLCanvasElement>('#bc-photo-view', root);
+  const photoZoom = $<HTMLInputElement>('#bc-photo-zoom', root);
+  const linkIn = $<HTMLInputElement>('#bc-link', root);
+
+  const sampleCard = () => normalizeCard({ message: q.lines[q.sample].text });
+  const samples = [q.lines[q.sample].text, ...q.oldSamples];
+
+  let mode: Mode = 'maker';
+  let draft: Card = sampleCard();
+  let draftLoaded = false;
+  /** The message is on the cake to be changed: after the first blow-out, or once words were picked or restored. */
+  let ready = false;
+  let routedHash: string | null = null;
+
+  const step = stepCounter((params) => trackEvent('candles_step', params));
+  const stage = createStage({
+    root,
+    s,
+    intl: LOCALE_INFO[locale].intl,
+    canBlow: () => true,
+    showCard: (revealed) => revealed || (mode === 'maker' && ready),
+    editing: () => mode === 'maker',
+    onBlow: () => mode !== 'recipient' && step('blow'),
+    onReveal: () => {
+      if (mode === 'maker') setReady();
+      else makeLink.hidden = mode !== 'recipient';
+    },
+  });
+
+  /* ---------- Changing the cake ---------- */
+  function setReady() {
+    ready = true;
+    root.dataset.ready = '';
+    sendBtn.classList.add('primary');
+    if ($('#bc-stage', root).dataset.phase === 'out') promptEl.textContent = q.editHint;
+    stage.updateCard();
+  }
+
+  const storeDraft = debounce(() => savePref(DRAFT_KEY, draft), 250);
+
+  /** Shows the draft on the cake, in the options and in the link. */
+  function show() {
+    stage.render(draft);
+    linkIn.value = shareUrl(PAGE_URL, draft);
+    if (!sendLink.hidden) sendLink.value = linkIn.value;
+    for (const btn of lineButtons) btn.setAttribute('aria-pressed', String(q.lines[Number(btn.dataset.line)].text === draft.message));
+    for (const radio of candleRadios) radio.checked = radio.value === (draft.candle ?? DEFAULT_CANDLE);
+    for (const radio of themeRadios) radio.checked = radio.value === draft.theme;
+    if (document.activeElement !== ageIn) {
+      ageIn.value = draft.age === null ? '' : String(draft.age);
+      ageError.hidden = true;
+      ageIn.removeAttribute('aria-invalid');
+    }
+    photoRemove.hidden = !draft.face;
+    photoLabel.textContent = draft.face ? q.photoChange : q.photoPick;
+  }
+
+  function change(patch: Partial<Card>) {
+    draft = normalizeCard({ ...draft, ...patch });
+    show();
+    storeDraft();
+    step('edit');
+  }
+
+  const editable = (el: HTMLElement, key: 'name' | 'message' | 'from', label: string, placeholder: string, maxLines = 1) =>
+    new EditableText(el, {
+      label,
+      placeholder,
+      max: LIMITS[key],
+      maxLines,
+      onInput: (text) => change({ [key]: text }),
+      // The text as it goes into the link, once the caret has left it.
+      onBlur: () => (el.textContent = draft[key]),
+    });
+  const texts = [
+    editable($('#bc-title-name', root), 'name', q.nameAria, q.nameEmpty),
+    editable($('#bc-message', root), 'message', q.messageAria, q.messageEmpty, LIMITS.messageLines),
+    editable($('#bc-sign-name', root), 'from', q.fromAria, q.fromEmpty),
+  ];
+  const [nameText, messageText, fromText] = texts;
+  // The rest of the headline, the signature and the card belong to their text for anyone tapping them.
+  const area = (el: HTMLElement, text: EditableText) =>
+    el.addEventListener('click', (e) => {
+      if (mode === 'maker' && !text.el.contains(e.target as Node)) text.focus();
+    });
+  area($('#bc-title', root), nameText);
+  area($('#bc-sign', root), fromText);
+  cardEl.addEventListener('click', (e) => e.target === cardEl && mode === 'maker' && messageText.focus());
+
+  /** Safari keeps the caret in a text when a button is tapped. */
+  function endEdit() {
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && active.isContentEditable && root.contains(active)) active.blur();
+  }
+
+  for (const btn of lineButtons) {
+    btn.addEventListener('click', () => {
+      endEdit();
+      change({ message: q.lines[Number(btn.dataset.line)].text });
+      setReady();
+      const box = cardEl.getBoundingClientRect();
+      if (box.top < 0 || box.bottom > window.innerHeight) cardEl.scrollIntoView({ block: 'center', ...scroll });
+    });
+  }
+
+  ageIn.addEventListener('input', () => {
+    const age = parseAge(ageIn.value);
+    // A half-typed or impossible number is "" to the browser, but not to badInput.
+    const wrong = age === null && (ageIn.value !== '' || ageIn.validity.badInput);
+    ageError.hidden = !wrong;
+    if (wrong) return ageIn.setAttribute('aria-invalid', 'true');
+    ageIn.removeAttribute('aria-invalid');
+    change({ age });
+  });
+  for (const radio of candleRadios) radio.addEventListener('change', () => change({ candle: radio.value as Card['candle'] }));
+  for (const radio of themeRadios) radio.addEventListener('change', () => change({ theme: radio.value as Card['theme'] }));
+
+  /* ---------- Portrait ---------- */
+  let photo: Photo | null = null;
+  let framing: Framing = { zoom: 1, x: 0.5, y: 0.5 };
+  let photoTurn = 0;
+
+  function dropPhoto() {
+    photoTurn++;
+    photo = null;
+    photoFrame.hidden = true;
+    photoError.hidden = true;
+  }
+
+  function framePhoto(next: Framing) {
+    if (!photo) return;
+    framing = cropSquare(photo.width, photo.height, next).framing;
+    const tones = photoTones(photo, framing);
+    paintTones(photoView, tones);
+    change({ face: packFace(tones) });
+  }
+
+  photoIn.addEventListener('change', async () => {
+    const file = photoIn.files?.[0];
+    // Emptied, so picking the same photo again counts as a change.
+    photoIn.value = '';
+    if (!file) return;
+    dropPhoto();
+    const turn = photoTurn;
+    try {
+      const loaded = await loadPhoto(file);
+      if (turn !== photoTurn) return;
+      photo = loaded;
+      photoFrame.hidden = false;
+      photoZoom.value = '1';
+      // Faces usually sit above the middle of an upright photo.
+      framePhoto({ zoom: 1, x: 0.5, y: 0.42 });
+    } catch {
+      if (turn === photoTurn) photoError.hidden = false;
+    }
+  });
+  photoZoom.addEventListener('input', () => framePhoto({ ...framing, zoom: Number(photoZoom.value) }));
+  photoRemove.addEventListener('click', () => {
+    dropPhoto();
+    change({ face: undefined });
+    photoIn.focus();
+  });
+
+  /** Move the photo under the frame by a share of the frame's width. */
+  function movePhoto(dx: number, dy: number) {
+    if (!photo) return;
+    const { size } = cropSquare(photo.width, photo.height, framing);
+    framePhoto({ zoom: framing.zoom, x: framing.x - (dx * size) / photo.width, y: framing.y - (dy * size) / photo.height });
+  }
+  let drag: { id: number; x: number; y: number } | null = null;
+  photoView.addEventListener('pointerdown', (e) => {
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    photoView.setPointerCapture(e.pointerId);
+  });
+  photoView.addEventListener('pointermove', (e) => {
+    if (drag?.id !== e.pointerId) return;
+    movePhoto((e.clientX - drag.x) / photoView.clientWidth, (e.clientY - drag.y) / photoView.clientHeight);
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+  });
+  for (const type of ['pointerup', 'pointercancel'] as const) photoView.addEventListener(type, () => (drag = null));
+  photoView.addEventListener('keydown', (e) => {
+    const move = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+    if (!move) return;
+    e.preventDefault();
+    movePhoto(move[0] * 0.05, move[1] * 0.05);
+  });
+
+  /* ---------- Sending ---------- */
+  let doneTimer = 0;
+
+  function say(text = q.free, isError = false) {
+    statusEl.textContent = text;
+    statusEl.classList.toggle('is-error', isError);
+  }
+  function resetSend(label = q.send) {
+    window.clearTimeout(doneTimer);
+    sendLabel.textContent = label;
+    sendBtn.classList.remove('is-done');
+    sendLink.hidden = true;
+  }
+
+  const sender = createSender({
+    share: typeof navigator.share === 'function' ? (data) => navigator.share(data) : undefined,
+    copy: (text) => copyText(text, { track: false }),
+  });
+  const shared = (method: string) => trackEvent('share', { method, content_type: 'tool_result' });
+
+  /** The link of the cake as it is now. */
+  function currentLink(): string {
+    endEdit();
+    savePref(DRAFT_KEY, draft);
+    step('link');
+    return shareUrl(PAGE_URL, draft);
+  }
+
+  sendBtn.addEventListener('click', async () => {
+    if (sender.busy) return;
+    const url = currentLink();
+    resetSend(sendLabel.textContent === q.copyAgain ? q.copyAgain : q.send);
+    say();
+    const result = await sender.send({ title: s.shareTitle, text: s.shareText, url });
+    if (result === 'shared') return shared('native');
+    if (result === 'copied') {
+      shared('copy_link');
+      say(q.copiedNote);
+      sendLabel.textContent = q.copied;
+      sendBtn.classList.add('is-done');
+      doneTimer = window.setTimeout(() => resetSend(), 2500);
+    } else if (result === 'copy_failed') {
+      say(q.copyFailed, true);
+      sendLabel.textContent = q.copyAgain;
+      sendLink.value = url;
+      sendLink.hidden = false;
+      sendLink.focus();
+      sendLink.select();
+    }
+  });
+  // A button, not a link: link clicks are measured with their address, and this one holds the whole cake.
+  whatsappBtn?.addEventListener('click', () => {
+    if (sender.busy) return;
+    window.open(whatsappUrl(s.shareText, currentLink()), '_blank', 'noopener');
+    shared('whatsapp');
+  });
+  for (const input of [sendLink, linkIn]) input.addEventListener('focus', () => input.select());
+  linkIn.addEventListener('copy', () => step('link'));
+
+  /* ---------- Drafts ---------- */
+  function stored(key: string): Card | null {
+    const value = loadPref<unknown>(key, null);
+    if (!value || typeof value !== 'object') return null;
+    const card = normalizeCard(value);
+    return isOwnDraft(card, samples) ? card : null;
+  }
+
+  /** What the note above the cake offers: put the restored cake aside, or open the one set aside. */
+  function note(kind: 'restored' | 'kept' | null) {
+    draftNote.hidden = !kind;
+    if (!kind) return;
+    draftNote.dataset.kind = kind;
+    draftText.textContent = kind === 'restored' ? q.draftBack : q.draftKept;
+    draftBtn.textContent = kind === 'restored' ? q.startOver : q.openDraft;
+  }
+
+  function useCard(card: Card, own: boolean) {
+    endEdit();
+    dropPhoto();
+    resetSend();
+    say();
+    draft = card;
+    ready = false;
+    delete root.dataset.ready;
+    sendBtn.classList.remove('primary');
+    show();
+    stage.relight();
+    if (own) setReady();
+  }
+
+  function newCake() {
+    const mine = draftLoaded && isOwnDraft(draft, samples) ? draft : stored(DRAFT_KEY);
+    if (mine) savePref(KEPT_KEY, mine);
+    draftLoaded = true;
+    useCard(sampleCard(), false);
+    savePref(DRAFT_KEY, null);
+    note(stored(KEPT_KEY) ? 'kept' : null);
+  }
+
+  draftBtn.addEventListener('click', () => {
+    if (draftNote.dataset.kind === 'restored') return newCake();
+    const kept = stored(KEPT_KEY);
+    if (!kept) return note(null);
+    // Whatever was started in the meantime takes its place.
+    savePref(KEPT_KEY, isOwnDraft(draft, samples) ? draft : null);
+    useCard(kept, true);
+    savePref(DRAFT_KEY, draft);
+    note('restored');
+  });
+
+  /* ---------- Modes ---------- */
+  function setMode(next: Mode) {
+    endEdit();
+    mode = next;
+    root.dataset.mode = next;
+    makeLink.hidden = true;
+    previewNote.hidden = next !== 'preview';
+    for (const text of texts) text.enable(next === 'maker');
+  }
+
+  function enterRecipient(card: Card) {
+    setMode('recipient');
+    invalidEl.hidden = true;
+    draftNote.hidden = true;
+    stage.render(card);
+    stage.relight();
+  }
+
+  function enterMaker(invalid = false) {
+    setMode('maker');
+    invalidEl.hidden = !invalid;
+    if (!draftLoaded) {
+      draftLoaded = true;
+      const own = stored(DRAFT_KEY);
+      useCard(own ?? sampleCard(), Boolean(own));
+      note(own ? 'restored' : stored(KEPT_KEY) ? 'kept' : null);
+    } else {
+      show();
+      stage.relight();
+      if (ready) setReady();
+    }
+    step('open');
+  }
+
+  function route() {
+    if (location.hash === routedHash) return;
+    routedHash = location.hash;
+    if (location.hash === NEW_HASH) {
+      history.replaceState(null, '', location.pathname + location.search);
+      routedHash = '';
+      setMode('maker');
+      invalidEl.hidden = true;
+      newCake();
+      step('open');
+      root.scrollIntoView({ block: 'start', behavior: 'auto' });
+      return;
+    }
+    const result = decodeHash(location.hash);
+    if (result.status === 'ok') enterRecipient(result.card);
+    else enterMaker(result.status === 'invalid');
+  }
+
+  // The preview has its own place in the history, so Back returns to editing. The cake stays out of the address.
+  function enterPreview() {
+    setMode('preview');
+    draftNote.hidden = true;
+    stage.render(draft);
+    stage.relight();
+    root.scrollIntoView({ block: 'start', behavior: 'auto' });
+  }
+  $('#bc-preview', root).addEventListener('click', () => {
+    history.pushState({ preview: true }, '');
+    enterPreview();
+  });
+  $('#bc-preview-back', root).addEventListener('click', () => history.back());
+
+  window.addEventListener('hashchange', route);
+  window.addEventListener('popstate', () => {
+    const previewing = Boolean((history.state as { preview?: boolean } | null)?.preview);
+    if (mode === 'preview' && !previewing) enterMaker();
+    else if (mode === 'maker' && previewing) enterPreview();
+    route();
+  });
+  route();
+</script>
+
+<style>
+  .bcq-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+    align-items: start;
+  }
+  @media (min-width: 900px) {
+    .bc[data-mode='maker'] .bcq-layout {
+      grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    }
+  }
+  /* The cake with its microphone button fits the first screen of a laptop. */
+  .bc[data-mode='maker'] :global(.bc-cake) {
+    max-width: 330px;
+  }
+  /* Here the candles can be swiped out in every mode: keep sideways swipes, leave up and down to the page. */
+  .bc :global(.bc-stage:not([data-phase='out']) .bc-cake) {
+    cursor: pointer;
+    touch-action: pan-y;
+  }
+  .bc :global(.bc-message) {
+    line-height: 1.55;
+  }
+  .bc:not([data-mode='maker']) .bcq-side,
+  .bc[data-mode='maker'] :global(.bc-from) {
+    display: none;
+  }
+  .bcq-note {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+    color: var(--text);
+  }
+  .bcq-note[hidden] {
+    display: none;
+  }
+  .bcq-side {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+
+  .bcq-lines {
+    display: grid;
+    gap: 8px;
+  }
+  .bcq-lines .label {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-2);
+  }
+  .bcq-line {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-height: 44px;
+    padding: 8px 12px;
+    font: inherit;
+    font-size: 15px;
+    line-height: 1.4;
+    text-align: left;
+    color: var(--text);
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+  }
+  .bcq-line:hover {
+    background: var(--surface-2);
+  }
+  .bcq-line-body {
+    display: grid;
+    gap: 1px;
+    min-width: 0;
+  }
+  .bcq-line strong {
+    font-size: 13px;
+    color: var(--text-2);
+  }
+  .bcq-line :global(.bcq-line-check) {
+    flex: none;
+    color: var(--accent);
+    visibility: hidden;
+  }
+  .bcq-line[aria-pressed='true'] {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+  }
+  .bcq-line[aria-pressed='true'] :global(.bcq-line-check) {
+    visibility: visible;
+  }
+  .bcq-line:focus-visible,
+  .bcq-more > summary:focus-visible,
+  #bc-photo-view:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .bcq-send {
+    display: grid;
+    gap: 8px;
+  }
+  .bcq-send .btn {
+    width: 100%;
+    min-height: 48px;
+    font-size: 16px;
+  }
+  /* Phones: within reach at the bottom of the screen, once the message shows. */
+  @media (max-width: 899px) {
+    .bc[data-mode='maker'][data-ready] .bcq-send {
+      position: fixed;
+      inset: auto 0 0;
+      z-index: 25;
+      gap: 6px;
+      padding: 10px 16px calc(8px + env(safe-area-inset-bottom, 0px));
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      box-shadow: 0 -6px 20px -12px rgb(20 20 25 / 0.3);
+    }
+    .bc[data-mode='maker'][data-ready] :global(:is(.bc-card, .bc-fallback)) {
+      scroll-margin-bottom: 112px;
+    }
+    .bc[data-mode='maker'][data-ready]:has(#bc-whatsapp) :global(:is(.bc-card, .bc-fallback)) {
+      scroll-margin-bottom: 154px;
+    }
+    /* The end of the page stays clear of the bar. */
+    :global(body:has(.bc[data-mode='maker'][data-ready] .bcq-send)) {
+      padding-bottom: 108px;
+    }
+    :global(body:has(.bc[data-mode='maker'][data-ready] #bc-whatsapp)) {
+      padding-bottom: 162px;
+    }
+  }
+  .bcq-status {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.4;
+    text-align: center;
+    color: var(--text-2);
+  }
+  .bcq-status.is-error,
+  .bcq-error {
+    font-size: 14px;
+    font-weight: 600;
+    color: color-mix(in oklab, var(--danger) 82%, black);
+  }
+  #bc-send-link,
+  #bc-link {
+    font-family: var(--mono);
+    text-overflow: ellipsis;
+  }
+  /* Copied: dark green with white text, never green on the button's coral. */
+  .bcq-send .btn.is-done {
+    color: var(--on-accent);
+    background: color-mix(in oklab, var(--success) 82%, black);
+    border-color: transparent;
+  }
+
+  .bcq-more {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+  }
+  .bcq-more > summary {
+    padding: 12px 14px;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .bcq-more-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+    padding: 6px 14px 16px;
+  }
+  .bcq-more-body [aria-invalid] {
+    border-color: var(--danger);
+  }
+  .bcq-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .bcq-chip {
+    position: relative;
+    cursor: pointer;
+  }
+  .bcq-chip input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .bcq-chip input + span {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 6px 14px 6px 8px;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text);
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    border-radius: 999px;
+  }
+  .bcq-chip input:checked + span {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent);
+    background: var(--accent-soft);
+  }
+  .bcq-chip input:focus-visible + span {
+    box-shadow: var(--focus);
+  }
+  .bcq-swatch {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.16);
+  }
+
+  .bcq-frame {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 14px;
+  }
+  .bcq-frame[hidden] {
+    display: none;
+  }
+  #bc-photo-view {
+    width: 132px;
+    height: 132px;
+    border: 4px solid #fff;
+    border-radius: 10px;
+    box-shadow: 0 0 0 1px var(--border-strong);
+    image-rendering: pixelated;
+    cursor: grab;
+    touch-action: none;
+  }
+  .bcq-photo-actions {
+    gap: 8px;
+  }
+  #bc-photo:focus-visible + .btn {
+    box-shadow: var(--focus);
+  }
+  /* The hidden file input must not widen or scroll the panel. */
+  .bcq-photo-actions {
+    position: relative;
+  }
+</style>

@@ -1,6 +1,6 @@
 // Pure logic for the birthday-candles tool: the share-link format, candle rules and cake layout,
 // blow detection on microphone analyser frames, tap hit tests and the "Happy Birthday" note table.
-// No DOM here; the browser glue lives in Tool.astro, cake.ts, sound.ts and confetti.ts.
+// No DOM here; the browser glue lives in stage.ts, cake.ts, photo.ts, sound.ts and confetti.ts.
 import { t } from '../../i18n/format';
 
 /* ---------- Card data and the share link ---------- */
@@ -8,6 +8,11 @@ import { t } from '../../i18n/format';
 export const THEME_IDS = ['strawberry', 'chocolate', 'matcha', 'vanilla', 'blueberry'] as const;
 export type ThemeId = (typeof THEME_IDS)[number];
 export const DEFAULT_THEME: ThemeId = 'strawberry';
+
+/** Candle looks. The default one is left out of cards and links, so older links stay byte for byte the same. */
+export const CANDLE_IDS = ['striped', 'pastel', 'gold'] as const;
+export type CandleId = (typeof CANDLE_IDS)[number];
+export const DEFAULT_CANDLE: CandleId = 'striped';
 
 export const LIMITS = {
   name: 30,
@@ -17,7 +22,7 @@ export const LIMITS = {
   messageLines: 12,
   minAge: 1,
   maxAge: 120,
-  /** Longest fragment body (base64url characters) we try to decode. A full card is about 2,000. */
+  /** Longest fragment body (base64url characters) we try to decode. A full card with a portrait is about 2,900. */
   hash: 4096,
 } as const;
 
@@ -29,6 +34,10 @@ export interface Card {
   /** The sender. */
   from: string;
   theme: ThemeId;
+  /** Set only when it is not the default look. */
+  candle?: CandleId;
+  /** A portrait on the front of the cake: packFace() output. */
+  face?: string;
 }
 
 export const CARD_VERSION = 1;
@@ -77,16 +86,23 @@ export function isTheme(value: unknown): value is ThemeId {
   return typeof value === 'string' && (THEME_IDS as readonly string[]).includes(value);
 }
 
+export function isCandle(value: unknown): value is CandleId {
+  return typeof value === 'string' && (CANDLE_IDS as readonly string[]).includes(value);
+}
+
 /** Turn anything (form values, a stored draft, decoded JSON) into a valid card. */
 export function normalizeCard(input: Partial<Record<keyof Card, unknown>> | null | undefined): Card {
   const src = input && typeof input === 'object' ? input : {};
-  return {
+  const card: Card = {
     name: cleanText(src.name, LIMITS.name),
     age: parseAge(src.age),
     message: cleanText(src.message, LIMITS.message, true),
     from: cleanText(src.from, LIMITS.from),
     theme: isTheme(src.theme) ? src.theme : DEFAULT_THEME,
   };
+  if (isCandle(src.candle) && src.candle !== DEFAULT_CANDLE) card.candle = src.candle;
+  if (typeof src.face === 'string' && unpackFace(src.face)) card.face = src.face;
+  return card;
 }
 
 export function toBase64Url(bytes: Uint8Array): string {
@@ -115,6 +131,8 @@ export function encodeCard(card: Card): string {
   if (c.message) data.m = c.message;
   if (c.from) data.f = c.from;
   data.t = c.theme;
+  if (c.candle) data.k = c.candle;
+  if (c.face) data.p = c.face;
   return HASH_KEY + toBase64Url(new TextEncoder().encode(JSON.stringify(data)));
 }
 
@@ -150,7 +168,7 @@ export function decodeHash(hash: string): DecodeResult {
   if (d.v !== CARD_VERSION) return { status: 'invalid' };
   // Links carry the age as a JSON number; only form input may be a digit string.
   const age = typeof d.a === 'number' ? d.a : null;
-  return { status: 'ok', card: normalizeCard({ name: d.n, age, message: d.m, from: d.f, theme: d.t }) };
+  return { status: 'ok', card: normalizeCard({ name: d.n, age, message: d.m, from: d.f, theme: d.t, candle: d.k, face: d.p }) };
 }
 
 /** Full share link: the page URL without any old fragment, plus the card. */
@@ -179,12 +197,94 @@ export function headline(card: Pick<Card, 'name' | 'age'>, tpl: HeadlineTemplate
   return tpl.plain;
 }
 
+/**
+ * The headline cut around the name, so the name can be typed right on the cake. `keepName` leaves room
+ * for a name that is still empty; without it an empty name gives the plain headline.
+ */
+export function headlineParts(
+  card: Pick<Card, 'name' | 'age'>,
+  tpl: HeadlineTemplates,
+  ordinalText: (n: number) => string,
+  keepName = false,
+): { before: string; name: string; after: string } {
+  if (!card.name && !keepName) return { before: headline(card, tpl, ordinalText), name: '', after: '' };
+  const text = card.age === null ? tpl.name : tpl.nameAge.replaceAll('{age}', ordinalText(card.age));
+  const [before = '', after = ''] = text.split('{name}');
+  return { before, name: card.name, after };
+}
+
 export type OrdinalForms = Partial<Record<Intl.LDMLPluralRule, string>> & { other: string };
 
 /** ordinal(21, { one: '{n}st', two: '{n}nd', few: '{n}rd', other: '{n}th' }, 'en') → '21st'. */
 export function ordinal(n: number, forms: OrdinalForms, intlTag: string): string {
   const rule = new Intl.PluralRules(intlTag, { type: 'ordinal' }).select(n);
   return t(forms[rule] ?? forms.other, { n });
+}
+
+/* ---------- Portrait on the cake ---------- */
+
+/** A portrait is FACE_SIZE × FACE_SIZE cells in FACE_TONES shades, two bits a cell. */
+export const FACE_SIZE = 40;
+export const FACE_TONES = 4;
+const FACE_CELLS = FACE_SIZE * FACE_SIZE;
+const FACE_BYTES = FACE_CELLS / 4;
+
+/** Shades (0 = lightest … 3 = darkest), row by row → text for the link. */
+export function packFace(tones: ArrayLike<number>): string {
+  const bytes = new Uint8Array(FACE_BYTES);
+  for (let i = 0; i < FACE_CELLS; i++) bytes[i >> 2] |= (tones[i] & 3) << (6 - 2 * (i & 3));
+  return toBase64Url(bytes);
+}
+
+/** The shades of a packed portrait, or null when it is not exactly one. */
+export function unpackFace(text: string): Uint8Array | null {
+  if (text.length !== Math.ceil((FACE_BYTES * 4) / 3)) return null;
+  const bytes = fromBase64Url(text);
+  if (bytes?.length !== FACE_BYTES) return null;
+  return Uint8Array.from({ length: FACE_CELLS }, (_, i) => (bytes[i >> 2] >> (6 - 2 * (i & 3))) & 3);
+}
+
+/** Brightness 0–255 per cell → shades. Contrast is stretched first, so dim and washed-out photos stay readable. */
+export function faceTones(gray: ArrayLike<number>): Uint8Array {
+  const n = gray.length;
+  const sorted = Float32Array.from(gray).sort();
+  const lo = sorted[Math.floor(n * 0.03)] ?? 0;
+  const hi = sorted[Math.min(n - 1, Math.floor(n * 0.97))] ?? 255;
+  const range = Math.max(24, hi - lo);
+  // A little error diffusion: cheeks shade off gently instead of breaking into flat patches.
+  const value = Float32Array.from(gray, (v) => ((v - lo) / range) * (FACE_TONES - 1));
+  const out = new Uint8Array(n);
+  const spread = 0.55;
+  for (let i = 0; i < n; i++) {
+    const x = i % FACE_SIZE;
+    const level = clamp(Math.round(value[i]), 0, FACE_TONES - 1);
+    out[i] = FACE_TONES - 1 - level;
+    const error = clamp(value[i] - level, -0.5, 0.5) * spread;
+    if (x + 1 < FACE_SIZE) value[i + 1] += (error * 7) / 16;
+    if (i + FACE_SIZE < n) {
+      if (x > 0) value[i + FACE_SIZE - 1] += (error * 3) / 16;
+      value[i + FACE_SIZE] += (error * 5) / 16;
+      if (x + 1 < FACE_SIZE) value[i + FACE_SIZE + 1] += error / 16;
+    }
+  }
+  return out;
+}
+
+/** Which part of the photo goes on the cake: zoom 1 = the largest square; x and y = its centre, 0–1. */
+export interface Framing {
+  zoom: number;
+  x: number;
+  y: number;
+}
+export const MAX_ZOOM = 4;
+
+/** The square to cut out of a width × height photo, always inside it. The framing comes back within reach too. */
+export function cropSquare(width: number, height: number, f: Framing): { left: number; top: number; size: number; framing: Framing } {
+  const zoom = clamp(Number.isFinite(f.zoom) ? f.zoom : 1, 1, MAX_ZOOM);
+  const size = Math.min(width, height) / zoom;
+  const left = clamp(f.x * width - size / 2, 0, width - size);
+  const top = clamp(f.y * height - size / 2, 0, height - size);
+  return { left, top, size, framing: { zoom, x: (left + size / 2) / width, y: (top + size / 2) / height } };
 }
 
 /* ---------- Candles ---------- */
@@ -487,6 +587,106 @@ export function stepBlow(prev: BlowState, f: Features, dtMs: number, total: numb
   const lean = prev.lean + (target - prev.lean) * (1 - Math.exp(-dt / tau));
 
   return { sustainMs, gapMs, progress, lean, strength: blowing ? raw : 0, talkMs };
+}
+
+/** When to offer tapping instead: sound clearly over the room that never counts as a breath, or nothing at all. */
+export const QUIET = { overFloorDb: 6, faintMs: 600, waitMs: 4000 } as const;
+
+export interface QuietState {
+  /** Listening time since the last breath that counted. */
+  waitMs: number;
+  /** How long there has been a sound over the room's level that did not count. */
+  faintMs: number;
+}
+export const NO_WAIT: QuietState = { waitMs: 0, faintMs: 0 };
+
+/** `floorDb` is the room's level, NaN until it has been measured. */
+export function stepQuiet(prev: QuietState, levelDb: number, floorDb: number, blowing: boolean, dtMs: number): QuietState {
+  if (blowing) return NO_WAIT;
+  const dt = clamp(dtMs, 0, 100);
+  const faint = levelDb > floorDb + QUIET.overFloorDb;
+  return { waitMs: prev.waitMs + dt, faintMs: Math.max(0, prev.faintMs + (faint ? dt : -dt)) };
+}
+
+export function tooQuiet(q: QuietState): boolean {
+  return q.faintMs >= QUIET.faintMs || q.waitMs >= QUIET.waitMs;
+}
+
+/* ---------- Sending (en, es) ---------- */
+
+export interface ShareData {
+  title: string;
+  text: string;
+  url: string;
+}
+export type SendResult = 'busy' | 'shared' | 'copied' | 'copy_failed';
+
+/**
+ * The one send button: the system share sheet where there is one, else the full link is copied. While a
+ * send is running, another press does nothing. Closing the sheet rejects with the same AbortError as "no
+ * app to share to" (https://www.w3.org/TR/web-share/, read 2026-12-25), so every failure copies the link.
+ * If the browser refuses the copy too, the next press copies straight away, inside its own click.
+ */
+export function createSender(deps: { share?: (data: ShareData) => Promise<void>; copy: (text: string) => Promise<boolean> }) {
+  let busy = false;
+  let copyNext = false;
+  return {
+    get busy() {
+      return busy;
+    },
+    async send(data: ShareData): Promise<SendResult> {
+      if (busy) return 'busy';
+      busy = true;
+      try {
+        if (deps.share && !copyNext) {
+          try {
+            await deps.share(data);
+            return 'shared';
+          } catch {
+            /* closed, or refused: copy below */
+          }
+        }
+        const copied = await deps.copy(data.url).catch(() => false);
+        copyNext = !copied;
+        return copied ? 'copied' : 'copy_failed';
+      } finally {
+        busy = false;
+      }
+    },
+  };
+}
+
+/** WhatsApp's click-to-chat link without a number: https://faq.whatsapp.com/5913398998672934 (read 2026-12-25). */
+export function whatsappUrl(text: string, url: string): string {
+  return `https://wa.me/?text=${encodeURIComponent(`${text} ${url}`)}`;
+}
+
+/* ---------- Drafts (en, es) ---------- */
+
+/**
+ * Whether a stored draft holds something its owner made. The old page saved its sample message as soon
+ * as it was opened, so a draft with nothing but one of the `samples` is not one.
+ */
+export function isOwnDraft(card: Card, samples: readonly string[]): boolean {
+  const { name, age, from, theme, candle, face, message } = card;
+  if (name || age !== null || from || candle || face || theme !== DEFAULT_THEME) return true;
+  return message !== '' && !samples.includes(message);
+}
+
+/* ---------- Usage steps ---------- */
+
+/** The four steps counted for someone making a cake. */
+export const STEPS = ['open', 'edit', 'blow', 'link'] as const;
+export type Step = (typeof STEPS)[number];
+
+/** Calls `send` once for each step. Only the step's name goes out, never anything from the cake. */
+export function stepCounter(send: (params: { step: Step }) => void): (step: Step) => void {
+  const seen = new Set<Step>();
+  return (step) => {
+    if (seen.has(step)) return;
+    seen.add(step);
+    send({ step });
+  };
 }
 
 /* ---------- "Happy Birthday to You" (public domain melody), in G major, 3/4 ---------- */

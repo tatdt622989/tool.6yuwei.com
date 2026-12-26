@@ -1,5 +1,5 @@
-// Colours for each cake style. Pure data: used by the swatches in Tool.astro and by cake.ts.
-import type { ThemeId } from './logic';
+// Colours for each cake style. Pure data: used by the swatches in the maker and by cake.ts.
+import type { CandleId, ThemeId } from './logic';
 
 export interface Palette {
   frosting: string;
@@ -94,3 +94,18 @@ export const PALETTES: Record<ThemeId, Palette> = {
     confetti: ['#7b6cf0', '#b6aae8', '#ffd166', '#3d348b', '#ff7fa6'],
   },
 };
+
+/** Colours of the plain candle looks, dealt out left to right. 'striped' uses the palette's own two. */
+export const CANDLE_COLORS: Record<Exclude<CandleId, 'striped'>, { fill: string; edge: string }[]> = {
+  pastel: [
+    { fill: '#ffb3c7', edge: '#e0718f' },
+    { fill: '#ffe08a', edge: '#d9a428' },
+    { fill: '#b5e6c4', edge: '#5faf7d' },
+    { fill: '#a9d8ff', edge: '#4f9ed6' },
+    { fill: '#d3bdff', edge: '#9270d8' },
+  ],
+  gold: [{ fill: '#f3c750', edge: '#a87412' }],
+};
+
+/** Icing shades of a portrait, lightest first. */
+export const FACE_COLORS = ['#fff4e2', '#dcae7f', '#8f5c3b', '#38201a'] as const;

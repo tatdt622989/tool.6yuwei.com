@@ -1,5 +1,92 @@
 import { defineToolI18n } from '../../i18n/tool';
-import type { HeadlineTemplates, OrdinalForms, ThemeId } from './logic';
+import type { CandleId, HeadlineTemplates, OrdinalForms, ThemeId } from './logic';
+
+/** The form next to the cake (zh-TW, ja). */
+export interface FormStrings {
+  title: string;
+  name: string;
+  namePlaceholder: string;
+  age: string;
+  ageHint: string;
+  message: string;
+  messagePlaceholder: string;
+  messageHint: string;
+  from: string;
+  fromPlaceholder: string;
+  theme: string;
+  linkTitle: string;
+  linkLabel: string;
+  copy: string;
+  share: string;
+  preview: string;
+  linkPrivacy: string;
+  draftHint: string;
+}
+
+/** One of the six ready-made messages: who it is for, and the words. */
+export interface Line {
+  label: string;
+  text: string;
+}
+
+/** The finished cake you change on the spot (en, es). */
+export interface QuickStrings {
+  /** A big "make a wish" before the blowing starts. */
+  wish?: string;
+  /** After the first tapped candle. */
+  keepGoing: string;
+  /** The box next to the cake when blowing does not work, and its reason when the sound is too soft. */
+  fallbackHint: string;
+  tooQuiet: string;
+  /** Under the lines, once the message shows. */
+  editHint: string;
+  nameEmpty: string;
+  nameAria: string;
+  messageEmpty: string;
+  messageAria: string;
+  fromEmpty: string;
+  fromAria: string;
+  linesLabel: string;
+  lines: [Line, Line, Line, Line, Line, Line];
+  /** Index in `lines` of the message a new cake starts with. */
+  sample: number;
+  /** Sample messages of earlier versions of the page, which stored them in drafts. */
+  oldSamples: string[];
+  send: string;
+  whatsapp?: string;
+  /** Under the send button. */
+  free: string;
+  copied: string;
+  copiedNote: string;
+  copyFailed: string;
+  copyAgain: string;
+  linkLabel: string;
+  moreOptions: string;
+  age: string;
+  ageHint: string;
+  ageError: string;
+  candle: string;
+  candles: Record<CandleId, string>;
+  theme: string;
+  photo: string;
+  photoHint: string;
+  photoPick: string;
+  photoChange: string;
+  photoRemove: string;
+  photoFrameAria: string;
+  photoFrameHint: string;
+  photoZoom: string;
+  photoError: string;
+  linkPrivacy: string;
+  preview: string;
+  previewNote: string;
+  previewBack: string;
+  /** An unfinished cake from this browser was opened, or set aside for a new one. */
+  draftBack: string;
+  startOver: string;
+  draftKept: string;
+  openDraft: string;
+}
 
 export interface Strings {
   cakeAria: string;
@@ -10,32 +97,14 @@ export interface Strings {
   relight: string;
   replay: string;
   makeOwn: string;
-  /** Link to a finished birthday scratch card, in locales that have one. */
+  /** Link to a finished birthday scratch card, in locales that have one (en, es). */
   scratchCard?: string;
   /** Link to the custom card pack once the candles are out. Left out where it is not offered. */
   cardPack?: string;
   invalidLink: string;
   themes: Record<ThemeId, string>;
-  maker: {
-    title: string;
-    name: string;
-    namePlaceholder: string;
-    age: string;
-    ageHint: string;
-    message: string;
-    messagePlaceholder: string;
-    messageHint: string;
-    from: string;
-    fromPlaceholder: string;
-    theme: string;
-    linkTitle: string;
-    linkLabel: string;
-    copy: string;
-    share: string;
-    preview: string;
-    linkPrivacy: string;
-    draftHint: string;
-  };
+  /** The form, in locales that open on it (zh-TW, ja). */
+  maker?: FormStrings;
   client: {
     /** zh keeps the age and 歲 together with a no-break space. */
     headline: HeadlineTemplates;
@@ -58,10 +127,12 @@ export interface Strings {
     unmute: string;
     shareTitle: string;
     shareText: string;
-    /** {n} / {max} characters. */
-    counter: string;
-    defaultMessage: string;
-    copyFailed: string;
+    /** {n} / {max} characters, for the form. */
+    counter?: string;
+    defaultMessage?: string;
+    copyFailed?: string;
+    /** Present = the page opens on a finished cake instead of the form. */
+    quick?: QuickStrings;
   };
 }
 
@@ -134,37 +205,16 @@ export default defineToolI18n<Strings>({
   en: {
     cakeAria: 'Birthday cake',
     quickBlow: 'Blow out with a button',
-    tapHint: 'No microphone? Tap or swipe across the candles to blow them out.',
-    micPrivacy: 'Sound from your microphone is analyzed live in your browser. It is never recorded or uploaded.',
+    tapHint: 'No microphone? Tap or swipe across the candles.',
+    micPrivacy: 'Your microphone sound is checked live in your browser. It is never recorded or uploaded, and the mic turns off when the candles are out.',
     meterLabel: 'Wind',
     relight: 'Relight the candles',
     replay: 'Play the song again',
-    makeOwn: 'Make one for someone',
+    makeOwn: 'Your turn: make one',
     scratchCard: 'Send a birthday scratch card',
     cardPack: 'Make a card pack for a friend',
-    invalidLink: 'This birthday cake link can’t be opened. Part of it may have been cut off when it was copied. You can make a new one below.',
+    invalidLink: 'This birthday cake link can’t be opened. Part of it may have been cut off when it was copied. Ask for the link again, or make a cake below.',
     themes: { strawberry: 'Strawberry', chocolate: 'Chocolate', matcha: 'Matcha', vanilla: 'Vanilla', blueberry: 'Blueberry' },
-    maker: {
-      title: 'Make a birthday cake',
-      name: 'Birthday person',
-      namePlaceholder: 'e.g. Alex',
-      age: 'Age (optional)',
-      ageHint: 'Up to 10, one candle per year. From 11, number candles. Leave it blank for 5 candles.',
-      message: 'Your message',
-      messagePlaceholder: 'Write your birthday wishes',
-      messageHint: 'It appears once all the candles are out.',
-      from: 'From',
-      fromPlaceholder: 'Your name',
-      theme: 'Cake flavor',
-      linkTitle: 'Share link',
-      linkLabel: 'Birthday cake link',
-      copy: 'Copy link',
-      share: 'Share',
-      preview: 'Preview as the recipient',
-      linkPrivacy:
-        'The names and message are stored after the # in the link, so they never reach a server and link previews in chat apps don’t show them. Anyone who has the link can read them, though.',
-      draftHint: 'Your draft is saved in this browser only.',
-    },
     client: {
       headline: {
         plain: 'Happy birthday!',
@@ -176,7 +226,7 @@ export default defineToolI18n<Strings>({
       fromLine: '{from} sent you a birthday cake',
       fromNone: 'A birthday cake for you',
       sign: '— {from}',
-      wish: 'Close your eyes, make a wish, then blow out the candles.',
+      wish: 'Make a wish, then blow out the candles.',
       listening: 'Blow hard into the microphone!',
       micTip: 'On a phone, the microphone is usually on the bottom edge. Aim there.',
       talking: 'That sounds like talking. Try one long “whoosh” right at the microphone.',
@@ -184,18 +234,167 @@ export default defineToolI18n<Strings>({
       micStart: 'Blow with the microphone',
       micStop: 'Turn off the microphone',
       micErrors: {
-        denied: 'Microphone access was blocked. Tap the candles instead, or allow the microphone in your browser’s site settings and try again.',
-        notFound: 'No microphone found. Tap or swipe across the candles instead.',
-        unsupported: 'This browser can’t use the microphone (some in-app browsers can’t). Tap the candles, or open the link in Safari or Chrome.',
-        failed: 'The microphone couldn’t start. Another app may be using it. Tap the candles instead.',
+        denied: 'The microphone is blocked. To use your breath, allow it in your browser’s site settings and try again.',
+        notFound: 'No microphone was found on this device.',
+        unsupported: 'This browser can’t use the microphone. Some in-app browsers can’t. Safari and Chrome can.',
+        failed: 'The microphone didn’t start. Another app may be using it.',
       },
       mute: 'Mute',
       unmute: 'Sound on',
       shareTitle: 'A birthday cake for you',
       shareText: 'I made you a birthday cake. Open it, make a wish and blow out the candles!',
-      counter: '{n} / {max}',
-      defaultMessage: 'Happy birthday! Wishing you a year full of good days, good news and good company.',
-      copyFailed: 'Couldn’t copy automatically. Press and hold the link above to copy it.',
+      quick: {
+        keepGoing: 'Keep going! Tap or swipe the ones still lit.',
+        fallbackHint: 'You can tap the candles or use the button to blow them out.',
+        tooQuiet: 'That was too soft to count. Move closer to the microphone and blow harder, or skip the mic.',
+        editHint: 'Tap the name or the message to change it.',
+        nameEmpty: 'add a name',
+        nameAria: 'Birthday person’s name',
+        messageEmpty: 'Write your message',
+        messageAria: 'Birthday message',
+        fromEmpty: 'your name',
+        fromAria: 'Your name',
+        linesLabel: 'Pick a message',
+        lines: [
+          { label: 'Partner', text: 'Happy birthday, my love. Every year with you is my favorite one so far.' },
+          { label: 'Mom', text: 'Happy birthday, Mom! Thank you for everything you do, even the things you think we don’t notice.' },
+          { label: 'Friend', text: 'Happy birthday! Thanks for always picking up the phone. Let’s celebrate soon.' },
+          { label: 'Child', text: 'Happy birthday, kiddo! You make us laugh every single day. We love you so much.' },
+          { label: 'Coworker', text: 'Happy birthday! Thanks for making workdays better. I hope today has cake and no meetings.' },
+          { label: 'Anyone', text: 'Happy birthday! I hope today is full of good food, good news and people you love.' },
+        ],
+        sample: 5,
+        oldSamples: ['Happy birthday! Wishing you a year full of good days, good news and good company.'],
+        send: 'Send to the birthday person',
+        free: 'Free, no account. It opens in their browser.',
+        copied: 'Link copied',
+        copiedNote: 'Link copied. Paste it in a chat with the birthday person.',
+        copyFailed: 'The link couldn’t be copied. Tap the button again, or copy it from this box.',
+        copyAgain: 'Copy the link',
+        linkLabel: 'Birthday cake link',
+        moreOptions: 'More options: age, candles, flavor, portrait',
+        age: 'Age (optional)',
+        ageHint: 'Up to 10, one candle per year. From 11, number candles.',
+        ageError: 'Enter a whole number from 1 to 120, or leave it blank.',
+        candle: 'Candles',
+        candles: { striped: 'Striped', pastel: 'Pastel', gold: 'Gold' },
+        theme: 'Cake flavor',
+        photo: 'Portrait on the cake',
+        photoHint: 'Pick a photo of a face and it becomes a four-color icing portrait. The photo stays on your device. Only the small portrait goes in the link.',
+        photoPick: 'Choose a photo',
+        photoChange: 'Choose another photo',
+        photoRemove: 'Remove the portrait',
+        photoFrameAria: 'Portrait position. Drag it, or use the arrow keys.',
+        photoFrameHint: 'Drag to center the face.',
+        photoZoom: 'Zoom',
+        photoError: 'This file couldn’t be opened as a photo. Try a JPG or PNG.',
+        linkPrivacy: 'The cake is stored in the link itself, after the #, so it never reaches our server. Anyone with the link can open it.',
+        preview: 'See what they’ll get',
+        previewNote: 'This is what the birthday person sees.',
+        previewBack: 'Back to editing',
+        draftBack: 'This is the cake you were making. You can keep going.',
+        startOver: 'Start a new one',
+        draftKept: 'The cake you were making is still here.',
+        openDraft: 'Open it',
+      },
+    },
+  },
+  es: {
+    cakeAria: 'Pastel de cumpleaños',
+    quickBlow: 'Apagar con un botón',
+    tapHint: '¿Sin micrófono? Toca las velas o desliza el dedo sobre ellas.',
+    micPrivacy: 'El sonido del micrófono se analiza en tu navegador al momento. No se graba ni se sube, y el micrófono se apaga cuando ya no quedan velas.',
+    meterLabel: 'Soplido',
+    relight: 'Volver a encender las velas',
+    replay: 'Repetir la canción',
+    makeOwn: 'Ahora te toca a ti: haz uno',
+    scratchCard: 'Enviar una tarjeta de cumpleaños para raspar',
+    invalidLink: 'No se puede abrir este enlace. Quizá se cortó una parte al copiarlo. Pide que te lo manden otra vez o haz un pastel aquí abajo.',
+    themes: { strawberry: 'Fresa', chocolate: 'Chocolate', matcha: 'Matcha', vanilla: 'Vainilla', blueberry: 'Arándano' },
+    client: {
+      headline: {
+        plain: '¡Feliz cumpleaños!',
+        name: '¡Feliz cumpleaños, {name}!',
+        age: '¡Feliz cumpleaños número {age}!',
+        nameAge: '¡Feliz cumpleaños número {age}, {name}!',
+      },
+      ordinal: { other: '{n}' },
+      fromLine: '{from} te mandó un pastel de cumpleaños',
+      fromNone: 'Un pastel de cumpleaños para ti',
+      sign: '— {from}',
+      wish: 'Cierra los ojos y sopla las velas.',
+      listening: '¡Sopla fuerte hacia el micrófono!',
+      micTip: 'En el celular, el micrófono suele estar en el borde de abajo. Sopla hacia ahí.',
+      talking: 'Eso suena a que estás hablando. Prueba con un soplido largo, “fuuu”, justo hacia el micrófono.',
+      allOut: '¡Se apagaron todas! Tu deseo ya va en camino.',
+      micStart: 'Soplar con el micrófono',
+      micStop: 'Apagar el micrófono',
+      micErrors: {
+        denied: 'El micrófono está bloqueado. Si quieres soplar, permítelo en los ajustes del sitio en tu navegador y vuelve a intentarlo.',
+        notFound: 'No encontramos un micrófono en este dispositivo.',
+        unsupported: 'Este navegador no puede usar el micrófono. Pasa con el navegador interno de algunas apps. En Safari o Chrome sí funciona.',
+        failed: 'El micrófono no se encendió. Quizá otra app lo está usando.',
+      },
+      mute: 'Silenciar',
+      unmute: 'Activar sonido',
+      shareTitle: 'Un pastel de cumpleaños para ti',
+      shareText: 'Te hice un pastel de cumpleaños. Ábrelo, pide un deseo y sopla las velas.',
+      quick: {
+        wish: 'Pide un deseo',
+        keepGoing: '¡Sigue! Toca las que faltan o desliza el dedo sobre ellas.',
+        fallbackHint: 'Puedes tocar las velas o usar el botón para apagarlas.',
+        tooQuiet: 'El soplido se oyó muy bajito. Acércate al micrófono y sopla más fuerte, o apágalas sin micrófono.',
+        editHint: 'Toca el nombre o el mensaje para cambiarlo.',
+        nameEmpty: 'pon su nombre',
+        nameAria: 'Nombre de quien cumple años',
+        messageEmpty: 'Escribe tu mensaje',
+        messageAria: 'Mensaje de cumpleaños',
+        fromEmpty: 'tu nombre',
+        fromAria: 'Tu nombre',
+        linesLabel: 'Elige un mensaje',
+        lines: [
+          { label: 'Pareja', text: 'Feliz cumpleaños, mi amor. Contigo, cada año me gusta más que el anterior.' },
+          { label: 'Mamá', text: '¡Feliz cumpleaños, mamá! Gracias por todo lo que haces por nosotros, hasta por lo que crees que no vemos.' },
+          { label: 'Amistad', text: '¡Feliz cumpleaños! Gracias por estar siempre, en las buenas y en las malas. ¡Hay que celebrarlo pronto!' },
+          { label: 'Hija o hijo', text: '¡Feliz cumpleaños, mi cielo! Nos alegras la casa todos los días. Te queremos muchísimo.' },
+          { label: 'Trabajo', text: '¡Feliz cumpleaños! Gracias por hacer más llevadero el trabajo. Que hoy haya pastel y ninguna reunión.' },
+          { label: '15 años', text: '¡Felices quince! Hoy empieza una etapa muy bonita y estamos muy orgullosos de ti. ¡Disfruta tu día!' },
+        ],
+        sample: 2,
+        oldSamples: [],
+        send: 'Enviar a quien cumple años',
+        whatsapp: 'Enviar por WhatsApp',
+        free: 'Gratis y sin cuenta. Se abre en su navegador.',
+        copied: 'Enlace copiado',
+        copiedNote: 'Enlace copiado. Pégalo en el chat de quien cumple años.',
+        copyFailed: 'No se pudo copiar el enlace. Toca otra vez el botón o cópialo de este cuadro.',
+        copyAgain: 'Copiar el enlace',
+        linkLabel: 'Enlace del pastel de cumpleaños',
+        moreOptions: 'Más opciones: edad, velas, sabor y retrato',
+        age: 'Edad (opcional)',
+        ageHint: 'Hasta los 10, una vela por año. Desde los 11, velas de número.',
+        ageError: 'Escribe un número entero del 1 al 120 o deja el espacio vacío.',
+        candle: 'Velas',
+        candles: { striped: 'A rayas', pastel: 'Pastel', gold: 'Doradas' },
+        theme: 'Sabor del pastel',
+        photo: 'Retrato en el pastel',
+        photoHint: 'Elige la foto de una cara y se convierte en un retrato de glaseado de cuatro colores. La foto se queda en tu dispositivo. En el enlace solo va el retrato pequeño.',
+        photoPick: 'Elegir una foto',
+        photoChange: 'Elegir otra foto',
+        photoRemove: 'Quitar el retrato',
+        photoFrameAria: 'Posición del retrato. Arrástralo o usa las flechas del teclado.',
+        photoFrameHint: 'Arrastra para centrar la cara.',
+        photoZoom: 'Acercar',
+        photoError: 'No se pudo abrir este archivo como foto. Prueba con un JPG o PNG.',
+        linkPrivacy: 'El pastel va dentro del enlace, después del #, así que nunca llega a nuestro servidor. Quien tenga el enlace puede abrirlo.',
+        preview: 'Ver lo que va a recibir',
+        previewNote: 'Así lo ve quien cumple años.',
+        previewBack: 'Volver a editar',
+        draftBack: 'Este es el pastel que estabas haciendo. Puedes seguir.',
+        startOver: 'Empezar uno nuevo',
+        draftKept: 'El pastel que estabas haciendo sigue aquí.',
+        openDraft: 'Abrirlo',
+      },
     },
   },
   ja: {

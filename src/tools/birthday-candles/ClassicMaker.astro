@@ -1,0 +1,380 @@
+---
+// zh-TW, ja: a form next to the cake. The cake can be blown out in the preview and by whoever gets the link.
+import { i18nAttrs } from '../../i18n/tool';
+import type { Locale } from '../../i18n/locales';
+import Icon from '../../components/Icon.astro';
+import Stage from './Stage.astro';
+import { DEFAULT_THEME, LIMITS, THEME_IDS } from './logic';
+import { PALETTES } from './themes';
+import type { FormStrings, Strings } from './i18n';
+
+interface Props {
+  locale: Locale;
+  s: Strings;
+  m: FormStrings;
+}
+const { locale, s, m } = Astro.props;
+---
+
+<div class="tool bc" data-tool="birthday-candles" data-mode="maker" {...i18nAttrs(locale, s.client)}>
+  <p class="notice error" id="bc-invalid" role="alert" hidden>{s.invalidLink}</p>
+
+  <div class="bc-layout">
+    <Stage locale={locale} s={s} />
+
+    <section class="bc-maker" id="bc-maker" aria-labelledby="bc-maker-title">
+      <h2 class="bc-maker-title" id="bc-maker-title">{m.title}</h2>
+      <div class="field">
+        <label for="bc-name">{m.name}</label>
+        <input id="bc-name" type="text" maxlength={LIMITS.name} placeholder={m.namePlaceholder} autocomplete="off" />
+      </div>
+      <div class="field">
+        <label for="bc-age">{m.age}</label>
+        <input id="bc-age" type="number" inputmode="numeric" min={LIMITS.minAge} max={LIMITS.maxAge} step="1" />
+        <span class="hint">{m.ageHint}</span>
+      </div>
+      <div class="field">
+        <label for="bc-msg">{m.message}</label>
+        <textarea id="bc-msg" rows="4" maxlength={LIMITS.message} placeholder={m.messagePlaceholder}></textarea>
+        <div class="bc-msg-meta">
+          <span class="hint">{m.messageHint}</span>
+          <span class="hint bc-count" id="bc-count"></span>
+        </div>
+      </div>
+      <div class="field">
+        <label for="bc-sender">{m.from}</label>
+        <input id="bc-sender" type="text" maxlength={LIMITS.from} placeholder={m.fromPlaceholder} autocomplete="off" />
+      </div>
+      <div class="field">
+        <span class="label" id="bc-theme-label">{m.theme}</span>
+        <div class="bc-themes" role="radiogroup" aria-labelledby="bc-theme-label">
+          {
+            THEME_IDS.map((id) => (
+              <label class="bc-theme">
+                <input type="radio" name="bc-theme" value={id} checked={id === DEFAULT_THEME} />
+                <span class="bc-theme-chip">
+                  <span class="bc-swatch" style={`--top:${PALETTES[id].frosting};--side:${PALETTES[id].drip}`} aria-hidden="true" />
+                  {s.themes[id]}
+                </span>
+              </label>
+            ))
+          }
+        </div>
+      </div>
+
+      <div class="bc-share">
+        <h3 class="bc-share-title">{m.linkTitle}</h3>
+        <input id="bc-link" type="url" readonly aria-label={m.linkLabel} />
+        <div class="bc-share-actions">
+          <button class="btn primary" type="button" id="bc-copy">
+            <Icon name="Copy" size={18} />
+            <span id="bc-copy-label">{m.copy}</span>
+          </button>
+          <button class="btn" type="button" id="bc-share-btn" hidden>
+            <Icon name="Share2" size={18} />
+            <span>{m.share}</span>
+          </button>
+          <button class="btn ghost" type="button" id="bc-preview">
+            <Icon name="Eye" size={18} />
+            <span>{m.preview}</span>
+          </button>
+        </div>
+        <p class="hint bc-copy-error" id="bc-copy-error" role="alert" hidden>{s.client.copyFailed}</p>
+        <p class="hint">{m.linkPrivacy}</p>
+        <p class="hint">{m.draftHint}</p>
+      </div>
+    </section>
+  </div>
+</div>
+
+<script>
+  import { $, $$, copyText, debounce, flashButton, loadPref, savePref } from '../../lib/client';
+  import { track as trackEvent } from '../../lib/analytics';
+  import { readI18n } from '../../i18n/client';
+  import { t } from '../../i18n/format';
+  import { LOCALE_INFO } from '../../i18n/locales';
+  import type { Strings } from './i18n';
+  import { LIMITS, decodeHash, encodeCard, normalizeCard, shareUrl, stepCounter, type Card } from './logic';
+  import { createStage } from './stage';
+
+  type Mode = 'maker' | 'recipient';
+
+  const root = $('[data-tool="birthday-candles"]');
+  const { locale, s } = readI18n<Strings['client']>(root);
+  const DRAFT_KEY = `birthday-candles:draft:${locale}`;
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  const invalidEl = $('#bc-invalid', root);
+  const maker = $('#bc-maker', root);
+  const makeBtn = $<HTMLButtonElement>('#bc-make', root);
+  const nameIn = $<HTMLInputElement>('#bc-name', root);
+  const ageIn = $<HTMLInputElement>('#bc-age', root);
+  const msgIn = $<HTMLTextAreaElement>('#bc-msg', root);
+  const senderIn = $<HTMLInputElement>('#bc-sender', root);
+  const themeRadios = $$<HTMLInputElement>('input[name="bc-theme"]', root);
+  const countEl = $('#bc-count', root);
+  const linkIn = $<HTMLInputElement>('#bc-link', root);
+  const copyBtn = $<HTMLButtonElement>('#bc-copy', root);
+  const copyLabel = $('#bc-copy-label', root);
+  const copyError = $('#bc-copy-error', root);
+  const shareBtn = $<HTMLButtonElement>('#bc-share-btn', root);
+  const previewBtn = $<HTMLButtonElement>('#bc-preview', root);
+
+  let mode: Mode = 'maker';
+  let formReady = false;
+  let routedHash: string | null = null;
+  /** The fragment opened with the preview button, to tell it from a cake someone sent. */
+  let previewed = '';
+
+  const step = stepCounter((params) => trackEvent('candles_step', params));
+  const stage = createStage({
+    root,
+    s,
+    intl: LOCALE_INFO[locale].intl,
+    canBlow: () => mode === 'recipient',
+    /** The maker always sees the message; the recipient only once the candles are out. */
+    showCard: (revealed) => mode === 'maker' || revealed,
+    onBlow: () => {
+      if (previewed && location.hash === `#${previewed}`) step('blow');
+    },
+  });
+
+  /* ---------- Maker ---------- */
+  function readForm(): Card {
+    return normalizeCard({
+      name: nameIn.value,
+      age: ageIn.value,
+      message: msgIn.value,
+      from: senderIn.value,
+      theme: themeRadios.find((r) => r.checked)?.value,
+    });
+  }
+
+  function writeForm(card: Card) {
+    nameIn.value = card.name;
+    ageIn.value = card.age === null ? '' : String(card.age);
+    msgIn.value = card.message;
+    senderIn.value = card.from;
+    for (const radio of themeRadios) radio.checked = radio.value === card.theme;
+  }
+
+  function loadDraft(): Card {
+    const stored = loadPref<unknown>(DRAFT_KEY, null);
+    if (stored && typeof stored === 'object') return normalizeCard(stored as Partial<Record<keyof Card, unknown>>);
+    return normalizeCard({ message: s.defaultMessage });
+  }
+
+  const saveDraft = debounce((card: Card) => savePref(DRAFT_KEY, card), 300);
+  const pageUrl = () => location.origin + location.pathname;
+
+  function onFormInput() {
+    const card = readForm();
+    stage.render(card);
+    linkIn.value = shareUrl(pageUrl(), card);
+    countEl.textContent = t(s.counter ?? '', { n: Array.from(msgIn.value).length, max: LIMITS.message });
+    copyError.hidden = true;
+    saveDraft(card);
+  }
+
+  maker.addEventListener('input', () => step('edit'));
+  for (const input of [nameIn, ageIn, msgIn, senderIn]) input.addEventListener('input', onFormInput);
+  for (const radio of themeRadios) radio.addEventListener('change', onFormInput);
+
+  copyBtn.addEventListener('click', async () => {
+    step('link');
+    const ok = await copyText(linkIn.value);
+    copyError.hidden = ok;
+    if (ok) {
+      flashButton(copyLabel);
+      copyBtn.classList.add('is-done');
+      window.setTimeout(() => copyBtn.classList.remove('is-done'), 1400);
+    } else {
+      linkIn.focus();
+      linkIn.select();
+    }
+  });
+
+  if (typeof navigator.share === 'function') {
+    shareBtn.hidden = false;
+    shareBtn.addEventListener('click', async () => {
+      step('link');
+      try {
+        await navigator.share({ title: s.shareTitle, text: s.shareText, url: linkIn.value });
+        trackEvent('share', { method: 'native', content_type: 'tool_result' });
+      } catch {
+        /* the visitor closed the share sheet */
+      }
+    });
+  }
+
+  previewBtn.addEventListener('click', () => {
+    const card = readForm();
+    savePref(DRAFT_KEY, card);
+    previewed = encodeCard(card);
+    location.hash = previewed;
+    root.scrollIntoView({ block: 'start', behavior: reducedMotion.matches ? 'auto' : 'smooth' });
+  });
+
+  /* ---------- Modes ---------- */
+  function enterRecipient(card: Card) {
+    mode = 'recipient';
+    root.dataset.mode = mode;
+    invalidEl.hidden = true;
+    stage.render(card);
+    stage.relight();
+  }
+
+  function enterMaker(invalid: boolean) {
+    mode = 'maker';
+    root.dataset.mode = mode;
+    invalidEl.hidden = !invalid;
+    if (!formReady) {
+      writeForm(loadDraft());
+      formReady = true;
+    }
+    stage.relight();
+    onFormInput();
+    step('open');
+  }
+
+  function route() {
+    if (location.hash === routedHash) return;
+    routedHash = location.hash;
+    const result = decodeHash(location.hash);
+    if (result.status === 'ok') enterRecipient(result.card);
+    else enterMaker(result.status === 'invalid');
+  }
+
+  makeBtn.addEventListener('click', () => {
+    history.pushState(null, '', location.pathname + location.search);
+    route();
+    root.scrollIntoView({ block: 'start', behavior: reducedMotion.matches ? 'auto' : 'smooth' });
+  });
+
+  window.addEventListener('hashchange', route);
+  window.addEventListener('popstate', route);
+  route();
+</script>
+
+<style>
+  .bc-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+    align-items: start;
+  }
+  @media (min-width: 900px) {
+    .bc[data-mode='maker'] .bc-layout {
+      grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    }
+  }
+  /* Keep the preview in view while typing, below the sticky site header (same offset as the sidebar). */
+  @media (min-width: 900px) and (min-height: 820px) {
+    .bc[data-mode='maker'] :global(.bc-stage) {
+      position: sticky;
+      top: 112px;
+    }
+  }
+  .bc[data-mode='recipient'] .bc-maker,
+  .bc[data-mode='maker'] :global(.bc-controls),
+  .bc[data-mode='maker'] :global(.bc-after),
+  .bc[data-mode='maker'] :global(.bc-foot) {
+    display: none;
+  }
+
+  /* ---------- Maker ---------- */
+  .bc-maker {
+    display: grid;
+    gap: 16px;
+  }
+  .bc-maker-title,
+  .bc-share-title {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 800;
+  }
+  .bc-share-title {
+    font-size: 16px;
+  }
+  .bc-maker input:invalid {
+    border-color: var(--danger);
+  }
+  .bc-maker textarea {
+    min-height: 112px;
+  }
+  .bc-msg-meta {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .bc-count {
+    flex: none;
+    font-variant-numeric: tabular-nums;
+  }
+  .bc-themes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .bc-theme {
+    cursor: pointer;
+  }
+  .bc-theme input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .bc-theme-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 40px;
+    padding: 6px 14px 6px 8px;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text-2);
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    border-radius: 999px;
+  }
+  .bc-theme input:checked + .bc-theme-chip {
+    color: var(--text);
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent);
+    background: var(--accent-soft);
+  }
+  .bc-theme input:focus-visible + .bc-theme-chip {
+    box-shadow: var(--focus);
+  }
+  .bc-swatch {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: linear-gradient(180deg, var(--top) 0 50%, var(--side) 50% 100%);
+    box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.12);
+  }
+  .bc-share {
+    display: grid;
+    gap: 10px;
+    padding: 16px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface-2);
+  }
+  .bc-share input {
+    font-family: var(--mono);
+    font-size: 14px;
+    text-overflow: ellipsis;
+  }
+  .bc-share-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .bc-share .hint {
+    margin: 0;
+  }
+  .bc-copy-error {
+    color: var(--danger);
+  }
+</style>

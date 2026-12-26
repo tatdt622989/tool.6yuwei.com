@@ -45,6 +45,8 @@ export interface QuickStrings {
   copied: string;
   copiedNote: string;
   copyFailed: string;
+  /** Way on to birthday-candles, once a birthday card is scratched or sent. */
+  cake: string;
 }
 
 export interface Strings {
@@ -319,6 +321,7 @@ export default defineToolI18n<Strings>({
         copied: 'Link copied',
         copiedNote: 'Paste it in a chat to send the card.',
         copyFailed: 'The link could not be copied. Select it here and copy it:',
+        cake: 'Send a cake with candles to blow out, too',
       },
       prizeNote: 'A result is drawn at random every time the link is opened. Scratching again on the same phone brings up results it has not shown yet. Different people draw separately and can get the same one; tick “No repeats” above to avoid that. List a result twice to make it twice as likely.',
       privacyNote: 'The card lives inside the link itself and is never uploaded. Anyone who has the link can open it, so only send it to the people you mean it for.',
@@ -543,6 +546,7 @@ export default defineToolI18n<Strings>({
         copied: 'Enlace copiado',
         copiedNote: 'Pégalo en un chat para enviar la tarjeta.',
         copyFailed: 'No se pudo copiar el enlace. Selecciónalo aquí y cópialo:',
+        cake: 'Envía también un pastel con velas para soplar',
       },
       prizeNote: 'Cada vez que se abre el enlace se sortea un resultado al azar. Si se vuelve a raspar en el mismo celular, salen resultados que todavía no aparecieron. Cada persona sortea por su cuenta y dos pueden sacar el mismo; para evitarlo, marca “Sin repetir” arriba. Si escribes un resultado dos veces, sale con el doble de probabilidad.',
       privacyNote: 'La tarjeta va dentro del propio enlace y nunca se sube. Cualquiera que tenga el enlace puede abrirla, así que mándala solo a quien quieras.',
