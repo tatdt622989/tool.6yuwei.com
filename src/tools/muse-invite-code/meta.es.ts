@@ -17,12 +17,14 @@ export default defineTool({
     'muse meta código de invitación',
     'muse mil millones de tokens',
     'cómo canjear código muse',
+    'código de invitación muse no funciona',
+    'muse código invitación inválido',
   ],
   intro: 'Todos los códigos de invitación de Muse en un solo lugar: toca uno para copiarlo.',
   howTo: [
     'Toca cualquier código o “Copiar uno al azar”.',
     'Dentro de las 48 horas después de registrarte, pégalo en Muse, en Configuración → Canjear código de invitación.',
-    'Toca ✓ si funcionó o ✗ si estaba agotado o no era válido.',
+    'Toca ✓ si funcionó o ✗ si estaba agotado o no era válido. Si falló, toca “¿No funciona?” para ver si sirve probar con otro.',
     'Para compartir tu código, pégalo en el cuadro de arriba y toca Compartir.',
   ],
   sections: [
@@ -33,9 +35,9 @@ export default defineTool({
       ],
     },
     {
-      heading: 'Comparte tu código',
+      heading: 'Dónde está tu código y cómo compartirlo',
       body: [
-        'Se coloca arriba de todo en la lista, y puedes volver a subirlo cada 6 horas.',
+        'Tu código de 6 caracteres está arriba de todo en la pantalla para invitar amigos de Muse. Al compartirlo, se coloca arriba de todo en la lista, y puedes volver a subirlo cada 6 horas.',
       ],
     },
     {
@@ -47,12 +49,13 @@ export default defineTool({
   ],
   faq: [
     {
-      q: '¿Cuántas personas pueden usar un código?',
-      a: 'Hasta 30. Los códigos más copiados pueden estar agotados; si uno falla, prueba otro.',
+      q: '¿Por qué mi código de invitación Muse no funciona?',
+      a: 'Primero revisa que esté bien escrito: son 6 caracteres, sin espacios antes ni después. Si está bien y Muse dice que no es válido o que llegó al límite, puede que esté agotado: prueba con otro. Si tu cuenta ya canjeó un código o te registraste hace más de 48 horas, cambiar de código no sirve.',
+      link: { text: 'Toca “¿No funciona?” debajo de un código y elige tu caso para ver qué hacer', href: '#ml-list' },
     },
     {
-      q: '¿Dónde encuentro mi código de invitación de Muse?',
-      a: 'Arriba de todo en la pantalla para invitar amigos de Muse.',
+      q: '¿Cuántas personas pueden usar un código?',
+      a: 'Las fuentes no coinciden: guíate por la pantalla de invitación de la app (consultado el 2026-12-24). Muse publicó que puedes invitar hasta a 20 amigos, y otros dicen que un código sirve 30 veces.',
     },
     {
       q: '¿Qué se publica cuando comparto mi código?',
@@ -65,5 +68,5 @@ export default defineTool({
   ],
   related: ['gift-exchange', 'scratch-card', 'random-picker'],
   priority: 60,
-  updated: '2026-12-19',
+  updated: '2026-12-24',
 });

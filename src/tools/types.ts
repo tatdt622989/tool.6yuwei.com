@@ -31,8 +31,8 @@ export interface ToolMeta {
   howTo: string[];
   /** Explanatory long-form content (2–4 sections). Main SEO body. */
   sections: ToolSection[];
-  /** 3–6 Q&As, emitted as FAQPage structured data. */
-  faq: { q: string; a: string }[];
+  /** 3–6 Q&As, emitted as FAQPage structured data. `link` follows the answer on the page, e.g. to a part of the tool. */
+  faq: { q: string; a: string; link?: { text: string; href: string } }[];
   /** Slugs of other tools to link to. Same-category tools are added automatically. */
   related?: string[];
   /** Blog posts that discuss this tool (bidirectional linking with blog.6yuwei.com). */

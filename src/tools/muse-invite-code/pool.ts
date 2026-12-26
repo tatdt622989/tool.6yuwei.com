@@ -5,7 +5,7 @@ const BASE = `${API.replace(/\/$/, '')}/muse-codes/`;
 const TIMEOUT_MS = 8000;
 // The API takes at most this many codes to skip
 const MAX_SKIP = 30;
-// Muse takes a code at most this many times; the library stops offering it after that many copies
+// The library stops offering a code after this many copies. How often Muse itself takes one is not settled (see i18n.ts)
 export const MAX_COPIES = 30;
 
 export interface PoolCode {

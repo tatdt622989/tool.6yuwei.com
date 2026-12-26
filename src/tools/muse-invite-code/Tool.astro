@@ -2,10 +2,13 @@
 // Public Muse invite code library: codes from api.6yuwei.com/muse-codes/ (6yuwei_api docs/MuseCodes-API.md).
 import { i18nAttrs, pickStrings, type ToolProps } from '../../i18n/tool';
 import i18n from './i18n';
+import { REASONS, SEE_ALSO, anotherCodeHelps } from './logic';
 
 type Props = ToolProps;
 const { locale = 'zh-TW' } = Astro.props;
 const s = pickStrings(i18n, locale);
+/** Splits out the dates, so that a line never breaks inside one. */
+const withDates = (text: string) => text.split(/(\d{4}-\d{2}-\d{2})/);
 ---
 
 <div class="tool ml" data-tool="muse-invite-code" {...i18nAttrs(locale, s.client)}>
@@ -44,6 +47,84 @@ const s = pickStrings(i18n, locale);
     <ul class="ml-grid" id="ml-list"></ul>
     <p class="hint">{s.warn}</p>
   </section>
+
+  {/* "Not working?": a sheet over the page, so the list underneath stays where it was. First the five cases, then the
+      answer to the one chosen */}
+  <dialog class="ml-fix" id="ml-fix" aria-labelledby="ml-fix-title">
+    <div class="ml-fix-panel">
+      <div class="ml-fix-head">
+        <h3 class="ml-fix-title" id="ml-fix-title"></h3>
+        <button class="ml-fix-close" type="button" id="ml-fix-close" aria-label={s.fix.close} title={s.fix.close}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+        </button>
+      </div>
+
+      <div class="ml-fix-ask" id="ml-fix-ask">
+        <p class="ml-fix-question" id="ml-fix-question">{s.fix.ask}</p>
+        <ul class="ml-fix-reasons" aria-labelledby="ml-fix-question">
+          {
+            REASONS.map((reason) => (
+              <li>
+                <button class="ml-fix-reason" type="button" data-pick={reason}>{s.fix.reasons[reason].label}</button>
+              </li>
+            ))
+          }
+        </ul>
+      </div>
+
+      <div class="ml-fix-answer" id="ml-fix-answer" hidden>
+        <button class="ml-fix-back" type="button" id="ml-fix-back">{s.fix.back}</button>
+        {
+          REASONS.map((reason) => {
+            const fix = s.fix.reasons[reason];
+            return (
+              <div class="ml-fix-case" data-reason={reason} hidden>
+                <div class="ml-fix-top" tabindex="-1">
+                  <p class="ml-fix-chosen">{fix.label}</p>
+                  <p class="ml-fix-verdict phrase-wrap">{fix.verdict}</p>
+                </div>
+                {reason === 'where' && (
+                  <>
+                    <dl class="ml-fix-places">
+                      {s.fix.places.map((place) => (
+                        <div>
+                          <dt>{place.name}</dt>
+                          <dd>{withDates(place.text).map((part, i) => (i % 2 ? <span class="ml-fix-date">{part}</span> : part))}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                    <p class="ml-fix-alert">{s.fix.notHere}</p>
+                  </>
+                )}
+                {anotherCodeHelps(reason) ? (
+                  <>
+                    {/* The box keeps its size when the copied code takes the place of the instruction, so the button
+                        stays under the finger and the code shows right above it */}
+                    <div class="ml-fix-ticket" id="ml-fix-ticket" aria-live="polite">
+                      <p id="ml-fix-step"><strong class="ml-fix-label">{s.fix.next}</strong>{fix.step}</p>
+                      <p class="ml-fix-copied" id="ml-fix-copied" hidden></p>
+                      <p id="ml-fix-none" hidden></p>
+                    </div>
+                    <button class="btn primary ml-fix-next" type="button" id="ml-fix-next">{s.fix.copyNext}</button>
+                  </>
+                ) : (
+                  <p class="ml-fix-step"><strong class="ml-fix-label">{s.fix.next}</strong>{fix.step}</p>
+                )}
+                {fix.note && (
+                  <p class="ml-fix-note">
+                    {withDates(fix.note).map((part, i) => (i % 2 ? <span class="ml-fix-date">{part}</span> : part))}
+                  </p>
+                )}
+                {SEE_ALSO[reason]?.map((other) => (
+                  <button class="ml-fix-reason" type="button" data-pick={other}>{s.fix.reasons[other].label}</button>
+                ))}
+              </div>
+            );
+          })
+        }
+      </div>
+    </div>
+  </dialog>
 
   <div class="ml-toast" id="ml-toast" role="status" hidden></div>
 </div>
@@ -118,7 +199,7 @@ const s = pickStrings(i18n, locale);
     position: relative;
     display: grid;
     /* Meta takes the slack, so tear lines line up across a row */
-    grid-template-rows: auto auto 1fr auto;
+    grid-template-rows: auto auto auto 1fr auto;
     overflow: hidden;
     background:
       radial-gradient(120% 90% at 0% 0%, color-mix(in oklab, var(--accent) 9%, #fff) 0%, transparent 60%),
@@ -128,7 +209,7 @@ const s = pickStrings(i18n, locale);
     box-shadow:
       0 1px 2px rgb(20 20 25 / 0.05),
       0 8px 18px -14px rgb(120 50 30 / 0.28);
-    transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease, opacity 0.2s;
+    transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
   }
   @media (hover: hover) {
     .ml-grid :global(.ml-card:hover) {
@@ -147,8 +228,14 @@ const s = pickStrings(i18n, locale);
   .ml-grid :global(.ml-card.is-tried) {
     background: linear-gradient(180deg, var(--surface-2) 0%, var(--surface) 80%);
   }
+  /* A used-up code goes grey. Colours, not opacity: a faded card can no longer be read */
   .ml-grid :global(.ml-card.is-dead) {
-    opacity: 0.4;
+    --ticket-line: var(--border);
+    background: var(--surface);
+    box-shadow: none;
+  }
+  .ml-grid :global(.ml-card.is-dead .ml-code) {
+    color: var(--muted);
   }
   .ml-grid :global(.ml-code) {
     position: relative;
@@ -221,6 +308,11 @@ const s = pickStrings(i18n, locale);
   .ml-grid :global(.ml-card.is-tried .ml-copy-done) {
     display: inline;
   }
+  .ml-grid :global(.ml-card.is-dead .ml-copy) {
+    color: var(--text-2);
+    background: var(--surface-2);
+    box-shadow: none;
+  }
   .ml-grid :global(.ml-card.is-copied .ml-copy) {
     animation: ml-pop 0.35s ease;
   }
@@ -228,6 +320,329 @@ const s = pickStrings(i18n, locale);
     40% {
       transform: scale(1.08);
     }
+  }
+  /* Quiet until the code has been copied: that is when someone comes back needing it */
+  .ml-grid :global(.ml-help) {
+    justify-self: center;
+    min-height: 40px;
+    margin: -8px 0 0;
+    padding: 0 14px;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-2);
+    text-decoration: underline;
+    text-decoration-color: var(--border-strong);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 4px;
+    background: none;
+    border: 0;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .ml-grid :global(.ml-card.is-tried .ml-help) {
+    font-weight: 700;
+    color: var(--text);
+    text-decoration-color: currentColor;
+  }
+  .ml-grid :global(.ml-help:hover) {
+    color: var(--text);
+    text-decoration-color: currentColor;
+  }
+
+  /* On a phone the sheet comes up from the bottom, within reach of the thumb; on a wide screen it opens in the middle */
+  .ml-fix {
+    width: 100%;
+    max-width: none;
+    max-height: calc(100vh - 40px);
+    max-height: calc(100dvh - 40px);
+    margin: auto 0 0;
+    padding: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    color: var(--text);
+    background: var(--surface);
+    border: 0;
+    border-radius: 20px 20px 0 0;
+    box-shadow: 0 -12px 48px -16px rgb(20 20 25 / 0.35);
+  }
+  .ml-fix::backdrop {
+    background: rgb(20 20 25 / 0.45);
+  }
+  .ml-fix[open] {
+    animation: ml-sheet 0.24s cubic-bezier(0.2, 0.8, 0.3, 1);
+  }
+  @keyframes ml-sheet {
+    from {
+      transform: translateY(48px);
+      opacity: 0;
+    }
+  }
+  @media (max-width: 639px) {
+    :global(html:has(.ml-fix[open])) {
+      overflow: hidden;
+    }
+  }
+  @media (min-width: 640px) {
+    .ml-fix {
+      width: 460px;
+      max-height: min(720px, calc(100vh - 48px));
+      margin: auto;
+      border-radius: 20px;
+      box-shadow: 0 24px 80px -20px rgb(20 20 25 / 0.45);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ml-fix[open] {
+      animation: none;
+    }
+  }
+  .ml-fix p {
+    margin: 0;
+  }
+  .ml-fix-panel {
+    padding: 0 20px calc(20px + env(safe-area-inset-bottom));
+  }
+  .ml-fix-head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin: 0 -20px;
+    padding: 12px 10px 8px 20px;
+    background: var(--surface);
+  }
+  .ml-fix-title {
+    min-width: 0;
+    font-size: 18px;
+  }
+  .ml-fix-title :global(strong) {
+    font-family: var(--mono);
+    letter-spacing: 0.06em;
+  }
+  .ml-fix-close {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    color: var(--text-2);
+    background: none;
+    border: 0;
+    border-radius: 50%;
+    cursor: pointer;
+  }
+  .ml-fix-close:hover {
+    color: var(--text);
+    background: var(--surface-2);
+  }
+  .ml-fix-close svg {
+    width: 22px;
+    height: 22px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.2;
+    stroke-linecap: round;
+  }
+  .ml-fix .ml-fix-question {
+    margin-bottom: 12px;
+    font-size: 15px;
+    color: var(--text-2);
+  }
+  .ml-fix-reasons {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .ml-fix-reason {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    min-height: 52px;
+    padding: 10px 16px;
+    font: inherit;
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.4;
+    text-align: left;
+    color: var(--text);
+    background: var(--surface-2);
+    border: 1px solid transparent;
+    border-radius: var(--radius);
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .ml-fix-reason::after,
+  .ml-fix-back::before {
+    content: '';
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border: solid var(--text-2);
+    border-width: 2px 2px 0 0;
+    transform: rotate(45deg);
+  }
+  .ml-fix-reason:active {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+  }
+  @media (hover: hover) {
+    .ml-fix-reason:hover {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+    }
+  }
+  .ml-fix-reason + .ml-fix-reason {
+    margin-top: -6px;
+  }
+  .ml-fix-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    margin: -6px 0 4px;
+    padding: 0 10px 0 4px;
+    font: inherit;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text-2);
+    background: none;
+    border: 0;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+  }
+  .ml-fix-back::before {
+    transform: rotate(-135deg);
+  }
+  .ml-fix-back:hover {
+    color: var(--text);
+  }
+  .ml-fix-case {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+    font-size: 16px;
+    line-height: 1.6;
+  }
+  .ml-fix-top {
+    outline: none;
+  }
+  .ml-fix .ml-fix-chosen {
+    margin-bottom: 4px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-2);
+  }
+  .ml-fix .ml-fix-verdict {
+    font-size: 21px;
+    font-weight: 750;
+    line-height: 1.4;
+    text-wrap: balance;
+  }
+  .ml-fix-label {
+    display: block;
+    margin-bottom: 2px;
+    font-size: 14px;
+    color: var(--text-2);
+  }
+  .ml-fix .ml-fix-note {
+    font-size: 14px;
+    color: var(--text-2);
+  }
+  .ml-fix-date {
+    white-space: nowrap;
+  }
+  .ml-fix-places {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+  }
+  .ml-fix-places > div {
+    padding: 12px 14px;
+    background: var(--surface-2);
+    border-radius: var(--radius);
+  }
+  .ml-fix-places dt {
+    font-size: 15px;
+    font-weight: 700;
+  }
+  .ml-fix-places dd {
+    margin: 2px 0 0;
+    font-size: 15px;
+  }
+  .ml-fix .ml-fix-alert {
+    padding-left: 12px;
+    font-size: 15px;
+    font-weight: 600;
+    border-left: 3px solid var(--accent);
+  }
+  .ml-fix-ticket {
+    display: grid;
+    align-content: center;
+    min-height: 136px;
+    padding: 12px 16px;
+    text-align: center;
+    border: 1.5px dashed var(--border-strong);
+    border-radius: var(--radius);
+  }
+  .ml-fix-ticket.is-copied {
+    background: color-mix(in oklab, var(--success) 10%, var(--surface));
+    border: 1.5px solid var(--success);
+  }
+  .ml-fix-ticket.is-error {
+    background: color-mix(in oklab, var(--danger) 7%, var(--surface));
+    border: 1.5px solid var(--danger);
+  }
+  .ml-fix-copied {
+    font-size: 15px;
+  }
+  .ml-fix-copied :global(span) {
+    display: block;
+  }
+  .ml-fix-copied :global(.ml-fix-done) {
+    font-weight: 700;
+  }
+  .ml-fix-copied :global(strong) {
+    display: block;
+    font-family: var(--mono);
+    font-size: 34px;
+    font-weight: 800;
+    line-height: 1.35;
+    letter-spacing: 0.12em;
+    text-indent: 0.12em;
+    user-select: all;
+  }
+  .ml-fix-next {
+    width: 100%;
+    min-height: 52px;
+    font-size: 17px;
+    white-space: normal;
+  }
+  /* With a code in hand the thing to do is to go and paste it, so asking for yet another one steps back */
+  .ml-fix .ml-fix-next.is-again {
+    color: var(--text);
+    background: var(--surface);
+    border-color: var(--border-strong);
+  }
+  .ml-fix .ml-fix-next.is-again:hover {
+    background: var(--surface-2);
+  }
+  /* The shared disabled look fades white text on coral until neither can be read */
+  .ml-fix .ml-fix-next:disabled {
+    color: var(--text-2);
+    background: var(--surface-2);
+    border-color: var(--border-strong);
+    opacity: 1;
   }
   .ml-grid :global(.ml-meta) {
     padding: 0 10px 12px;
@@ -280,7 +695,7 @@ const s = pickStrings(i18n, locale);
   }
   .ml-grid :global(.ml-vote:disabled) {
     cursor: default;
-    opacity: 0.45;
+    opacity: 0.7;
   }
   .ml-grid :global(.ml-vote-ok:not(:disabled):hover),
   .ml-grid :global(.ml-vote-ok.is-chosen) {
@@ -316,13 +731,13 @@ const s = pickStrings(i18n, locale);
 </style>
 
 <script>
-  import { $, copyText, flashButton, loadPref, savePref } from '../../lib/client';
+  import { $, $$, copyText, flashButton, loadPref, savePref } from '../../lib/client';
   import { track } from '../../lib/analytics';
   import { readI18n } from '../../i18n/client';
   import { t } from '../../i18n/format';
   import { LOCALE_INFO } from '../../i18n/locales';
   import type { Strings } from './i18n';
-  import { ageOf, isValidCode, normalizeCode, pickCode } from './logic';
+  import { ageOf, isValidCode, lastCopied, nextCode, normalizeCode, pickCode, withCopied, withShared } from './logic';
   import { MAX_COPIES, drawNext, listLibrary, reportCode, shareCode, type PoolCode, type Report } from './pool';
 
   const TRIED_KEY = 'muse-invite-code:tried';
@@ -344,8 +759,19 @@ const s = pickStrings(i18n, locale);
   const msg = $('#ml-msg', root);
   const list = $<HTMLUListElement>('#ml-list', root);
   const toast = $('#ml-toast', root);
+  const fixBox = $<HTMLDialogElement>('#ml-fix', root);
+  const fixTitle = $('#ml-fix-title', root);
+  const fixAsk = $('#ml-fix-ask', root);
+  const fixAnswer = $('#ml-fix-answer', root);
+  const fixCases = $$('.ml-fix-case', fixBox);
+  const fixTicket = $('#ml-fix-ticket', root);
+  const fixStep = $('#ml-fix-step', root);
+  const fixCopied = $('#ml-fix-copied', root);
+  const fixNone = $('#ml-fix-none', root);
+  const fixNextBtn = $<HTMLButtonElement>('#ml-fix-next', root);
 
-  const tried = loadPref<string[]>(TRIED_KEY, []);
+  // Oldest copy first
+  let tried = loadPref<string[]>(TRIED_KEY, []);
   const reported = loadPref<Record<string, Report>>(REPORTED_KEY, {});
   const relative = new Intl.RelativeTimeFormat(LOCALE_INFO[locale].intl, { numeric: 'auto' });
   let codes: PoolCode[] = [];
@@ -371,9 +797,8 @@ const s = pickStrings(i18n, locale);
     return age === 'now' ? s.justNow : relative.format(age.value, age.unit);
   }
 
-  function remember(code: string) {
-    if (tried.includes(code)) return;
-    tried.push(code);
+  function remember(codes: string[]) {
+    tried = codes;
     savePref(TRIED_KEY, tried.slice(-300));
   }
 
@@ -387,16 +812,25 @@ const s = pickStrings(i18n, locale);
     track('muse_code_report', { result });
   }
 
-  async function copyCode(code: string, card?: HTMLElement) {
-    if (!(await copyText(code))) return;
-    showToast(t(s.copied, { code }));
+  async function copyCode(code: string, card?: HTMLElement, toasted = true): Promise<boolean> {
+    if (!(await copyText(code))) return false;
+    if (toasted) showToast(t(s.copied, { code }));
     if (!tried.includes(code)) report(code, 'copy');
-    remember(code);
-    if (!card) return;
+    remember(withCopied(tried, code));
+    if (!card) return true;
     card.classList.add('is-tried');
     card.classList.remove('is-copied');
     void card.offsetWidth;
     card.classList.add('is-copied');
+    return true;
+  }
+
+  const cardOf = (code: string) => list.querySelector<HTMLElement>(`[data-code="${code}"]`) ?? undefined;
+
+  /** Outlines the card of the code that was just handed out. */
+  function markPicked(card?: HTMLElement) {
+    for (const el of list.querySelectorAll('.is-picked')) el.classList.remove('is-picked');
+    card?.classList.add('is-picked');
   }
 
   function fillMeta(meta: HTMLElement, item: PoolCode) {
@@ -452,6 +886,16 @@ const s = pickStrings(i18n, locale);
     copy.append(idle, done);
     copy.addEventListener('click', () => copyCode(item.code, li));
 
+    const help = document.createElement('button');
+    help.type = 'button';
+    help.className = 'ml-help';
+    help.textContent = s.help;
+    help.setAttribute('aria-label', `${item.code} ${s.help}`);
+    help.setAttribute('aria-haspopup', 'dialog');
+    help.setAttribute('aria-expanded', String(fixCode === item.code));
+    help.setAttribute('aria-controls', fixBox.id);
+    help.addEventListener('click', () => openFix(item.code));
+
     const meta = document.createElement('div');
     meta.className = 'ml-meta';
     fillMeta(meta, item);
@@ -484,12 +928,133 @@ const s = pickStrings(i18n, locale);
     dead.addEventListener('click', onReport('dead'));
     acts.append(ok, dead);
 
-    li.append(code, copy, meta, acts);
+    li.append(code, copy, help, meta, acts);
     return li;
   }
 
   function render() {
     list.replaceChildren(...codes.map(cardFor));
+    // The list can come back while the sheet is open, e.g. right after sharing a code
+    if (fixCode) showNextState();
+  }
+
+  /* ---------- "Not working?" ---------- */
+  // Kept in these variables only, so a reload starts closed and nothing about it is sent
+  let fixCode: string | null = null;
+  let lastNext: string | undefined;
+  let chosen = '';
+
+  const helpOf = (code: string) => cardOf(code)?.querySelector<HTMLButtonElement>('.ml-help');
+
+  function openFix(code: string) {
+    if (fixBox.open) return;
+    fixCode = code;
+    const name = document.createElement('strong');
+    name.textContent = code;
+    const [before, after] = s.helpTitle.split('{code}');
+    fixTitle.replaceChildren(before, name, after);
+    showCopied(null);
+    showNextState();
+    showReason('');
+    helpOf(code)?.setAttribute('aria-expanded', 'true');
+    fixBox.showModal();
+    fixBox.scrollTop = 0;
+  }
+
+  // Every way out ends here: Esc, the close button, a tap outside, the back gesture on Android
+  fixBox.addEventListener('close', () => {
+    const help = fixCode ? helpOf(fixCode) : null;
+    fixCode = null;
+    help?.setAttribute('aria-expanded', 'false');
+    // Safari does not focus a button on click, so the browser alone would not bring the focus back
+    (help ?? refreshBtn).focus({ preventScroll: true });
+  });
+
+  /** One answer at a time; '' goes back to the five cases. */
+  function showReason(reason: string) {
+    fixAsk.hidden = Boolean(reason);
+    fixAnswer.hidden = !reason;
+    for (const el of fixCases) el.hidden = el.dataset.reason !== reason;
+    chosen = reason;
+    fixBox.scrollTop = 0;
+  }
+
+  function pickNext() {
+    if (!fixCode) return null;
+    const dead = Object.keys(reported).filter((code) => reported[code] === 'dead');
+    return nextCode(codes, { current: fixCode, dead, tried, last: lastNext, maxCopies: MAX_COPIES });
+  }
+
+  function showNextState() {
+    const none = !pickNext();
+    fixNextBtn.disabled = none;
+    fixNone.textContent = none ? s.noNext : '';
+    fixNone.hidden = !none;
+    fixStep.hidden = none || !fixCopied.hidden;
+  }
+
+  /** The code just handed out, large; `ok` false when the browser refused to copy it. Null clears it. */
+  function showCopied(code: string | null, ok = true) {
+    fixCopied.hidden = !code;
+    fixStep.hidden = Boolean(code);
+    fixTicket.classList.toggle('is-copied', Boolean(code) && ok);
+    fixTicket.classList.toggle('is-error', Boolean(code) && !ok);
+    fixNextBtn.classList.toggle('is-again', Boolean(code) && ok);
+    if (!code) return;
+    const big = document.createElement('strong');
+    big.textContent = code;
+    const done = document.createElement('span');
+    done.className = 'ml-fix-done';
+    done.textContent = `✓ ${s.copiedButton}`;
+    const then = document.createElement('span');
+    then.textContent = ok ? s.pasteIt : s.copyFailed;
+    fixCopied.replaceChildren(...(ok ? [done] : []), big, then);
+  }
+
+  for (const button of $$<HTMLButtonElement>('[data-pick]', fixBox)) {
+    button.addEventListener('click', () => {
+      showReason(button.dataset.pick!);
+      // The button is gone now: go on from the answer, which a screen reader then reads out
+      fixCases.find((el) => !el.hidden)?.querySelector<HTMLElement>('.ml-fix-top')?.focus({ preventScroll: true });
+    });
+  }
+
+  $('#ml-fix-back', root).addEventListener('click', () => {
+    const last = chosen;
+    showReason('');
+    fixAsk.querySelector<HTMLElement>(`[data-pick="${last}"]`)?.focus({ preventScroll: true });
+  });
+
+  fixNextBtn.addEventListener('click', async () => {
+    const pick = pickNext();
+    if (!pick) {
+      showNextState();
+      return;
+    }
+    const card = cardOf(pick.code);
+    const ok = await copyCode(pick.code, card, false);
+    if (ok) {
+      lastNext = pick.code;
+      markPicked(card);
+    }
+    showCopied(pick.code, ok);
+  });
+
+  $('#ml-fix-close', root).addEventListener('click', () => fixBox.close());
+  // A tap outside lands on the dialog element itself
+  fixBox.addEventListener('click', (event) => {
+    if (event.target === fixBox) fixBox.close();
+  });
+
+  // The answer further down the page links to the list: open the sheet for the code copied last, or for the first one
+  for (const link of document.querySelectorAll('.faq a[href="#ml-list"]')) {
+    link.addEventListener('click', (event) => {
+      const code = lastCopied(tried, codes);
+      if (!code) return;
+      event.preventDefault();
+      cardOf(code)?.scrollIntoView({ block: 'center' });
+      openFix(code);
+    });
   }
 
   let loadedAt = 0;
@@ -542,10 +1107,9 @@ const s = pickStrings(i18n, locale);
       showToast(s.noneLeft);
       return;
     }
-    const card = list.querySelector<HTMLElement>(`[data-code="${pick.code}"]`) ?? undefined;
+    const card = cardOf(pick.code);
     copyCode(pick.code, card).then(fetchNext);
-    for (const el of list.querySelectorAll('.is-picked')) el.classList.remove('is-picked');
-    card?.classList.add('is-picked');
+    markPicked(card);
     card?.scrollIntoView({ block: 'center', behavior: 'smooth' });
     track('muse_code_random');
   });
@@ -584,7 +1148,7 @@ const s = pickStrings(i18n, locale);
       showMsg(addMsg, text, good ? 'ok' : 'error');
       if (good) {
         track('muse_code_share', { result });
-        remember(code);
+        remember(withShared(tried, code));
         await load();
       }
     } catch {

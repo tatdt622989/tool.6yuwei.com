@@ -131,7 +131,7 @@ const conversionLinks = locale === 'zh-TW' && ['unit-converter', 'ping-converter
               {tool.faq.map((item) => (
                 <div class="qa">
                   <h3>{item.q}</h3>
-                  <p>{item.a}</p>
+                  <p>{item.a}{item.link && <Fragment>{' '}<a href={item.link.href}>{item.link.text}</a></Fragment>}</p>
                 </div>
               ))}
             </section>

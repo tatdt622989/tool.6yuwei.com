@@ -28,14 +28,17 @@ async function writeClipboard(text: string): Promise<boolean> {
     await navigator.clipboard.writeText(text);
     return true;
   } catch {
+    const focused = document.activeElement;
     const area = document.createElement('textarea');
     area.value = text;
     area.style.position = 'fixed';
     area.style.opacity = '0';
-    document.body.append(area);
+    // An open modal dialog makes the rest of the page inert: a textarea outside it cannot be selected
+    (Array.from(document.querySelectorAll('dialog[open]')).at(-1) ?? document.body).append(area);
     area.select();
     const ok = document.execCommand('copy');
     area.remove();
+    if (focused instanceof HTMLElement) focused.focus({ preventScroll: true });
     return ok;
   }
 }

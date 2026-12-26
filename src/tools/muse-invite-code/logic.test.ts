@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { ageOf, isValidCode, normalizeCode, pickCode } from './logic';
+import type { ToolMeta } from '../types';
+import i18n from './i18n';
+import { REASONS, SEE_ALSO, ageOf, anotherCodeHelps, isValidCode, lastCopied, nextCode, normalizeCode, pickCode, withCopied, withShared } from './logic';
+import metaZh from './meta';
+import metaEn from './meta.en';
+import metaEs from './meta.es';
+import metaJa from './meta.ja';
 
 describe('normalizeCode', () => {
   it('upper-cases and drops spaces, dashes and symbols', () => {
@@ -59,5 +65,216 @@ describe('ageOf', () => {
     expect(ageOf('2026-12-10T11:45:00Z', now)).toEqual({ value: -15, unit: 'minute' });
     expect(ageOf('2026-12-10T09:00:00Z', now)).toEqual({ value: -3, unit: 'hour' });
     expect(ageOf('2026-12-08T12:00:00Z', now)).toEqual({ value: -2, unit: 'day' });
+  });
+});
+
+describe('anotherCodeHelps', () => {
+  it('lists the five cases, and offers another code only when this one is used up', () => {
+    expect(REASONS).toEqual(['full', 'redeemed', 'where', 'expired', 'blocked']);
+    expect(REASONS.filter(anotherCodeHelps)).toEqual(['full']);
+  });
+});
+
+describe('SEE_ALSO', () => {
+  it('leads from "cannot find it" and "already redeemed" to the cases they are mistaken for', () => {
+    expect(SEE_ALSO).toEqual({ redeemed: ['full'], where: ['redeemed', 'expired'] });
+  });
+});
+
+describe('nextCode', () => {
+  const codes = [
+    { code: 'AAAAAA', served: 0 },
+    { code: 'BBBBBB', served: 1 },
+    { code: 'CCCCCC', served: 2 },
+    { code: 'DDDDDD', served: 30 },
+  ];
+  const base = { current: 'AAAAAA', dead: [] as string[], tried: [] as string[], maxCopies: 30 };
+  const rolls = [0, 0.25, 0.5, 0.75, 0.999];
+  /** Every code that can come out, whatever the random number. */
+  const possible = (list: typeof codes, options: Parameters<typeof nextCode>[1]) => [
+    ...new Set(rolls.map((roll) => nextCode(list, options, () => roll)?.code ?? null)),
+  ];
+
+  it('never gives back the code that just failed, even when it is the least copied', () => {
+    expect(possible(codes, base)).toEqual(['BBBBBB']);
+    expect(possible(codes.slice(0, 1), base)).toEqual([null]);
+  });
+
+  it('skips codes reported ✗ in this browser', () => {
+    expect(possible(codes, { ...base, dead: ['BBBBBB'] })).toEqual(['CCCCCC']);
+    expect(possible(codes, { ...base, dead: ['BBBBBB', 'CCCCCC', 'DDDDDD'] })).toEqual([null]);
+  });
+
+  it('gives nothing for an empty list', () => {
+    expect(nextCode([], base)).toBeNull();
+  });
+
+  it('prefers codes not copied yet', () => {
+    expect(possible(codes, { ...base, tried: ['AAAAAA', 'BBBBBB'] })).toEqual(['CCCCCC']);
+  });
+
+  it('keeps codes copied 30 times for when nothing else is left', () => {
+    expect(possible(codes, { ...base, tried: ['BBBBBB', 'CCCCCC'], last: 'CCCCCC' })).toEqual(['BBBBBB']);
+    expect(possible(codes, { ...base, dead: ['BBBBBB', 'CCCCCC'] })).toEqual(['DDDDDD']);
+    expect(possible([codes[0], { code: 'EEEEEE', served: 29 }, codes[3]], base)).toEqual(['EEEEEE']);
+  });
+
+  it('once everything was copied, offers those again without repeating the last one', () => {
+    const tried = ['BBBBBB', 'CCCCCC'];
+    expect(possible(codes, { ...base, tried, last: 'BBBBBB' })).toEqual(['CCCCCC']);
+    expect(possible(codes.slice(0, 2), { ...base, tried, last: 'BBBBBB' })).toEqual(['BBBBBB']);
+  });
+
+  it('leaves the list and the options as they were', () => {
+    const list = structuredClone(codes);
+    const options = { ...base, tried: ['CCCCCC'], dead: ['BBBBBB'] };
+    nextCode(list, options);
+    expect(list).toEqual(codes);
+    expect(options).toEqual({ ...base, tried: ['CCCCCC'], dead: ['BBBBBB'] });
+  });
+});
+
+describe('the code copied last', () => {
+  const codes = [{ code: 'AAAAAA', served: 0 }, { code: 'BBBBBB', served: 0 }];
+  const copyAll = (...order: string[]) => order.reduce(withCopied, [] as string[]);
+
+  it('moves a code copied again to the end, without listing it twice', () => {
+    expect(copyAll('AAAAAA', 'BBBBBB')).toEqual(['AAAAAA', 'BBBBBB']);
+    expect(copyAll('AAAAAA', 'BBBBBB', 'AAAAAA')).toEqual(['BBBBBB', 'AAAAAA']);
+    expect(copyAll('AAAAAA', 'AAAAAA')).toEqual(['AAAAAA']);
+  });
+
+  it('is A after copying A, B, A, and the next one is then B', () => {
+    const tried = copyAll('AAAAAA', 'BBBBBB', 'AAAAAA');
+    const current = lastCopied(tried, codes)!;
+    expect(current).toBe('AAAAAA');
+    expect(nextCode(codes, { current, dead: [], tried, maxCopies: 30 })?.code).toBe('BBBBBB');
+  });
+
+  it('skips copied codes that left the list, and falls back to the first one listed', () => {
+    expect(lastCopied(['BBBBBB', 'ZZZZZZ'], codes)).toBe('BBBBBB');
+    expect(lastCopied(['ZZZZZZ'], codes)).toBe('AAAAAA');
+    expect(lastCopied(['AAAAAA'], [])).toBeUndefined();
+  });
+
+  it('is not the code the visitor shared', () => {
+    expect(withShared(['AAAAAA'], 'BBBBBB')).toEqual(['BBBBBB', 'AAAAAA']);
+    expect(withShared(['BBBBBB', 'AAAAAA'], 'BBBBBB')).toEqual(['BBBBBB', 'AAAAAA']);
+    expect(lastCopied(withShared(['AAAAAA'], 'BBBBBB'), codes)).toBe('AAAAAA');
+  });
+});
+
+describe('what the page says', () => {
+  const CHECKED = '2026-12-24';
+  const pages: {
+    locale: 'zh-TW' | 'en' | 'ja' | 'es';
+    meta: ToolMeta;
+    help: string;
+    query: string;
+    conflict: string;
+    noUse: RegExp;
+    unknown: RegExp;
+    oldLimit: RegExp;
+  }[] = [
+    {
+      locale: 'zh-TW',
+      meta: metaZh,
+      help: '換不了？',
+      query: 'Muse 邀請碼不能用',
+      conflict: '說法不一，以 App 邀請頁為準（2026-12-24 查證）',
+      noUse: /換其他碼也不能解決/,
+      unknown: /未知/,
+      oldLimit: /最多 30|使用上限/,
+    },
+    {
+      locale: 'en',
+      meta: metaEn,
+      help: 'Not working?',
+      query: 'Muse invite code not working',
+      conflict: 'Reports differ, so go by the invite screen in the app (checked 2026-12-24)',
+      noUse: /a different code won’t fix this/,
+      unknown: /unknown/i,
+      oldLimit: /up to 30|most Muse allows/i,
+    },
+    {
+      locale: 'ja',
+      meta: metaJa,
+      help: '使えない？',
+      query: 'Muse 招待コード 使えない',
+      conflict: '情報が分かれているので、アプリの招待画面の表示に従ってください（2026-12-24 確認）',
+      noUse: /別のコードに替えても解決しません/,
+      unknown: /不明/,
+      oldLimit: /最大 30|Muse の上限/,
+    },
+    {
+      locale: 'es',
+      meta: metaEs,
+      help: '¿No funciona?',
+      query: 'código de invitación Muse no funciona',
+      conflict: 'Las fuentes no coinciden: guíate por la pantalla de invitación de la app (consultado el 2026-12-24)',
+      noUse: /probar con otro( código)? no lo resuelve/,
+      unknown: /no se sabe/i,
+      oldLimit: /hasta 30|máximo que permite Muse/i,
+    },
+  ];
+
+  describe.each(pages)('$locale', ({ locale, meta, help, query, conflict, noUse, unknown, oldLimit }) => {
+    const s = i18n[locale]!;
+    const { reasons, places } = s.fix;
+
+    it('has the button and all five cases, each with its own label, conclusion and next step', () => {
+      expect(s.client.help).toBe(help);
+      expect(s.client.helpTitle).toContain('{code}');
+      for (const text of [s.fix.back, s.client.pasteIt, s.client.copyFailed, s.client.noNext]) expect(text.length).toBeGreaterThan(3);
+      expect(Object.keys(reasons).sort()).toEqual([...REASONS].sort());
+      for (const part of ['label', 'verdict', 'step'] as const) {
+        const texts = REASONS.map((reason) => reasons[reason][part]);
+        expect(texts.every((text) => text.length > 3)).toBe(true);
+        expect(new Set(texts).size).toBe(5);
+      }
+    });
+
+    it('says another code does not help only when the account or the time is the problem', () => {
+      expect(REASONS.filter((reason) => noUse.test(reasons[reason].verdict))).toEqual(['redeemed', 'expired']);
+      expect(reasons.expired.label).toContain('48');
+    });
+
+    it('separates the app from the web, and calls the web entry unknown', () => {
+      expect(places).toHaveLength(2);
+      expect(places[0].text).toContain('Settings → Redeem invite code');
+      expect(places[1].text).toMatch(unknown);
+      expect(places[1].text).toContain(CHECKED);
+      expect(places[1].text).not.toMatch(/→|muse\.ai/);
+    });
+
+    it('gives no length for the cooldown', () => {
+      const text = Object.values(reasons.blocked).join(' ');
+      expect(text).toMatch(unknown);
+      expect(text).toContain(CHECKED);
+      // The 48 hours to redeem are the only number, besides the date
+      expect(text.replace(CHECKED, '').match(/\d+/g)).toEqual(['48']);
+    });
+
+    it('calls the limit and late redeeming unsettled, in the same words and with the same date', () => {
+      expect(reasons.expired.note).toContain(conflict);
+      expect(meta.faq.filter((item) => item.a.includes(conflict))).toHaveLength(1);
+      expect(conflict).toContain(CHECKED);
+      expect(JSON.stringify([s, meta])).not.toMatch(oldLimit);
+      const dates = JSON.stringify([s, meta.faq]).match(/20\d\d-\d\d-\d\d/g)!;
+      expect(new Set(dates)).toEqual(new Set([CHECKED]));
+    });
+
+    it('answers what people search for, with a link to the codes on the same page', () => {
+      const answers = meta.faq.filter((item) => item.q.includes(query));
+      expect(answers).toHaveLength(1);
+      expect(answers[0].a).toContain('48');
+      expect(answers[0].link?.href).toBe('#ml-list');
+      expect(answers[0].link?.text).toContain(help);
+      expect(meta.howTo.join(' ')).toContain(help);
+    });
+
+    it('keeps the questions to four at most', () => {
+      expect(meta.faq.length).toBeLessThanOrEqual(4);
+    });
   });
 });
