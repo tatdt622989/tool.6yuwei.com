@@ -35,6 +35,8 @@ export interface Strings {
   thCategory: string;
   thRange: string;
   disclaimer: string;
+  /** Link to the workout-link tool; only for locales that have it. */
+  workoutLink?: string;
   client: {
     /** Fourth stat: a national body-fat obesity cutoff, or plain BMI. */
     fourth: 'cutoff' | 'bmi';
@@ -87,6 +89,7 @@ export default defineToolI18n<Strings>({
     thRange: '體脂率範圍',
     disclaimer:
       '結果僅供參考，請諮詢醫師。圍度與 BMI 公式都是統計推估，誤差約 3%–4% 以上，不能用於診斷；孕婦、未滿 18 歲與高齡者不適用。資料只在瀏覽器中計算，不會上傳。',
+    workoutLink: '把訓練課表做成連結，邊練邊記重量',
     client: {
       fourth: 'cutoff',
       categories: { essential: '必需脂肪', athlete: '運動員', fitness: '健康良好', average: '一般', obese: '肥胖' },

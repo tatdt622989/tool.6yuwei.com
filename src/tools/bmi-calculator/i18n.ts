@@ -20,6 +20,8 @@ export interface Strings {
   /** Optional third stat: 標準体重 (BMI 22) for ja. */
   idealLabel?: string;
   hint: string;
+  /** Link to the workout-link tool; only for locales that have it. */
+  workoutLink?: string;
   client: {
     levels: Partial<Record<BmiLevel, string>>;
     errorEmpty: string;
@@ -42,6 +44,7 @@ export default defineToolI18n<Strings>({
     resultLabel: '你的 BMI（身體質量指數）',
     rangeLabel: '此身高的健康體重',
     hint: '標準依衛福部國民健康署成人定義：BMI < 18.5 過輕、18.5–24 正常、24–27 過重、27 以上肥胖。未滿 18 歲、孕婦與肌肉量高的運動員不適用此標準。',
+    workoutLink: '把訓練課表做成連結，邊練邊記重量',
     client: {
       levels: {
         under: '體重過輕',

@@ -1,0 +1,37 @@
+---
+// Text, link and send buttons for something the page just made. Ids start with `id` (wl-plan, wl-report).
+import type { ShareStrings } from './i18n';
+
+interface Props {
+  id: string;
+  s: ShareStrings;
+  /** Reminder shown next to the link when it is not already on screen. */
+  privacy?: string;
+  manualLabel: string;
+  selectAll: string;
+}
+const { id, s, privacy, manualLabel, selectAll } = Astro.props;
+---
+
+<section class="wl-share" id={`${id}-out`} aria-label={s.aria} hidden>
+  <div class="field">
+    <span class="label" id={`${id}-text-label`}>{s.textLabel}</span>
+    <div class="output wl-share-text" id={`${id}-text`} role="group" aria-labelledby={`${id}-text-label`}></div>
+  </div>
+  <div class="field">
+    <label for={`${id}-link`}>{s.linkLabel}</label>
+    <input type="text" id={`${id}-link`} readonly />
+  </div>
+  {privacy && <p class="wl-privacy">{privacy}</p>}
+  <div class="row">
+    <button type="button" class="btn primary" id={`${id}-line`}>{s.line}</button>
+    <button type="button" class="btn" id={`${id}-copy`}>{s.copyAll}</button>
+    <button type="button" class="btn" id={`${id}-copy-link`}>{s.copyLink}</button>
+    <slot />
+  </div>
+  <div class="field wl-manual" id={`${id}-manual`} hidden>
+    <label for={`${id}-manual-text`}>{manualLabel}</label>
+    <textarea id={`${id}-manual-text`} rows="6" readonly></textarea>
+    <div><button type="button" class="btn small" id={`${id}-manual-select`}>{selectAll}</button></div>
+  </div>
+</section>

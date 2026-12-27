@@ -52,7 +52,7 @@ export default defineTool({
       a: '可以算出數值，但判讀不能用成人標準；兒童與青少年請依國健署的「兒童及青少年生長身體質量指數建議值」，按年齡與性別對照。',
     },
   ],
-  related: ['age-calculator', 'unit-converter', 'percentage-calculator'],
+  related: ['age-calculator', 'unit-converter', 'percentage-calculator', 'workout-link'],
   priority: 80,
   updated: '2026-10-29',
 });

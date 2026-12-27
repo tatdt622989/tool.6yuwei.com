@@ -40,7 +40,8 @@ const brand = getBrand(locale);
     font-size: 13px;
     font-weight: 600;
     letter-spacing: 0.12em;
-    color: var(--muted);
+    /* The sticky header is see-through: --muted fades out when a dark block scrolls under it. */
+    color: var(--text-2);
   }
   .lg .name {
     font-size: 26px;

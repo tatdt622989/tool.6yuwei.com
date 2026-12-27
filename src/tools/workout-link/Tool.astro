@@ -1,0 +1,1463 @@
+---
+import Icon from '../../components/Icon.astro';
+import { t } from '../../i18n/format';
+import { i18nAttrs, pickStrings, type ToolProps } from '../../i18n/tool';
+import ShareOut from './ShareOut.astro';
+import i18n from './i18n';
+
+type Props = ToolProps;
+const { locale = 'zh-TW' } = Astro.props;
+const s = pickStrings(i18n, locale);
+const share = { manualLabel: s.manualLabel, selectAll: s.selectAll };
+/** The same four numbers for the student and for the coach. */
+const statCards = (prefix: string) => [
+  { id: `${prefix}-done`, label: s.statDone },
+  { id: `${prefix}-planned`, label: s.statPlanned },
+  { id: `${prefix}-actual`, label: s.statActual },
+  { id: `${prefix}-diff`, label: s.statDiff },
+];
+---
+
+<div class="tool" data-tool="workout-link" data-view="coach" {...i18nAttrs(locale, s.client)}>
+  <script is:inline>
+    // Before first paint, so a student never sees the coach's form flash up.
+    (function (root) {
+      if (location.hash.indexOf('#plan=') === 0) root.dataset.view = 'student';
+      else if (location.hash.indexOf('#report=') === 0) root.dataset.view = 'report';
+    })(document.currentScript.parentElement);
+  </script>
+
+  <div class="notice error" id="wl-link-error" role="alert" hidden>{s.linkError}</div>
+
+  {/* ---------- Coach ---------- */}
+  <div class="wl-view" data-for="coach">
+    <p class="notice wl-privacy" id="wl-privacy">{s.privacy}</p>
+
+    <div class="field">
+      <label for="wl-text">{s.pasteLabel}</label>
+      <textarea id="wl-text" rows="6" placeholder={s.pastePlaceholder} aria-describedby="wl-text-hint" spellcheck="false"></textarea>
+      <span class="hint wl-hint" id="wl-text-hint">{s.pasteHint}</span>
+      <span class="wl-changed" id="wl-text-changed" role="status" hidden>{s.client.textChanged}</span>
+    </div>
+    <div class="row">
+      <button type="button" class="btn primary" id="wl-parse">{s.parse}</button>
+      {
+        s.client.samples.map((sample, i) => (
+          <button type="button" class="btn" data-sample={i}>
+            {t(s.sampleButton, { title: sample.title })}
+          </button>
+        ))
+      }
+    </div>
+
+    <div class="wl-status" id="wl-status-box" hidden>
+      <span id="wl-status" role="status"></span>
+      <button type="button" class="btn small" id="wl-undo">{s.undo}</button>
+    </div>
+
+    <ol class="wl-rows" id="wl-rows" aria-label={s.rowsLabel}></ol>
+    <div>
+      <button type="button" class="btn" id="wl-add"><Icon name="Plus" size={18} />{s.addRow}</button>
+    </div>
+
+    <div class="field">
+      <label for="wl-title">{s.titleLabel}</label>
+      <input type="text" id="wl-title" autocomplete="off" placeholder={s.titlePlaceholder} />
+    </div>
+    <div class="field">
+      <label for="wl-note">{s.noteLabel}</label>
+      <textarea id="wl-note" rows="2" class="wl-note-box" placeholder={s.notePlaceholder}></textarea>
+    </div>
+
+    <div class="notice error" id="wl-plan-error" role="alert" hidden></div>
+    <div class="wl-make">
+      <button type="button" class="btn primary wl-big" id="wl-make">{s.make}</button>
+      <p class="wl-privacy" id="wl-make-privacy">{s.privacy}</p>
+    </div>
+    <ShareOut id="wl-plan" s={s.planShare} {...share}>
+      <a class="btn" id="wl-plan-open" target="_blank" rel="noopener">{s.preview}</a>
+    </ShareOut>
+  </div>
+
+  {/* ---------- Student ---------- */}
+  <div class="wl-view" data-for="student">
+    <header class="wl-head">
+      <span class="wl-eyebrow">{s.planEyebrow}</span>
+      <span class="wl-title" id="wl-s-title" role="heading" aria-level="2"></span>
+    </header>
+    <div class="notice wl-coach-note" id="wl-s-note" hidden>
+      <strong>{s.noteHeading}</strong>
+      <span id="wl-s-note-text"></span>
+    </div>
+    <div class="notice error" id="wl-save-error" role="alert" hidden>{s.saveError}</div>
+    <p class="wl-status" id="wl-s-status" role="status" hidden></p>
+
+    <div class="wl-nav">
+      <button type="button" class="btn" id="wl-prev"><Icon name="ChevronLeft" size={18} />{s.prev}</button>
+      <span id="wl-ex-position"></span>
+      <button type="button" class="btn" id="wl-next">{s.next}<Icon name="ChevronRight" size={18} /></button>
+    </div>
+
+    <section class="wl-focus" aria-labelledby="wl-ex-name">
+      <h2 class="wl-ex-name" id="wl-ex-name" tabindex="-1"></h2>
+      <p class="wl-ex-set" id="wl-ex-set" aria-live="polite"></p>
+      <p class="wl-ex-target" id="wl-ex-target"></p>
+      <button type="button" class="btn primary wl-big" id="wl-done">{s.complete}</button>
+
+      <div class="wl-rest" id="wl-rest" hidden>
+        <span class="wl-rest-label" id="wl-rest-label" role="status"></span>
+        <span class="wl-rest-time" id="wl-rest-time" role="timer"></span>
+        <div class="row">
+          <button type="button" class="btn" id="wl-rest-add">{s.restAdd}</button>
+          <button type="button" class="btn" id="wl-rest-skip">{s.restSkip}</button>
+        </div>
+      </div>
+
+      <ol class="wl-sets" id="wl-sets"></ol>
+      <p class="notice error" id="wl-set-error" role="alert" hidden></p>
+    </section>
+
+    <details class="wl-overview" id="wl-overview">
+      <summary>{s.overview}<span id="wl-overview-count"></span></summary>
+      <ol id="wl-overview-list"></ol>
+      <button type="button" class="btn small" id="wl-restart">{s.restart}</button>
+    </details>
+
+    <div class="wl-options">
+      <label class="check"><input type="checkbox" id="wl-sound" checked />{s.sound}</label>
+      <p class="hint wl-hint">{s.lockHint}</p>
+    </div>
+    <button type="button" class="btn" id="wl-stop">{s.stop}</button>
+
+    <section class="wl-finish" id="wl-finish" aria-labelledby="wl-finish-title" hidden>
+      <h2 class="wl-title" id="wl-finish-title" tabindex="-1"></h2>
+      <div class="stats">
+        {
+          statCards('wl-s').map((stat) => (
+            <div class="stat">
+              <span class="stat-value" id={stat.id} />
+              <span class="stat-label">{stat.label}</span>
+            </div>
+          ))
+        }
+      </div>
+      <p class="wl-unweighted" id="wl-s-unweighted" hidden></p>
+      <div class="notice error" id="wl-report-error" role="alert" hidden></div>
+      <button type="button" class="btn primary wl-big" id="wl-report-make">{s.makeReport}</button>
+      <ShareOut id="wl-report" s={s.reportShare} privacy={s.privacy} {...share} />
+      <hr />
+      <button type="button" class="btn wl-own" id="wl-own">{s.own}</button>
+    </section>
+  </div>
+
+  {/* ---------- Report, opened by the coach ---------- */}
+  <div class="wl-view" data-for="report">
+    <header class="wl-head">
+      <span class="wl-eyebrow">{s.reportEyebrow}</span>
+      <span class="wl-title" id="wl-r-title" role="heading" aria-level="2"></span>
+    </header>
+    <div class="stats">
+      {
+        statCards('wl-r').map((stat) => (
+          <div class="stat">
+            <span class="stat-value" id={stat.id} />
+            <span class="stat-label">{stat.label}</span>
+          </div>
+        ))
+      }
+    </div>
+    <p class="wl-unweighted" id="wl-r-unweighted" hidden></p>
+    <div class="wl-compare" id="wl-r-list"></div>
+    <div class="wl-make">
+      <button type="button" class="btn primary wl-big" id="wl-next-plan">{s.nextPlan}</button>
+      <p class="hint wl-hint">{s.nextPlanHint}</p>
+    </div>
+  </div>
+
+  <template id="wl-row-template">
+    <li class="wl-row">
+      <div class="wl-pending" hidden>
+        <p></p>
+        <div class="row">
+          <button type="button" class="btn small" data-act="confirm">{s.confirmRow}</button>
+          <button type="button" class="btn small" data-act="note">{s.toNote}</button>
+        </div>
+      </div>
+      <div class="wl-row-head">
+        <span class="wl-row-n"></span>
+        <input type="text" data-k="name" autocomplete="off" placeholder={s.name} />
+        <div class="wl-row-actions">
+          <button type="button" class="btn small ghost" data-act="up"><Icon name="ArrowUp" size={18} /></button>
+          <button type="button" class="btn small ghost" data-act="down"><Icon name="ArrowDown" size={18} /></button>
+          <button type="button" class="btn small ghost" data-act="delete"><Icon name="Trash2" size={18} /></button>
+        </div>
+      </div>
+      <div class="wl-row-cells">
+        <label><span>{s.sets}</span><input type="text" inputmode="numeric" data-k="sets" autocomplete="off" /></label>
+        <label><span>{s.reps}</span><input type="text" inputmode="numeric" data-k="reps" autocomplete="off" /></label>
+        <label>
+          <span>{s.weight}</span>
+          <input type="text" inputmode="decimal" data-k="weight" autocomplete="off" placeholder={s.weightPlaceholder} />
+        </label>
+        <label>
+          <span>{s.rest}</span>
+          <input type="text" inputmode="numeric" data-k="rest" autocomplete="off" placeholder={s.restPlaceholder} />
+        </label>
+      </div>
+    </li>
+  </template>
+
+  <template id="wl-set-template">
+    <li class="wl-set">
+      <span class="wl-set-n"></span>
+      <span class="wl-set-field"><input type="text" inputmode="decimal" data-k="weight" autocomplete="off" /><span>{s.client.kg}</span></span>
+      <span class="wl-set-field"><input type="text" inputmode="numeric" data-k="reps" autocomplete="off" /><span>{s.client.reps}</span></span>
+      <button type="button" class="wl-tick"><Icon name="Check" size={22} strokeWidth={3} /></button>
+    </li>
+  </template>
+
+  <template id="wl-compare-template">
+    <section class="wl-compare-item">
+      <div class="wl-compare-head">
+        <h3></h3>
+        <span></span>
+      </div>
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr><th>{s.thSet}</th><th class="num">{s.thPlanned}</th><th class="num">{s.thActual}</th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+  </template>
+</div>
+
+<script>
+  import { $, $$, flashButton, loadPref, savePref } from '../../lib/client';
+  import { track } from '../../lib/analytics';
+  import { formatNumber } from '../../lib/format';
+  import { readI18n } from '../../i18n/client';
+  import { t } from '../../i18n/format';
+  import { formatClock } from '../pomodoro/logic';
+  import {
+    buildPlan,
+    checkDraft,
+    completeSet,
+    draftFromReport,
+    draftIsEmpty,
+    emptyDraft,
+    emptyRow,
+    extendRest,
+    formatDiff,
+    freshProgress,
+    LIMITS,
+    nextExercise,
+    nextSet,
+    openHash,
+    parsePlanText,
+    planLink,
+    planText,
+    progressKey,
+    readReps,
+    readWeight,
+    reportLink,
+    reportText,
+    restLeft,
+    restoreDraft,
+    restoreProgress,
+    rowComplete,
+    totals,
+    undoSet,
+    type Draft,
+    type DraftError,
+    type Exercise,
+    type Plan,
+    type Progress,
+    type Report,
+    type RowField,
+    type SetLog,
+  } from './logic';
+  import type { Strings } from './i18n';
+
+  const root = $('[data-tool="workout-link"]');
+  const { locale, s } = readI18n<Strings['client']>(root);
+  const page = location.origin + location.pathname;
+  const kg = (n: number) => t(s.kgValue, { n: formatNumber(n, 2, locale) });
+
+  function clone(id: string): HTMLElement {
+    return $<HTMLTemplateElement>(id, root).content.firstElementChild!.cloneNode(true) as HTMLElement;
+  }
+
+  /** Shows a message, or hides the box when there is none. */
+  function say(el: HTMLElement, text: string) {
+    el.textContent = text;
+    el.hidden = text === '';
+  }
+
+  /* ---------- Sending: text, link, LINE, manual copy ---------- */
+  function shareBox(id: string, linkTemplate: string) {
+    const out = $(`#${id}-out`, root);
+    const textEl = $(`#${id}-text`, root);
+    const linkEl = $<HTMLInputElement>(`#${id}-link`, root);
+    const manual = $(`#${id}-manual`, root);
+    const manualText = $<HTMLTextAreaElement>(`#${id}-manual-text`, root);
+    let text = '';
+    let url = '';
+    /** What the manual box holds; it follows every later change of the text or the link. */
+    let manualKind: 'all' | 'link' | null = null;
+    const content = (kind: 'all' | 'link') => (kind === 'link' ? url : `${text}\n${t(linkTemplate, { url })}`);
+
+    function renderManual() {
+      manual.hidden = manualKind === null || url === '';
+      manualText.value = manual.hidden ? '' : content(manualKind!);
+    }
+
+    async function copy(button: HTMLElement, kind: 'all' | 'link') {
+      if (!url) return;
+      try {
+        await navigator.clipboard.writeText(content(kind));
+      } catch {
+        manualKind = kind;
+        renderManual();
+        manualText.focus();
+        manualText.select();
+        return;
+      }
+      manualKind = null;
+      renderManual();
+      flashButton(button);
+      if (kind === 'link') track('share', { method: 'copy_link', content_type: 'tool_result' });
+      else track('tool_copy');
+    }
+
+    const copyAll = $(`#${id}-copy`, root);
+    const copyLink = $(`#${id}-copy-link`, root);
+    copyAll.addEventListener('click', () => copy(copyAll, 'all'));
+    copyLink.addEventListener('click', () => copy(copyLink, 'link'));
+    linkEl.addEventListener('focus', () => linkEl.select());
+    $(`#${id}-manual-select`, root).addEventListener('click', () => {
+      manualText.focus();
+      manualText.select();
+    });
+    // A button, not an <a>: analytics reports the address of outbound links, and this one holds the whole session.
+    $(`#${id}-line`, root).addEventListener('click', () => {
+      if (!url) return;
+      track('share', { method: 'line', content_type: 'tool_result' });
+      const target = `https://line.me/R/share?text=${encodeURIComponent(content('all'))}`;
+      const opened = window.open(target, '_blank');
+      if (opened) opened.opener = null;
+      else location.href = target;
+    });
+
+    return {
+      /** Empty url = nothing to send: the old text and link disappear instead of going stale. */
+      set(nextText: string, nextUrl: string) {
+        text = nextUrl ? nextText : '';
+        url = nextUrl;
+        textEl.textContent = text;
+        linkEl.value = url;
+        out.hidden = url === '';
+        renderManual();
+      },
+      reset() {
+        manualKind = null;
+        this.set('', '');
+      },
+    };
+  }
+
+  /* ---------- Coach ---------- */
+  const DRAFT_KEY = 'workout-link:draft';
+  const textBox = $<HTMLTextAreaElement>('#wl-text', root);
+  const titleBox = $<HTMLInputElement>('#wl-title', root);
+  const noteBox = $<HTMLTextAreaElement>('#wl-note', root);
+  const rowsEl = $('#wl-rows', root);
+  const statusBox = $('#wl-status-box', root);
+  const statusEl = $('#wl-status', root);
+  const undoButton = $('#wl-undo', root);
+  const planError = $('#wl-plan-error', root);
+  const planOut = shareBox('wl-plan', s.text.planLink);
+  const planOpen = $<HTMLAnchorElement>('#wl-plan-open', root);
+  const undoLabel = undoButton.textContent ?? '';
+
+  let draft: Draft = emptyDraft();
+  /** The text the table was made from. */
+  let parsedText = '';
+  /** 產生課表連結 was pressed: show every problem, and keep the link in step with the table. */
+  let made = false;
+  let onUndo: (() => void) | null = null;
+
+  function status(text: string, undo: (() => void) | null = null, label = undoLabel) {
+    statusEl.textContent = text;
+    onUndo = undo;
+    undoButton.hidden = undo === null;
+    undoButton.textContent = label;
+    statusBox.hidden = text === '';
+  }
+
+  const errorText = (e: DraftError): string => {
+    const max = { setsMax: LIMITS.sets, sets: LIMITS.sets, reps: LIMITS.reps, weight: LIMITS.weight, rest: LIMITS.rest, tooMany: LIMITS.exercises };
+    const n = e.code === 'tooMany' ? draft.rows.length : e.field ? draft.rows[e.row][e.field] : '';
+    return t(s.errors[e.code], { row: e.row + 1, n, max: max[e.code as keyof typeof max] ?? '', over: draft.rows.length - LIMITS.exercises });
+  };
+
+  /** Redraws everything that depends on the draft, except the boxes being typed in. */
+  function refresh() {
+    draft.text = textBox.value;
+    draft.title = titleBox.value;
+    draft.note = noteBox.value;
+    $('#wl-text-changed', root).hidden = draft.rows.length === 0 || draft.text.trim() === '' || draft.text === parsedText;
+    // 整理課表 comes first; once there is a table the link is the main action.
+    $('#wl-parse', root).classList.toggle('primary', draft.rows.length === 0);
+
+    const { exercises, errors } = checkDraft(draft.rows);
+    const shown = errors.filter((e) => made || e.code === 'tooMany' || e.code === 'setsMax');
+    const messages = shown.slice(0, 5).map(errorText);
+    if (shown.length > 5) messages.push(t(s.moreErrors, { n: shown.length - 5 }));
+
+    let url = '';
+    let text = '';
+    if (made && errors.length === 0) {
+      const plan = buildPlan(draft.title, draft.note, exercises, new Date(), draft.session);
+      const link = planLink(page, plan);
+      if (link.url) [url, text] = [link.url, planText(plan, s.text)];
+      else messages.push(t(s.linkTooLong, { n: formatNumber(link.length, 0, locale), max: formatNumber(LIMITS.url, 0, locale) }));
+    }
+    planOut.set(text, url);
+    if (url) planOpen.href = url;
+    else planOpen.removeAttribute('href');
+    if (planError.textContent !== messages.join('\n')) say(planError, messages.join('\n'));
+
+    $$('.wl-row', rowsEl).forEach((li, i) => {
+      const row = draft.rows[i];
+      li.classList.toggle('is-pending', row.pending);
+      $('.wl-pending', li).hidden = !row.pending;
+      $<HTMLButtonElement>('[data-act="confirm"]', li).disabled = !rowComplete(row);
+      for (const input of $$<HTMLInputElement>('input', li)) {
+        const bad = shown.some((e) => e.row === i && e.field === input.dataset.k);
+        if (bad) input.setAttribute('aria-invalid', 'true');
+        else input.removeAttribute('aria-invalid');
+      }
+    });
+  }
+
+  const saveDraft = () => savePref(DRAFT_KEY, draft);
+  /** After any edit by the coach. */
+  function changed() {
+    refresh();
+    saveDraft();
+  }
+
+  function renderRows() {
+    rowsEl.hidden = draft.rows.length === 0;
+    rowsEl.replaceChildren(
+      ...draft.rows.map((row, i) => {
+        const li = clone('#wl-row-template');
+        const n = i + 1;
+        $('.wl-row-n', li).textContent = String(n);
+        $('.wl-pending p', li).textContent = t(s.pending, { source: row.source });
+        const names: Record<RowField, string> = { name: s.rowName, sets: s.rowSets, reps: s.rowReps, weight: s.rowWeight, rest: s.rowRest };
+        for (const input of $$<HTMLInputElement>('input', li)) {
+          const key = input.dataset.k as RowField;
+          input.value = row[key];
+          input.setAttribute('aria-label', t(names[key], { n }));
+          input.addEventListener('input', () => {
+            row[key] = input.value;
+            changed();
+          });
+          // Filling in the last missing box settles a row that was waiting for the coach.
+          input.addEventListener('change', () => {
+            if (!row.pending || !rowComplete(row)) return;
+            row.pending = false;
+            changed();
+          });
+        }
+        const labels = { up: s.rowUp, down: s.rowDown, delete: s.rowDelete };
+        for (const [act, label] of Object.entries(labels)) {
+          const button = $<HTMLButtonElement>(`[data-act="${act}"]`, li);
+          button.setAttribute('aria-label', t(label, { n }));
+          button.title = t(label, { n });
+        }
+        $<HTMLButtonElement>('[data-act="up"]', li).disabled = i === 0;
+        $<HTMLButtonElement>('[data-act="down"]', li).disabled = i === draft.rows.length - 1;
+        return li;
+      }),
+    );
+  }
+
+  /** Puts a whole draft on screen. `text` counts as already turned into the table. */
+  function showDraft(next: Draft) {
+    draft = structuredClone(next);
+    textBox.value = draft.text;
+    titleBox.value = draft.title;
+    noteBox.value = draft.note;
+    parsedText = draft.text;
+    renderRows();
+    refresh();
+  }
+
+  /** Replaces the draft and offers the way back. */
+  function replaceDraft(next: Draft, message: string) {
+    const before = structuredClone(draft);
+    const beforeParsed = parsedText;
+    showDraft(next);
+    saveDraft();
+    const undo = () => {
+      showDraft(before);
+      parsedText = beforeParsed;
+      changed();
+      status('');
+    };
+    status(message, draftIsEmpty(before) ? null : undo);
+  }
+
+  function parse(): boolean {
+    const { rows, headers } = parsePlanText(textBox.value);
+    if (rows.length === 0) {
+      status(s.nothingToParse);
+      return false;
+    }
+    if (rows.length > LIMITS.pasteRows) {
+      status(t(s.pasteTooLong, { n: rows.length, max: LIMITS.pasteRows }));
+      return false;
+    }
+    const pending = rows.filter((row) => row.pending).length;
+    const parts = [t(s.parsed, { n: rows.length - pending })];
+    if (pending) parts.push(t(s.parsedPending, { n: pending }));
+    if (headers) parts.push(t(s.parsedHeaders, { n: headers }));
+    const hadRows = draft.rows.length > 0;
+    replaceDraft({ ...draft, rows }, parts.join(''));
+    if (!hadRows) status(parts.join(''));
+    return true;
+  }
+
+  $('#wl-parse', root).addEventListener('click', parse);
+  for (const button of $$<HTMLButtonElement>('[data-sample]', root)) {
+    button.addEventListener('click', () => {
+      const { title, note, text } = s.samples[Number(button.dataset.sample)];
+      replaceDraft({ ...emptyDraft(), title, note, text, rows: parsePlanText(text).rows }, s.sampleLoaded);
+    });
+  }
+  undoButton.addEventListener('click', () => onUndo?.());
+  for (const box of [textBox, titleBox, noteBox]) box.addEventListener('input', changed);
+
+  $('#wl-add', root).addEventListener('click', () => {
+    draft.rows.push(emptyRow());
+    renderRows();
+    changed();
+    $<HTMLInputElement>('.wl-row:last-child [data-k="name"]', rowsEl).focus();
+  });
+
+  rowsEl.addEventListener('click', (event) => {
+    const button = (event.target as Element).closest<HTMLButtonElement>('[data-act]');
+    const li = button?.closest<HTMLElement>('.wl-row');
+    if (!button || !li) return;
+    const i = Array.from(rowsEl.children).indexOf(li);
+    const row = draft.rows[i];
+    const act = button.dataset.act;
+    if (act === 'confirm') {
+      row.pending = false;
+      changed();
+      $<HTMLInputElement>('[data-k="name"]', li).focus();
+      return;
+    }
+    if (act === 'delete' || act === 'note') {
+      const before = structuredClone(draft);
+      const beforeParsed = parsedText;
+      draft.rows.splice(i, 1);
+      if (act === 'note') noteBox.value = [noteBox.value.trimEnd(), row.source].filter(Boolean).join('\n');
+      renderRows();
+      changed();
+      status(act === 'note' ? s.movedToNote : t(s.rowDeleted, { name: row.name.trim() || s.unnamed }), () => {
+        showDraft(before);
+        parsedText = beforeParsed;
+        changed();
+        status('');
+      });
+      return;
+    }
+    const to = act === 'up' ? i - 1 : i + 1;
+    [draft.rows[i], draft.rows[to]] = [draft.rows[to], draft.rows[i]];
+    renderRows();
+    changed();
+    const moved = rowsEl.children[to] as HTMLElement;
+    const same = $<HTMLButtonElement>(`[data-act="${act}"]`, moved);
+    (same.disabled ? $<HTMLButtonElement>(`[data-act="${act === 'up' ? 'down' : 'up'}"]`, moved) : same).focus();
+  });
+
+  $('#wl-make', root).addEventListener('click', () => {
+    if (draft.rows.length === 0 && textBox.value.trim()) parse();
+    made = true;
+    changed();
+    const target = $('#wl-plan-out', root);
+    if (!target.hidden) target.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  });
+
+  /* ---------- Student ---------- */
+  let plan: Plan | null = null;
+  let progress: Progress = { logs: [], current: 0, rest: null };
+  let storageKey = '';
+  /** 產生回報給教練 was pressed: the text and link follow every later change. */
+  let reported = false;
+  const setsEl = $('#wl-sets', root);
+  const setError = $('#wl-set-error', root);
+  const restEl = $('#wl-rest', root);
+  const restTime = $('#wl-rest-time', root);
+  const restLabel = $('#wl-rest-label', root);
+  const doneButton = $('#wl-done', root);
+  const finishEl = $('#wl-finish', root);
+  const studentStatus = $('#wl-s-status', root);
+  const soundBox = $<HTMLInputElement>('#wl-sound', root);
+  const reportOut = shareBox('wl-report', s.text.reportLink);
+  const doneLabel = doneButton.textContent ?? '';
+
+  function saveProgress() {
+    // savePref() swallows errors, but here the student has to know that nothing is being kept.
+    let ok = true;
+    try {
+      localStorage.setItem(`tool:${storageKey}`, JSON.stringify(progress));
+    } catch {
+      ok = false;
+    }
+    $('#wl-save-error', root).hidden = ok;
+  }
+
+  function renderStats(prefix: string, exercises: Exercise[], logs: SetLog[][]) {
+    const sum = totals(exercises, logs);
+    $(`#${prefix}-done`, root).textContent = t(s.setsDone, { done: sum.done, sets: sum.sets });
+    $(`#${prefix}-planned`, root).textContent = kg(sum.planned);
+    $(`#${prefix}-actual`, root).textContent = kg(sum.actual);
+    $(`#${prefix}-diff`, root).textContent = t(s.kgValue, { n: formatDiff(sum.diff) });
+    say($(`#${prefix}-unweighted`, root), sum.unweighted.length ? t(s.unweighted, { names: sum.unweighted.join(s.text.namesJoin) }) : '');
+    return sum;
+  }
+
+  /** Overview, results and report: everything outside the boxes being typed in. */
+  function renderSummary() {
+    if (!plan) return;
+    const { exercises } = plan;
+    const sum = renderStats('wl-s', exercises, progress.logs);
+    const count = { done: sum.done, sets: sum.sets };
+    $('#wl-overview-count', root).textContent = t(s.overviewCount, count);
+    $('#wl-finish-title', root).textContent = sum.done === sum.sets ? s.allDone : s.partlyDone;
+    $('#wl-stop', root).hidden = !finishEl.hidden;
+    $('#wl-overview-list', root).replaceChildren(
+      ...exercises.map((e, i) => {
+        const item = document.createElement('li');
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn';
+        if (i === progress.current) button.setAttribute('aria-current', 'true');
+        button.textContent = t(s.overviewItem, { name: e.name, done: progress.logs[i].filter((l) => l.done).length, sets: e.sets });
+        button.addEventListener('click', () => {
+          goTo(i);
+          root.scrollIntoView({ block: 'start' });
+          $('#wl-ex-name', root).focus({ preventScroll: true });
+        });
+        item.append(button);
+        return item;
+      }),
+    );
+    if (!reported) return;
+    const report: Report = { title: plan.title, exercises, logs: progress.logs };
+    const link = reportLink(page, report);
+    reportOut.set(reportText(report, s.text), link.url);
+    const tooLong = t(s.linkTooLong, { n: formatNumber(link.length, 0, locale), max: formatNumber(LIMITS.url, 0, locale) });
+    say($('#wl-report-error', root), link.url ? '' : tooLong);
+  }
+
+  function targetText(e: Exercise): string {
+    return [
+      t(s.targetReps, { n: e.reps }),
+      e.weight === null ? s.targetNoWeight : t(s.targetWeight, { n: formatNumber(e.weight, 2, locale) }),
+      ...(e.rest ? [t(s.targetRest, { n: e.rest })] : []),
+    ].join(' · ');
+  }
+
+  function renderExercise() {
+    if (!plan) return;
+    const { exercises } = plan;
+    const at = progress.current;
+    const e = exercises[at];
+    const logs = progress.logs[at];
+    const set = nextSet(logs);
+    $('#wl-ex-position', root).textContent = t(s.exercisePosition, { i: at + 1, n: exercises.length });
+    $<HTMLButtonElement>('#wl-prev', root).disabled = at === 0;
+    $<HTMLButtonElement>('#wl-next', root).disabled = at === exercises.length - 1;
+    $('#wl-ex-name', root).textContent = e.name;
+    $('#wl-ex-set', root).textContent = set === -1 ? t(s.exerciseDone, { n: e.sets }) : t(s.setPosition, { i: set + 1, n: e.sets });
+    $('#wl-ex-target', root).textContent = targetText(e);
+    const following = nextExercise(progress.logs, at);
+    doneButton.textContent = set !== -1 ? doneLabel : following === -1 ? s.seeResult : t(s.goNext, { name: exercises[following].name });
+    say(setError, '');
+
+    setsEl.replaceChildren(
+      ...logs.map((log, i) => {
+        const li = clone('#wl-set-template');
+        const n = i + 1;
+        li.classList.toggle('is-done', log.done);
+        li.classList.toggle('is-current', i === set);
+        $('.wl-set-n', li).textContent = t(s.setLabel, { n });
+        const weight = $<HTMLInputElement>('[data-k="weight"]', li);
+        const reps = $<HTMLInputElement>('[data-k="reps"]', li);
+        weight.value = log.weight === null ? '' : String(log.weight);
+        reps.value = String(log.reps);
+        weight.setAttribute('aria-label', t(s.setWeight, { n }));
+        reps.setAttribute('aria-label', t(s.setReps, { n }));
+        weight.addEventListener('input', () => editSet(at, i, weight, readWeight(weight.value), 'weight'));
+        reps.addEventListener('input', () => editSet(at, i, reps, readReps(reps.value), 'reps'));
+        const tick = $<HTMLButtonElement>('.wl-tick', li);
+        tick.setAttribute('aria-pressed', String(log.done));
+        tick.setAttribute('aria-label', t(log.done ? s.setUndo : s.setDone, { n }));
+        tick.addEventListener('click', () => {
+          if (log.done) commit(undoSet(progress, at, i));
+          else finishSet(i);
+          setsEl.children[i]?.querySelector<HTMLElement>('.wl-tick')?.focus();
+        });
+        return li;
+      }),
+    );
+  }
+
+  /** Keeps a changed weight or rep count. A box that is not a number is marked and never counted. */
+  function editSet(exercise: number, set: number, input: HTMLInputElement, value: number | null | undefined, key: 'weight' | 'reps') {
+    if (value === undefined) input.setAttribute('aria-invalid', 'true');
+    else {
+      input.removeAttribute('aria-invalid');
+      Object.assign(progress.logs[exercise][set], { [key]: value });
+      saveProgress();
+      renderSummary();
+    }
+    checkSets();
+  }
+
+  /** The first box on screen that is not a number, with its message. */
+  function checkSets(): HTMLInputElement | null {
+    const bad = setsEl.querySelector<HTMLInputElement>('[aria-invalid]');
+    const text = !bad ? '' : t(bad.dataset.k === 'weight' ? s.badWeight : s.badReps, { max: bad.dataset.k === 'weight' ? LIMITS.weight : LIMITS.reps });
+    if (setError.textContent !== text) say(setError, text);
+    return bad;
+  }
+
+  function commit(next: Progress) {
+    progress = next;
+    saveProgress();
+    renderExercise();
+    renderRest();
+    renderSummary();
+  }
+
+  function finishSet(set: number) {
+    const bad = checkSets();
+    if (bad) {
+      bad.focus();
+      return;
+    }
+    if (!plan) return;
+    unlockAudio();
+    void keepAwake(true);
+    say(studentStatus, '');
+    commit(completeSet(progress, plan.exercises, progress.current, set, Date.now()));
+    if (progress.logs.flat().every((log) => log.done)) showFinish();
+  }
+
+  function goTo(exercise: number) {
+    commit({ ...progress, current: exercise });
+  }
+
+  function showFinish() {
+    finishEl.hidden = false;
+    renderSummary();
+    finishEl.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    $('#wl-finish-title', root).focus({ preventScroll: true });
+  }
+
+  doneButton.addEventListener('click', () => {
+    const set = nextSet(progress.logs[progress.current]);
+    if (set !== -1) return finishSet(set);
+    const following = nextExercise(progress.logs, progress.current);
+    if (following === -1) showFinish();
+    else goTo(following);
+  });
+  $('#wl-prev', root).addEventListener('click', () => goTo(progress.current - 1));
+  $('#wl-next', root).addEventListener('click', () => goTo(progress.current + 1));
+  $('#wl-stop', root).addEventListener('click', showFinish);
+  $('#wl-report-make', root).addEventListener('click', () => {
+    const bad = checkSets();
+    if (bad) {
+      bad.focus();
+      return;
+    }
+    reported = true;
+    renderSummary();
+    $('#wl-report-out', root).scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  });
+
+  $('#wl-restart', root).addEventListener('click', () => {
+    if (!plan) return;
+    const before = progress;
+    const wasReported = reported;
+    reported = false;
+    reportOut.reset();
+    finishEl.hidden = true;
+    commit(freshProgress(plan));
+    say(studentStatus, s.restarted);
+    const undo = document.createElement('button');
+    undo.type = 'button';
+    undo.className = 'btn small';
+    undo.textContent = undoLabel;
+    undo.addEventListener('click', () => {
+      reported = wasReported;
+      finishEl.hidden = !before.logs.flat().every((log) => log.done);
+      say(studentStatus, '');
+      commit(before);
+    });
+    studentStatus.append(undo);
+    studentStatus.scrollIntoView({ block: 'center' });
+  });
+
+  /* ---------- Rest countdown ---------- */
+  let ticking: number | undefined;
+
+  /** Draws the time left from the end timestamp, so a locked phone or a hidden tab cannot make it wrong. */
+  function renderRest() {
+    const rest = progress.rest;
+    restEl.hidden = rest === null;
+    window.clearInterval(ticking);
+    if (!rest || !plan) return;
+    const left = restLeft(rest.end, Date.now());
+    const over = left === 0;
+    restTime.textContent = formatClock(left);
+    restEl.classList.toggle('is-over', over);
+    const set = nextSet(progress.logs[rest.exercise]) + 1;
+    const label = t(over ? s.restOver : s.resting, { n: set });
+    if (restLabel.textContent !== label) restLabel.textContent = label;
+    if (!over) ticking = window.setInterval(renderRest, 250);
+    else if (!rest.rung) {
+      rest.rung = true;
+      saveProgress();
+      if (soundBox.checked) beep();
+      navigator.vibrate?.([200, 120, 200]);
+    }
+  }
+
+  $('#wl-rest-add', root).addEventListener('click', () => {
+    if (progress.rest) commit({ ...progress, rest: extendRest(progress.rest, Date.now()) });
+  });
+  $('#wl-rest-skip', root).addEventListener('click', () => commit({ ...progress, rest: null }));
+
+  let audio: AudioContext | null = null;
+  function unlockAudio(): AudioContext | null {
+    const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctor || !soundBox.checked) return null;
+    audio ??= new Ctor();
+    if (audio.state === 'suspended') void audio.resume();
+    return audio;
+  }
+
+  function beep() {
+    const ctx = unlockAudio();
+    if (!ctx) return;
+    for (let i = 0; i < 3; i++) {
+      const at = ctx.currentTime + 0.05 + i * 0.3;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.frequency.value = 880;
+      gain.gain.setValueAtTime(0.0001, at);
+      gain.gain.exponentialRampToValueAtTime(0.3, at + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.2);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(at);
+      osc.stop(at + 0.22);
+    }
+  }
+
+  soundBox.checked = loadPref<boolean>('workout-link:sound', true);
+  soundBox.addEventListener('change', () => {
+    savePref('workout-link:sound', soundBox.checked);
+    unlockAudio();
+  });
+
+  /* ---------- Keep the screen awake while training ---------- */
+  let wakeLock: WakeLockSentinel | null = null;
+  const training = () => root.dataset.view === 'student' && progress.logs.flat().some((log) => !log.done);
+
+  async function keepAwake(on: boolean) {
+    try {
+      if (on && !wakeLock && 'wakeLock' in navigator) {
+        wakeLock = await navigator.wakeLock.request('screen');
+        wakeLock.addEventListener('release', () => (wakeLock = null));
+      } else if (!on && wakeLock) await wakeLock.release();
+    } catch {
+      /* not allowed (battery saver, unsupported); training still works */
+    }
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden || !training()) return;
+    void keepAwake(true);
+    renderRest();
+  });
+
+  // The same plan open in another tab: show its ticks here instead of overwriting them.
+  window.addEventListener('storage', (event) => {
+    if (!plan || root.dataset.view !== 'student' || event.key !== `tool:${storageKey}` || !event.newValue) return;
+    progress = restoreProgress(loadPref(storageKey, null), plan);
+    renderExercise();
+    renderRest();
+    renderSummary();
+  });
+
+  function showStudent(next: Plan) {
+    plan = next;
+    storageKey = progressKey(plan);
+    progress = restoreProgress(loadPref(storageKey, null), plan);
+    // A rest that ran out while the page was closed is shown as over, without ringing late.
+    if (progress.rest && restLeft(progress.rest.end, Date.now()) === 0) progress.rest.rung = true;
+    reported = false;
+    reportOut.reset();
+    $('#wl-save-error', root).hidden = true;
+    $('#wl-s-title', root).textContent = plan.title || s.planUntitled;
+    $('#wl-s-note-text', root).textContent = plan.note;
+    $('#wl-s-note', root).hidden = plan.note === '';
+    const sum = totals(plan.exercises, progress.logs);
+    finishEl.hidden = sum.done < sum.sets;
+    say(studentStatus, sum.done ? t(s.progressRestored, { done: sum.done, sets: sum.sets }) : '');
+    renderExercise();
+    renderRest();
+    renderSummary();
+    void keepAwake(training());
+  }
+
+  /* ---------- Report ---------- */
+  let report: Report | null = null;
+
+  const setValue = (weight: number | null, reps: number): string =>
+    t(weight === null ? s.setValueBody : s.setValue, { weight: weight === null ? '' : formatNumber(weight, 2, locale), reps });
+
+  function showReport(next: Report) {
+    report = next;
+    $('#wl-r-title', root).textContent = report.title || s.reportUntitled;
+    renderStats('wl-r', report.exercises, report.logs);
+    $('#wl-r-list', root).replaceChildren(
+      ...report.exercises.map((e, i) => {
+        const el = clone('#wl-compare-template');
+        const logs = next.logs[i];
+        $('h3', el).textContent = e.name;
+        $('.wl-compare-head span', el).textContent = t(s.setsDone, { done: logs.filter((l) => l.done).length, sets: e.sets });
+        $('tbody', el).replaceChildren(
+          ...logs.map((log, j) => {
+            const tr = document.createElement('tr');
+            const planned = setValue(e.weight, e.reps);
+            const actual = log.done ? setValue(log.weight, log.reps) : s.notDone;
+            for (const [k, text] of [String(j + 1), planned, actual].entries()) {
+              const td = document.createElement('td');
+              td.textContent = text;
+              if (k > 0) td.className = 'num';
+              if (k === 2 && actual !== planned) td.classList.add('is-changed');
+              tr.append(td);
+            }
+            return tr;
+          }),
+        );
+        return el;
+      }),
+    );
+  }
+
+  /* ---------- Which of the three to show ---------- */
+  function show(view: 'coach' | 'student' | 'report') {
+    root.dataset.view = view;
+    if (view === 'student') return;
+    // Leaving the student's page: stop its countdown without touching the saved progress.
+    window.clearInterval(ticking);
+    plan = null;
+    void keepAwake(false);
+  }
+
+  /** Address the page on screen was made for. */
+  let shownUrl = '';
+
+  /** The coach's form without the link in the address; Back returns to the page the link opened. */
+  function openCoach(next: Draft, message: string, undoLabelText: string) {
+    const mine = restoreDraft(loadPref<unknown>(DRAFT_KEY, null));
+    // Called on the prototype so analytics does not count the switch as another page view.
+    History.prototype.pushState.call(history, null, '', location.pathname);
+    shownUrl = location.href;
+    made = false;
+    show('coach');
+    showDraft(next);
+    const undo = () => {
+      showDraft(mine);
+      saveDraft();
+      status('');
+    };
+    status(message, draftIsEmpty(mine) ? null : undo, undoLabelText);
+    root.scrollIntoView({ block: 'start' });
+  }
+
+  $('#wl-own', root).addEventListener('click', () => openCoach(emptyDraft(), s.blank, s.blankUndo));
+  $('#wl-next-plan', root).addEventListener('click', () => {
+    if (!report) return;
+    openCoach(draftFromReport(report, Date.now()), s.fromReport, s.blankUndo);
+    saveDraft();
+  });
+
+  function route() {
+    if (location.href === shownUrl) return;
+    shownUrl = location.href;
+    const opened = openHash(location.hash);
+    $('#wl-link-error', root).hidden = opened.kind !== 'invalid';
+    if (opened.kind === 'plan') {
+      show('student');
+      showStudent(opened.plan);
+    } else if (opened.kind === 'report') {
+      show('report');
+      showReport(opened.report);
+    } else {
+      made = false;
+      show('coach');
+      showDraft(restoreDraft(loadPref<unknown>(DRAFT_KEY, null)));
+      const clear = () => replaceDraft(emptyDraft(), s.cleared);
+      if (draftIsEmpty(draft)) status('');
+      else status(s.draftRestored, clear, s.clearDraft);
+    }
+  }
+
+  // Another link opened in the same tab, or Back to one (which may differ in more than the fragment).
+  window.addEventListener('popstate', route);
+  window.addEventListener('hashchange', route);
+  route();
+</script>
+
+<style is:global>
+  /* Most of this tool is drawn by its script, so the rules are global but always start at the tool's own root. */
+  [data-tool='workout-link'] .wl-view {
+    display: none;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  [data-tool='workout-link'][data-view='coach'] .wl-view[data-for='coach'],
+  [data-tool='workout-link'][data-view='student'] .wl-view[data-for='student'],
+  [data-tool='workout-link'][data-view='report'] .wl-view[data-for='report'] {
+    display: grid;
+  }
+
+  [data-tool='workout-link'] p,
+  [data-tool='workout-link'] ol,
+  [data-tool='workout-link'] h2,
+  [data-tool='workout-link'] h3 {
+    margin: 0;
+  }
+  [data-tool='workout-link'] ol {
+    padding: 0;
+    list-style: none;
+  }
+  [data-tool='workout-link'] hr {
+    width: 100%;
+    margin: 4px 0;
+    border: 0;
+    border-top: 1px solid var(--border);
+  }
+
+  /* The shared "copied" state is green text, unreadable on the accent button. */
+  [data-tool='workout-link'] .btn.primary.is-done,
+  [data-tool='workout-link'] .btn.primary.is-done:hover {
+    color: #fff;
+    background: color-mix(in oklab, var(--success) 78%, black);
+    border-color: transparent;
+  }
+  [data-tool='workout-link'] .btn.is-done {
+    color: color-mix(in oklab, var(--success) 78%, black);
+  }
+  [data-tool='workout-link'] .notice.error,
+  [data-tool='workout-link'] .wl-changed {
+    color: color-mix(in oklab, var(--danger) 82%, black);
+  }
+  [data-tool='workout-link'] .notice.error {
+    white-space: pre-line;
+  }
+  [data-tool='workout-link'] input[aria-invalid],
+  [data-tool='workout-link'] input[aria-invalid]:focus {
+    border-color: var(--danger);
+    background: color-mix(in oklab, var(--danger) 8%, var(--surface));
+    box-shadow: 0 0 0 1px var(--danger);
+  }
+  [data-tool='workout-link'] .hint.wl-hint,
+  [data-tool='workout-link'] .stat-label {
+    color: var(--text-2);
+  }
+  [data-tool='workout-link'] .wl-big {
+    width: 100%;
+    min-height: 60px;
+    font-size: 19px;
+    font-weight: 700;
+    white-space: normal;
+  }
+  [data-tool='workout-link'] p.wl-privacy {
+    font-size: 14px;
+    color: var(--text);
+  }
+  [data-tool='workout-link'] .wl-privacy:not(.notice) {
+    font-size: 13px;
+    color: var(--text-2);
+  }
+  [data-tool='workout-link'] .wl-changed {
+    font-size: 14px;
+  }
+  [data-tool='workout-link'] .wl-status {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text);
+  }
+  [data-tool='workout-link'] #wl-text {
+    min-height: 150px;
+  }
+  [data-tool='workout-link'] .wl-note-box {
+    min-height: 72px;
+  }
+  [data-tool='workout-link'] .wl-make,
+  [data-tool='workout-link'] .wl-share,
+  [data-tool='workout-link'] .wl-options {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  [data-tool='workout-link'] .wl-share {
+    gap: 14px;
+    padding: 16px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius);
+  }
+  [data-tool='workout-link'] .wl-share-text {
+    font-family: inherit;
+    font-size: 15px;
+    color: var(--text);
+  }
+  [data-tool='workout-link'] .wl-manual textarea {
+    min-height: 130px;
+  }
+
+  /* Coach's table: one card per exercise */
+  [data-tool='workout-link'] .wl-rows {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  [data-tool='workout-link'] .wl-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    padding: 12px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius);
+  }
+  [data-tool='workout-link'] .wl-row.is-pending {
+    background: color-mix(in oklab, var(--warning) 12%, var(--surface));
+    border: 2px solid var(--warning);
+  }
+  [data-tool='workout-link'] .wl-pending {
+    display: grid;
+    gap: 8px;
+    font-size: 15px;
+    font-weight: 600;
+    color: color-mix(in oklab, var(--warning) 60%, black);
+    overflow-wrap: anywhere;
+  }
+  [data-tool='workout-link'] .wl-row-head {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px;
+  }
+  [data-tool='workout-link'] .wl-row-n {
+    min-width: 1.3em;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+  }
+  [data-tool='workout-link'] .wl-row-actions {
+    display: flex;
+  }
+  [data-tool='workout-link'] .wl-row-actions .btn {
+    width: 36px;
+    min-height: 40px;
+    padding: 0;
+  }
+  [data-tool='workout-link'] .wl-row-cells {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+  }
+  [data-tool='workout-link'] .wl-row-cells label {
+    display: grid;
+    gap: 4px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-2);
+  }
+  [data-tool='workout-link'] .wl-row-cells input {
+    padding-inline: 8px;
+  }
+  [data-tool='workout-link'] .wl-row-cells input::placeholder {
+    font-size: 14px;
+  }
+
+  /* Student and report */
+  [data-tool='workout-link'] .wl-head {
+    display: grid;
+    gap: 2px;
+  }
+  [data-tool='workout-link'] .wl-eyebrow {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-2);
+  }
+  [data-tool='workout-link'] .wl-title {
+    font-size: 24px;
+    font-weight: 700;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+    outline: none;
+  }
+  [data-tool='workout-link'] .wl-coach-note {
+    display: grid;
+    gap: 2px;
+    font-size: 15px;
+    color: var(--text);
+    white-space: normal;
+  }
+  [data-tool='workout-link'] #wl-s-note-text {
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+  }
+  [data-tool='workout-link'] .wl-nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  [data-tool='workout-link'] .wl-focus {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    padding: 18px 16px;
+    text-align: center;
+    background: var(--surface);
+    border: 2px solid var(--ink);
+    border-radius: var(--radius);
+  }
+  [data-tool='workout-link'] .wl-ex-name {
+    font-size: clamp(28px, 8vw, 40px);
+    font-weight: 800;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+    outline: none;
+  }
+  [data-tool='workout-link'] .wl-ex-set {
+    font-size: clamp(24px, 7vw, 34px);
+    font-weight: 700;
+    line-height: 1.25;
+    font-variant-numeric: tabular-nums;
+  }
+  [data-tool='workout-link'] .wl-ex-target {
+    font-size: 19px;
+    font-weight: 600;
+    color: var(--text-2);
+  }
+  [data-tool='workout-link'] .wl-rest {
+    display: grid;
+    justify-items: center;
+    gap: 8px;
+    padding: 16px;
+    color: var(--on-ink);
+    background: var(--ink);
+    border-radius: var(--radius);
+  }
+  [data-tool='workout-link'] .wl-rest.is-over {
+    background: color-mix(in oklab, var(--success) 62%, black);
+  }
+  [data-tool='workout-link'] .wl-rest-label {
+    font-size: 16px;
+    font-weight: 600;
+  }
+  [data-tool='workout-link'] .wl-rest-time {
+    font-family: var(--mono);
+    font-size: 60px;
+    font-weight: 700;
+    line-height: 1.05;
+    font-variant-numeric: tabular-nums;
+  }
+  [data-tool='workout-link'] .wl-rest .btn {
+    min-width: 116px;
+    min-height: 46px;
+  }
+  [data-tool='workout-link'] .wl-sets {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  [data-tool='workout-link'] .wl-set {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px;
+    border: 2px solid transparent;
+    border-radius: var(--radius-sm);
+    background: var(--surface-2);
+  }
+  [data-tool='workout-link'] .wl-set.is-current {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+  }
+  [data-tool='workout-link'] .wl-set.is-done {
+    background: color-mix(in oklab, var(--success) 14%, var(--surface));
+  }
+  [data-tool='workout-link'] .wl-set-n {
+    min-width: 3.6em;
+    font-size: 15px;
+    font-weight: 700;
+    text-align: left;
+    white-space: nowrap;
+  }
+  [data-tool='workout-link'] .wl-set-field {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-2);
+  }
+  [data-tool='workout-link'] .wl-set-field input {
+    padding: 8px 6px;
+    font-size: 18px;
+    font-weight: 700;
+    text-align: center;
+  }
+  [data-tool='workout-link'] .wl-tick {
+    display: grid;
+    place-items: center;
+    width: 46px;
+    height: 46px;
+    padding: 0;
+    color: transparent;
+    background: var(--surface);
+    border: 2px solid var(--muted);
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+  }
+  [data-tool='workout-link'] .wl-tick[aria-pressed='true'] {
+    color: #fff;
+    background: color-mix(in oklab, var(--success) 78%, black);
+    border-color: transparent;
+  }
+  [data-tool='workout-link'] .wl-tick:focus-visible {
+    outline: none;
+    box-shadow: var(--focus);
+  }
+  [data-tool='workout-link'] .wl-overview {
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+  }
+  [data-tool='workout-link'] .wl-overview summary {
+    padding: 12px 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  [data-tool='workout-link'] .wl-overview summary span {
+    margin-left: 10px;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-2);
+  }
+  [data-tool='workout-link'] .wl-overview ol {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+    padding: 0 12px 12px;
+  }
+  [data-tool='workout-link'] .wl-overview li .btn {
+    justify-content: flex-start;
+    width: 100%;
+    min-height: 46px;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  [data-tool='workout-link'] .wl-overview li .btn[aria-current] {
+    color: var(--text);
+    background: var(--accent-soft);
+    border-color: var(--accent);
+  }
+  [data-tool='workout-link'] .wl-overview > .btn {
+    margin: 0 12px 12px;
+  }
+  [data-tool='workout-link'] .wl-finish {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+    padding-top: 16px;
+    border-top: 1px solid var(--border);
+    scroll-margin-top: 80px;
+  }
+  [data-tool='workout-link'] .wl-finish .stats,
+  [data-tool='workout-link'] .wl-view[data-for='report'] .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  [data-tool='workout-link'] .wl-unweighted {
+    font-size: 14px;
+    color: var(--text-2);
+    overflow-wrap: anywhere;
+  }
+  [data-tool='workout-link'] .wl-own {
+    min-height: 50px;
+    white-space: normal;
+  }
+  [data-tool='workout-link'] .wl-compare {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  [data-tool='workout-link'] .wl-compare-item {
+    display: grid;
+    gap: 6px;
+    min-width: 0;
+  }
+  [data-tool='workout-link'] .wl-compare-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    font-weight: 600;
+  }
+  [data-tool='workout-link'] .wl-compare-head h3 {
+    font-size: 18px;
+    overflow-wrap: anywhere;
+  }
+  [data-tool='workout-link'] .wl-compare-head span {
+    flex: none;
+    font-variant-numeric: tabular-nums;
+  }
+  [data-tool='workout-link'] .wl-compare td {
+    font-size: 15px;
+  }
+  [data-tool='workout-link'] .wl-compare td.is-changed {
+    font-weight: 700;
+    background: var(--accent-soft);
+  }
+
+  @media (min-width: 640px) {
+    [data-tool='workout-link'] .wl-finish .stats,
+    [data-tool='workout-link'] .wl-view[data-for='report'] .stats {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+</style>

@@ -1,5 +1,6 @@
 ---
 import { i18nAttrs, pickStrings, type ToolProps } from '../../i18n/tool';
+import { toolPath } from '../registry';
 import i18n from './i18n';
 
 type Props = ToolProps;
@@ -120,6 +121,16 @@ const hideMetric = s.units ? true : undefined;
   </div>
 
   <p class="notice">{s.disclaimer}</p>
+
+  {
+    s.workoutLink && (
+      <div>
+        <a class="btn" id="bf-workout-link" href={toolPath('workout-link', locale)}>
+          {s.workoutLink}
+        </a>
+      </div>
+    )
+  }
 </div>
 
 <script>

@@ -1,5 +1,6 @@
 ---
 import { i18nAttrs, pickStrings, type ToolProps } from '../../i18n/tool';
+import { toolPath } from '../registry';
 import { scaleSegments, scaleTicks } from './logic';
 import i18n from './i18n';
 
@@ -87,6 +88,16 @@ const ticks = scaleTicks(s.standard);
   <div class="notice" id="bmi-error" hidden></div>
 
   <p class="hint">{s.hint}</p>
+
+  {
+    s.workoutLink && (
+      <div>
+        <a class="btn" id="bmi-workout-link" href={toolPath('workout-link', locale)}>
+          {s.workoutLink}
+        </a>
+      </div>
+    )
+  }
 </div>
 
 <script>

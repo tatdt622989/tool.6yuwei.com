@@ -33,6 +33,8 @@ export interface Strings {
   thFat: string;
   thCarb: string;
   disclaimer: string;
+  /** Link to the workout-link tool; only for locales that have it. */
+  workoutLink?: string;
   client: {
     /** Which comparison stats to show next to the Mifflin-St Jeor BMR. */
     alt: 'harris' | 'japan';
@@ -82,6 +84,7 @@ export default defineToolI18n<Strings>({
     thCarb: '碳水化合物',
     disclaimer:
       '結果僅供參考，請諮詢醫師或營養師。公式估算的是一般成人的平均值，懷孕、哺乳、未成年、慢性病或正在服藥者，熱量需求應由專業人員評估。所有數字只在你的瀏覽器中計算，不會上傳。',
+    workoutLink: '把訓練課表做成連結，邊練邊記重量',
     client: {
       alt: 'harris',
       goals: { cut: '減脂', maintain: '維持', bulk: '增肌' },

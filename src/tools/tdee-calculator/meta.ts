@@ -78,7 +78,7 @@ export default defineTool({
       a: '一般成人每公斤體重約 1.1 公克；有重量訓練、想增肌或減脂時常見建議為每公斤 1.6 到 2.2 公克，70 公斤的人約 112 到 154 公克。',
     },
   ],
-  related: ['bmi-calculator', 'body-fat-calculator', 'water-intake', 'unit-converter'],
+  related: ['bmi-calculator', 'body-fat-calculator', 'water-intake', 'unit-converter', 'workout-link'],
   priority: 75,
   updated: '2026-10-29',
 });

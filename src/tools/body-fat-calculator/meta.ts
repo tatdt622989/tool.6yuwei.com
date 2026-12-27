@@ -69,7 +69,7 @@ export default defineTool({
       a: '這常稱為「泡芙人」或隱性肥胖，代謝疾病風險仍可能升高；可以靠重量訓練和足夠的蛋白質改善。',
     },
   ],
-  related: ['bmi-calculator', 'tdee-calculator', 'water-intake', 'unit-converter'],
+  related: ['bmi-calculator', 'tdee-calculator', 'water-intake', 'unit-converter', 'workout-link'],
   priority: 60,
   updated: '2026-10-29',
 });
