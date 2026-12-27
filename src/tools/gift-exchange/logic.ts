@@ -3,7 +3,7 @@
 //
 // Link format: <page URL>#gift=<base64url(UTF-8 JSON)>. A link holds only its owner's name and result,
 // so opening one link never exposes anyone else's. Everything after # stays in the browser.
-import { cleanLine, fromBase64Url, randomIndex, toBase64Url, type RandomSource } from '../scratch-card/logic';
+import { cleanLine, fromBase64Url, randomIndex, toBase64Url, type RandomSource, type ThemeId } from '../scratch-card/logic';
 
 export type { RandomSource };
 
@@ -54,6 +54,65 @@ export const MODES = ['link', 'pass', 'stage'] as const;
 export type Mode = (typeof MODES)[number];
 export const isMode = (v: unknown): v is Mode => typeof v === 'string' && (MODES as readonly string[]).includes(v);
 
+/** What the exchange is for. It names the event and colours the gifts; the draw itself is the same. */
+export const OCCASIONS = ['newyear', 'office', 'lunar', 'valentine', 'friendship', 'christmas'] as const;
+export type Occasion = (typeof OCCASIONS)[number];
+export const isOccasion = (v: unknown): v is Occasion => typeof v === 'string' && (OCCASIONS as readonly string[]).includes(v);
+
+export interface OccasionStyle {
+  /** Card under the scratch layer. */
+  theme: ThemeId;
+  /** [box, ribbon] colours. A personal link opens the first one. */
+  gifts: [string, string][];
+  confetti: string[];
+}
+
+export const DEFAULT_STYLE: OccasionStyle = {
+  theme: 'cream',
+  gifts: [
+    ['#f0522e', '#f7c948'],
+    ['#12936a', '#f4d35e'],
+    ['#2f7de1', '#ffd6e0'],
+    ['#e84f86', '#fff0c2'],
+    ['#7a5cf0', '#ffd166'],
+    ['#c8321a', '#fff4dc'],
+    ['#1f6f8b', '#ffb4a2'],
+    ['#262b57', '#f7d27a'],
+  ],
+  confetti: ['#f0522e', '#f5c24b', '#12936a', '#2f7de1', '#e84f86', '#7a5cf0', '#ffffff'],
+};
+
+export const OCCASION_STYLE: Record<Occasion, OccasionStyle> = {
+  newyear: {
+    theme: 'night',
+    gifts: [['#262b57', '#f7d27a'], ['#7a5cf0', '#ffe3a3'], ['#1f6f8b', '#f7d27a'], ['#3d4a9a', '#ffd6e0']],
+    confetti: ['#f7d27a', '#ffffff', '#7a5cf0', '#2f7de1'],
+  },
+  office: { ...DEFAULT_STYLE, theme: 'sky' },
+  lunar: {
+    theme: 'cream',
+    gifts: [['#c8321a', '#f7d27a'], ['#e0452b', '#ffe3a3'], ['#a8231a', '#f5c24b'], ['#d99a1c', '#c8321a']],
+    confetti: ['#c8321a', '#f5c24b', '#f7d27a', '#ffffff'],
+  },
+  valentine: {
+    theme: 'blush',
+    gifts: [['#e84f86', '#fff0c2'], ['#c8324f', '#ffd6e0'], ['#f07a9e', '#ffffff'], ['#a83a7a', '#ffd6e0']],
+    confetti: ['#e84f86', '#ffd6e0', '#c8324f', '#ffffff'],
+  },
+  friendship: {
+    theme: 'lilac',
+    gifts: [['#7a5cf0', '#ffd166'], ['#e84f86', '#fff0c2'], ['#2f7de1', '#ffd6e0'], ['#f0522e', '#f7c948']],
+    confetti: ['#7a5cf0', '#e84f86', '#f5c24b', '#ffffff'],
+  },
+  christmas: {
+    theme: 'mint',
+    gifts: [['#c8321a', '#fff4dc'], ['#12735a', '#f4d35e'], ['#a8231a', '#d8f0e0'], ['#1c5c46', '#ffb4a2']],
+    confetti: ['#c8321a', '#12936a', '#f5c24b', '#ffffff'],
+  },
+};
+
+export const occasionStyle = (occasion: Occasion | ''): OccasionStyle => (occasion ? OCCASION_STYLE[occasion] : DEFAULT_STYLE);
+
 /** Two people who must not draw each other, by name so the pair survives edits to the list. */
 export type Pair = [string, string];
 
@@ -63,9 +122,10 @@ export interface Details {
   /** YYYY-MM-DD or empty. */
   date: string;
   note: string;
+  occasion: Occasion | '';
 }
 
-export const EMPTY_DETAILS: Details = { title: '', budget: '', date: '', note: '' };
+export const EMPTY_DETAILS: Details = { title: '', budget: '', date: '', note: '', occasion: '' };
 
 /* ---------- Names ---------- */
 
@@ -282,6 +342,7 @@ export function normalizeDetails(raw: unknown): Details {
     budget: line(o.budget, LIMITS.budget),
     date: cleanDate(o.date),
     note: line(o.note, LIMITS.note),
+    occasion: isOccasion(o.occasion) ? o.occasion : '',
   };
 }
 
@@ -329,6 +390,7 @@ export function encodeInvite(invite: Invite): string {
   if (invite.details.budget) wire.b = invite.details.budget;
   if (invite.details.date) wire.d = invite.details.date;
   if (invite.details.note) wire.m = invite.details.note;
+  if (invite.details.occasion) wire.o = invite.details.occasion;
   return FRAGMENT_KEY + toBase64Url(new TextEncoder().encode(JSON.stringify(wire)));
 }
 
@@ -370,5 +432,5 @@ export function decodeInvite(hash: string): DecodeResult {
   const name = cleanLine(w.n, LIMITS.name);
   const target = cleanLine(w.r, LIMITS.name);
   if (!name || !target || nameKey(name) === nameKey(target)) return INVALID;
-  return { status: 'ok', invite: { name, target, details: normalizeDetails({ title: w.t, budget: w.b, date: w.d, note: w.m }) } };
+  return { status: 'ok', invite: { name, target, details: normalizeDetails({ title: w.t, budget: w.b, date: w.d, note: w.m, occasion: w.o }) } };
 }

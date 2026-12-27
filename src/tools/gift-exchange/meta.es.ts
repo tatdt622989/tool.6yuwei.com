@@ -3,9 +3,9 @@ import { defineTool } from '../types';
 export default defineTool({
   slug: 'gift-exchange',
   name: 'Sorteo de amigo secreto',
-  seoTitle: 'Sorteo de amigo secreto online gratis, con enlaces privados',
+  seoTitle: 'Sorteo de amigo secreto e intercambio de regalos online gratis',
   description:
-    'Sorteo de amigo secreto online gratis y sin registro. A nadie le toca su propio nombre, puedes separar a las parejas y cada quien recibe un enlace privado para raspar, o hagan el sorteo en vivo.',
+    'Sorteo de amigo secreto online gratis y sin registro, para el 14 de febrero, Amor y Amistad o Navidad. A nadie le toca su propio nombre, puedes separar a las parejas y cada quien recibe un enlace privado para raspar, o hagan el sorteo en vivo.',
   category: 'party',
   icon: 'Gift',
   keywords: [
@@ -17,11 +17,17 @@ export default defineTool({
     'amigo secreto por whatsapp',
     'amigo invisible online',
     'sorteo intercambio navidad',
+    'intercambio 14 de febrero',
+    'sorteo intercambio 14 de febrero',
+    'intercambio de regalos san valentín',
+    'amigo secreto amor y amistad',
+    'amigo secreto oficina',
   ],
   intro:
     'Escribe la lista de nombres y haz el sorteo del amigo secreto sin que a nadie le toque su propio nombre. Manda enlaces privados por WhatsApp o sorteen en vivo, sin registrarse.',
   howTo: [
     'Escribe los nombres en “Participantes”, uno por línea. Se necesitan al menos 3 personas; con “Usar nombres de ejemplo” puedes probar primero.',
+    'En “¿Para qué ocasión es?” elige 14 de febrero, Amor y Amistad, Oficina u otra. El nombre del evento, la invitación y los colores de los regalos cambian solos. También puedes dejarlo sin elegir.',
     'En “¿Cómo quieren hacer el sorteo?” elige “Enviar enlaces privados”, “Pasar el celular” o “Revelar en pantalla grande”. En las secciones opcionales puedes separar parejas o agregar presupuesto y fecha.',
     'Presiona “Hacer el sorteo”. Con enlaces privados, manda a cada persona su propio enlace: abre la caja de regalo y raspa la tarjeta para ver a quién le regala.',
     'En el sorteo en vivo, la persona en turno elige una caja de regalo y la abre. Puedes saltar a quien no esté. Al final puedes revelar y copiar la lista completa.',
@@ -40,6 +46,14 @@ export default defineTool({
         'En el amigo secreto cada quien saca un nombre y le compra un regalo a esa persona sin decírselo a nadie. Quién regaló a quién se descubre el día del intercambio. En algunas oficinas el juego dura varios días, con detalles pequeños antes del regalo final; el sorteo es el mismo. Como cada persona necesita saber su resultado con tiempo, usa “Enviar enlaces privados” o “Pasar el celular”. En España a este juego se le llama amigo invisible.',
         'En un intercambio sin sorteo previo, cada quien lleva un regalo envuelto y el sorteo decide ese mismo día quién se lleva cuál. La única regla es que a nadie le toque el suyo, así que “Revelar en pantalla grande” funciona bien. Hay otras versiones en las que los regalos se pueden “robar” por turnos; para esas solo hace falta sortear el orden de los turnos. Si prefieren el intercambio robado o el juego del dado, nuestra herramienta de intercambio robado sortea los turnos y lleva la cuenta de los robos.',
         'Sea cual sea el juego, acuerden primero un presupuesto, por ejemplo “hasta $300” o “Q150”, escrito en la moneda de su país, para que nadie reciba algo que valga mucho más o mucho menos que lo que dio. Pon el presupuesto, la fecha y las reglas en “Agregar detalles del evento” y todos los verán junto con su resultado.',
+      ],
+    },
+    {
+      heading: 'Intercambio del 14 de febrero: cuándo hacer el sorteo',
+      body: [
+        'En México, muchos grupos de la oficina y la escuela hacen un intercambio por el 14 de febrero. En 2027 cae en domingo, así que lo práctico es hacerlo el viernes 12. Hagan el sorteo una o dos semanas antes con “Enviar enlaces privados” para que todos tengan tiempo de comprar. Si prefieren que cada quien lleve un regalo y se reparta ese mismo día, usen “Revelar en pantalla grande”.',
+        'Para que sea de amistad y no de pareja, elijan un presupuesto bajo y digan en la nota qué tipo de regalo va: dulces, algo hecho a mano o algo útil.',
+        'En Colombia, el amigo secreto se juega sobre todo por Amor y Amistad, el tercer sábado de septiembre. En 2027 es el 18. Si van a dejar dulces durante varios días antes del regalo, hagan el sorteo antes de empezar y anoten en la nota los días y el límite de gasto.',
       ],
     },
     {
@@ -62,6 +76,10 @@ export default defineTool({
     {
       q: '¿Qué es el amigo secreto?',
       a: 'Un intercambio de regalos en el que cada persona saca un nombre y le compra un regalo a esa persona en secreto. Quién regaló a quién se descubre al abrir los regalos.',
+    },
+    {
+      q: '¿Sirve para el intercambio del 14 de febrero?',
+      a: 'Sí. Elige “14 de febrero” en “¿Para qué ocasión es?” y cada persona verá ese nombre al abrir su enlace. El sorteo es el mismo: a nadie le toca su propio nombre.',
     },
     {
       q: '¿Le puede tocar a alguien su propio nombre?',
@@ -94,5 +112,5 @@ export default defineTool({
   ],
   related: ['gift-exchange-game', 'friendship-quiz', 'scratch-card', 'bingo', 'prize-draw', 'spin-wheel'],
   priority: 85,
-  updated: '2026-12-10',
+  updated: '2026-12-27',
 });

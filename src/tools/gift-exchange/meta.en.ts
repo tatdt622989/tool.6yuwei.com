@@ -17,6 +17,9 @@ export default defineTool({
     'free secret santa no sign up',
     'secret santa exclusions',
     'office gift exchange',
+    'new year gift exchange',
+    'valentine gift exchange',
+    'lunar new year gift exchange',
     'secret santa rules',
     'white elephant gift exchange',
     'gift exchange ideas for groups',
@@ -25,6 +28,7 @@ export default defineTool({
     'Enter a list of names and draw a Secret Santa where nobody gets themselves. Send private links or draw live in the room, with no sign-up.',
   howTo: [
     'Type names under “Participants”, one per line. You need at least 3 people, and “Use sample names” lets you try it first.',
+    'Under “What’s the occasion?”, pick New Year, an office party, Valentine’s Day or another one. The event name, the invite and the gift colors follow. You can also skip it.',
     'Under “How do you want to draw?”, choose “Send private links”, “Pass the phone” or “Reveal on the big screen”. Open the optional sections to keep couples apart or add a budget and date.',
     'Press “Start the draw”. For private links, send each person their own link. They unwrap the gift box and scratch the card to see who they’re buying for.',
     'For a live draw, the person whose turn it is picks a gift box and opens it. Skip anyone who has stepped out. When everyone is done, you can reveal and copy the full list.',
@@ -43,6 +47,13 @@ export default defineTool({
         'In Secret Santa, everyone draws a name first and secretly buys a gift for that person. The giver stays anonymous until exchange day, or for good. Because people need to know their match ahead of time, use “Send private links” or “Pass the phone”. In a plain gift swap, everyone brings one wrapped gift and the draw decides who takes whose on the day. The only rule is that nobody gets their own, so “Reveal on the big screen” fits.',
         'White Elephant, also called Yankee Swap or Dirty Santa, needs no matching. All the gifts go in one pile and only the turn order is drawn. On your turn you either unwrap a new gift or steal one that’s already open, and most groups cap how many times a gift can be stolen. It works best with funny or odd gifts. Our White Elephant game draws the turn order and keeps track of every steal, and it has a gift exchange dice game too.',
         'Whichever game you play, agree on a spending limit first, for example $25, so nobody ends up with a gift worth far more or less than theirs. Put the limit, date and any rules under “Add event details”, and everyone sees them together with their result.',
+      ],
+    },
+    {
+      heading: 'Gift exchanges after Christmas: New Year, office parties, Valentine’s Day',
+      body: [
+        'For a New Year party where everyone is in the room, have each person bring one wrapped gift and use “Reveal on the big screen”. Nothing has to be drawn ahead of time. For an office party, draw one to two weeks before with “Send private links”, so coworkers have time to shop.',
+        'Valentine’s Day falls on a Sunday in 2027, so a class or office usually has to pick the Friday before, February 12. To keep it friendly rather than romantic, name the event after your group and set a small limit. For Lunar New Year, which starts on February 6 in 2027, drawing names means each relative buys one gift instead of one for everybody.',
       ],
     },
     {
@@ -65,6 +76,10 @@ export default defineTool({
     {
       q: 'What is Secret Santa?',
       a: 'A gift exchange where everyone draws a name and secretly buys a gift for that person. People find out who their Secret Santa was when the gifts are opened, or never.',
+    },
+    {
+      q: 'Can I use it for something other than Christmas?',
+      a: 'Yes. Pick New Year, Office party, Lunar New Year or Valentine’s Day under “What’s the occasion?”, or type any event name. People see that name when they open their link.',
     },
     {
       q: 'Can someone draw their own name?',
@@ -97,5 +112,5 @@ export default defineTool({
   ],
   related: ['gift-exchange-game', 'friendship-quiz', 'bingo', 'prize-draw', 'scratch-card', 'spin-wheel', 'split-bill', 'ichiban-kuji'],
   priority: 85,
-  updated: '2026-12-03',
+  updated: '2026-12-27',
 });

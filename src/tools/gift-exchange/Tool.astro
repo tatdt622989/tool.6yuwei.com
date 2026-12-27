@@ -4,7 +4,7 @@ import Icon from '../../components/Icon.astro';
 import { i18nAttrs, pickStrings, type ToolProps } from '../../i18n/tool';
 import CardStage from '../scratch-card/CardStage.astro';
 import GiftBox from './GiftBox.astro';
-import { LIMITS, MODES, type Mode } from './logic';
+import { LIMITS, MODES, OCCASIONS, type Mode } from './logic';
 import i18n from './i18n';
 import { findTool, toolPath } from '../registry';
 
@@ -15,6 +15,7 @@ const s = pickStrings(i18n, locale);
 const partyTools = ['gift-exchange-game', 'bingo', 'prize-draw', 'spin-wheel']
   .map((slug) => findTool(slug, locale))
   .filter((tool) => tool !== undefined);
+const occasions = OCCASIONS.flatMap((id) => (s.client.occasions[id] ? [{ id, label: s.client.occasions[id].label }] : []));
 const modeIcons: Record<Mode, string> = { link: 'Link', pass: 'Smartphone', stage: 'Presentation' };
 ---
 
@@ -54,6 +55,20 @@ const modeIcons: Record<Mode, string> = { link: 'Link', pass: 'Smartphone', stag
         <button class="btn small ghost" type="button" id="ge-sample">{s.sample}</button>
       </div>
       <textarea id="ge-names" rows="6" placeholder={s.namesPlaceholder} autocomplete="off" spellcheck="false"></textarea>
+    </div>
+
+    <div class="field">
+      <span class="label" id="ge-occasion-label">{s.occasionLabel}</span>
+      <div class="ge-occasions" role="group" aria-labelledby="ge-occasion-label">
+        {
+          occasions.map(({ id, label }) => (
+            <button class="ge-occasion" type="button" data-occasion={id} aria-pressed="false">
+              {label}
+            </button>
+          ))
+        }
+      </div>
+      <p class="hint ge-occasion-hint" id="ge-occasion-hint" aria-live="polite" hidden></p>
     </div>
 
     <div class="field">
@@ -273,6 +288,7 @@ const modeIcons: Record<Mode, string> = { link: 'Link', pass: 'Smartphone', stag
     normalizeDetails,
     normalizeDraft,
     normalizeSession,
+    occasionStyle,
     parseNames,
     resultRows,
     sessionInvite,
@@ -282,6 +298,7 @@ const modeIcons: Record<Mode, string> = { link: 'Link', pass: 'Smartphone', stag
     type Draft,
     type Invite,
     type Mode,
+    type Occasion,
     type Pair,
     type Session,
   } from './logic';
@@ -298,20 +315,16 @@ const modeIcons: Record<Mode, string> = { link: 'Link', pass: 'Smartphone', stag
   const MAX_BOX_SHARE = 0.4;
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
-  const GIFTS: [string, string][] = [
-    ['#f0522e', '#f7c948'],
-    ['#12936a', '#f4d35e'],
-    ['#2f7de1', '#ffd6e0'],
-    ['#e84f86', '#fff0c2'],
-    ['#7a5cf0', '#ffd166'],
-    ['#c8321a', '#fff4dc'],
-    ['#1f6f8b', '#ffb4a2'],
-    ['#262b57', '#f7d27a'],
-  ];
-  const CONFETTI = ['#f0522e', '#f5c24b', '#12936a', '#2f7de1', '#e84f86', '#7a5cf0', '#ffffff'];
+  /** Colours of the draw on screen. */
+  let look = occasionStyle('');
+
+  function dressStage(occasion: Occasion | '') {
+    look = occasionStyle(occasion);
+    stage.dataset.occasion = occasion;
+  }
 
   function paintGift(el: HTMLElement, index: number) {
-    const [gift, ribbon] = GIFTS[index % GIFTS.length];
+    const [gift, ribbon] = look.gifts[index % look.gifts.length];
     el.style.setProperty('--gift', gift);
     el.style.setProperty('--ribbon', ribbon);
   }
@@ -387,7 +400,13 @@ const modeIcons: Record<Mode, string> = { link: 'Link', pass: 'Smartphone', stag
   const saveDraft = debounce(() => savePref(DRAFT_KEY, draft), 300);
 
   function readDetails(): Details {
-    return normalizeDetails({ title: titleInput.value, budget: budgetInput.value, date: dateInput.value, note: noteInput.value });
+    return normalizeDetails({
+      title: titleInput.value,
+      budget: budgetInput.value,
+      date: dateInput.value,
+      note: noteInput.value,
+      occasion: draft.details.occasion,
+    });
   }
 
   function writeForm() {
@@ -398,7 +417,36 @@ const modeIcons: Record<Mode, string> = { link: 'Link', pass: 'Smartphone', stag
     dateInput.value = draft.details.date;
     noteInput.value = draft.details.note;
     excludeEl.open = draft.pairs.length > 0;
-    detailsEl.open = Boolean(draft.details.title || draft.details.budget || draft.details.date || draft.details.note);
+    // A name filled in by the occasion is already announced under its button.
+    const ownTitle = draft.details.title && !isOccasionTitle(draft.details.title);
+    detailsEl.open = Boolean(ownTitle || draft.details.budget || draft.details.date || draft.details.note);
+  }
+
+  /* ---------- Occasion ---------- */
+  const occasionButtons = $$<HTMLButtonElement>('[data-occasion]', setupEl);
+  const occasionHint = $('#ge-occasion-hint', root);
+  const occasionTitle = (occasion: Occasion | '') => (occasion ? (s.occasions[occasion]?.title ?? '') : '');
+  function isOccasionTitle(title: string): boolean {
+    return Object.values(s.occasions).some((item) => item.title === title);
+  }
+
+  function renderOccasion() {
+    const { occasion } = draft.details;
+    for (const button of occasionButtons) button.setAttribute('aria-pressed', String(button.dataset.occasion === occasion));
+    const title = titleInput.value.trim();
+    occasionHint.hidden = !occasion || !title;
+    occasionHint.textContent = occasionHint.hidden ? '' : t(s.occasionHint, { title });
+  }
+
+  for (const button of occasionButtons) {
+    button.addEventListener('click', () => {
+      const picked = button.dataset.occasion as Occasion;
+      draft.details.occasion = draft.details.occasion === picked ? '' : picked;
+      // A name the visitor typed stays; one that came from another occasion is replaced.
+      const typed = titleInput.value.trim();
+      if (!typed || isOccasionTitle(typed)) titleInput.value = occasionTitle(draft.details.occasion);
+      onFormChange();
+    });
   }
 
   function fillSelect(select: HTMLSelectElement, names: string[]) {
@@ -433,6 +481,7 @@ const modeIcons: Record<Mode, string> = { link: 'Link', pass: 'Smartphone', stag
     fillSelect(pairB, names);
     if (pairA.value === pairB.value && names.length > 1) pairB.value = names.find((name) => name !== pairA.value) ?? '';
     renderPairs(names);
+    renderOccasion();
   }
 
   function onFormChange() {
@@ -498,7 +547,9 @@ const modeIcons: Record<Mode, string> = { link: 'Link', pass: 'Smartphone', stag
 
   function inviteOf(person: number): { url: string; message: string } {
     const url = inviteUrl(pageUrl(), sessionInvite(session!, person));
-    return { url, message: t(s.inviteMessage, { name: session!.names[person], url }) };
+    const { title } = session!.details;
+    const name = session!.names[person];
+    return { url, message: title ? t(s.inviteMessageTitled, { name, title, url }) : t(s.inviteMessage, { name, url }) };
   }
 
   function markLinkSent(person: number, row: HTMLElement) {
@@ -751,7 +802,7 @@ const modeIcons: Record<Mode, string> = { link: 'Link', pass: 'Smartphone', stag
   function celebrate() {
     if (reducedMotion.matches) return;
     stopConfetti();
-    stopConfetti = confetti(confettiCanvas, CONFETTI, 3200);
+    stopConfetti = confetti(confettiCanvas, look.confetti, 3200);
   }
 
   /** Largest size that fits: estimate from the text, then shrink if the browser wraps it taller. */
@@ -822,7 +873,7 @@ const modeIcons: Record<Mode, string> = { link: 'Link', pass: 'Smartphone', stag
     openHead.hidden = true;
     big.hidden = true;
     cardWrap.hidden = false;
-    cardEl.dataset.theme = 'cream';
+    cardEl.dataset.theme = look.theme;
     cardEl.classList.remove('is-revealed');
     faceEl.setAttribute('aria-hidden', 'true');
     scratchHint.hidden = !opening.scratch;
@@ -1012,6 +1063,7 @@ const modeIcons: Record<Mode, string> = { link: 'Link', pass: 'Smartphone', stag
       return;
     }
     setView('stage');
+    dressStage(session.details.occasion);
     if (isFinished(session)) showDone();
     else if (session.mode === 'pass') showHandoff();
     else showPick();
@@ -1019,6 +1071,7 @@ const modeIcons: Record<Mode, string> = { link: 'Link', pass: 'Smartphone', stag
 
   function showInvite(invite: Invite) {
     setView('stage');
+    dressStage(invite.details.occasion);
     // Stays visible even without a title, because it holds the sound button.
     barEl.hidden = false;
     barTitle.textContent = invite.details.title;
@@ -1141,6 +1194,41 @@ const modeIcons: Record<Mode, string> = { link: 'Link', pass: 'Smartphone', stag
   .ge-start {
     min-height: 52px;
     font-size: 17px;
+  }
+
+  /* Occasions */
+  .ge-occasions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .ge-occasion {
+    min-height: 44px;
+    padding: 8px 16px;
+    font: inherit;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text);
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  .ge-occasion:hover {
+    background: var(--surface-2);
+  }
+  .ge-occasion[aria-pressed='true'] {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    box-shadow: inset 0 0 0 1px var(--accent);
+  }
+  .ge-occasion:focus-visible {
+    outline: none;
+    box-shadow: var(--focus);
+  }
+  .ge-occasion-hint {
+    margin: 8px 0 0;
   }
 
   /* Mode cards */
@@ -1422,6 +1510,21 @@ const modeIcons: Record<Mode, string> = { link: 'Link', pass: 'Smartphone', stag
     padding: 16px 12px;
     background: linear-gradient(180deg, #fff7ea, #fffdf8 70%);
     border-radius: var(--radius);
+  }
+  .ge-stage[data-occasion='newyear'] {
+    background: linear-gradient(180deg, #e9ecfb, #fbfbff 70%);
+  }
+  .ge-stage[data-occasion='lunar'] {
+    background: linear-gradient(180deg, #ffece5, #fffaf5 70%);
+  }
+  .ge-stage[data-occasion='valentine'] {
+    background: linear-gradient(180deg, #ffeaf0, #fffafb 70%);
+  }
+  .ge-stage[data-occasion='friendship'] {
+    background: linear-gradient(180deg, #f3eefe, #fdfbff 70%);
+  }
+  .ge-stage[data-occasion='christmas'] {
+    background: linear-gradient(180deg, #e9f6ee, #fafefb 70%);
   }
   /* Read from across a room: everything scales with the screen height. */
   .ge-stage.is-fullscreen {

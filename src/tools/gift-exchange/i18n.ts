@@ -1,11 +1,12 @@
 import { defineToolI18n } from '../../i18n/tool';
 import type { PluralForms } from '../../i18n/format';
-import type { Mode } from './logic';
+import type { Mode, Occasion } from './logic';
 
 export interface Strings {
   namesLabel: string;
   namesPlaceholder: string;
   sample: string;
+  occasionLabel: string;
   modeLabel: string;
   modes: Record<Mode, { title: string; desc: string }>;
   excludeSummary: string;
@@ -49,6 +50,9 @@ export interface Strings {
   moreParty: string;
   doneHeading: string;
   client: {
+    /** Occasions people in this language hold an exchange for. `title` becomes the event name. */
+    occasions: Partial<Record<Occasion, { label: string; title: string }>>;
+    occasionHint: string;
     sampleNames: string[];
     count: PluralForms;
     errorFew: string;
@@ -61,6 +65,8 @@ export interface Strings {
     removePair: string;
     linksProgress: string;
     inviteMessage: string;
+    /** Used instead when the event has a name. */
+    inviteMessageTitled: string;
     copyAllLine: string;
     shareTitle: string;
     /** A guest passes the tool itself on to another group; {url} is the tool page. */
@@ -107,6 +113,7 @@ export default defineToolI18n<Strings>({
     namesLabel: '參加名單',
     namesPlaceholder: '一行一個名字，例如：\n小明\n小美\n阿傑\n雅婷',
     sample: '填入範例',
+    occasionLabel: '這次是什麼場合？（選填）',
     modeLabel: '怎麼抽',
     modes: {
       link: { title: '傳連結各自抽', desc: '每人一條專屬連結，刮開才知道要送給誰。還沒見面也能抽。' },
@@ -153,6 +160,14 @@ export default defineToolI18n<Strings>({
     moreParty: '派對還可以用',
     doneHeading: '全部抽完了',
     client: {
+      occasions: {
+        newyear: { label: '跨年', title: '跨年交換禮物' },
+        office: { label: '尾牙、春酒', title: '公司交換禮物' },
+        lunar: { label: '過年', title: '過年交換禮物' },
+        valentine: { label: '情人節', title: '情人節交換禮物' },
+        christmas: { label: '聖誕節', title: '聖誕交換禮物' },
+      },
+      occasionHint: '大家會看到活動名稱「{title}」。要改名稱，或加上預算和日期，請打開「加上活動資訊」。',
       sampleNames: ['小明', '小美', '阿傑', '雅婷', '志豪', '怡君'],
       count: { other: '{n} 人' },
       errorFew: '至少要 {min} 個人才能抽籤。',
@@ -165,6 +180,7 @@ export default defineToolI18n<Strings>({
       removePair: '移除 {pair}',
       linksProgress: '已傳給 {done} / {total} 人',
       inviteMessage: '{name}，交換禮物抽籤來了！這是你的專屬連結，刮開就知道要送給誰，不要給別人看喔：\n{url}',
+      inviteMessageTitled: '{name}，「{title}」抽籤來了！這是你的專屬連結，刮開就知道要送給誰，不要給別人看喔：\n{url}',
       copyAllLine: '{name}：{url}',
       shareTitle: '交換禮物抽籤',
       tellMessage: '交換禮物抽籤可以用這個：輸入名單，每個人拿到自己的專屬連結，誰抽到誰只有自己知道，免費、不用註冊\n{url}',
@@ -207,6 +223,7 @@ export default defineToolI18n<Strings>({
     namesLabel: 'Participants',
     namesPlaceholder: 'One name per line, for example:\nAlex\nSam\nJordan\nTaylor',
     sample: 'Use sample names',
+    occasionLabel: 'What’s the occasion? (optional)',
     modeLabel: 'How do you want to draw?',
     modes: {
       link: { title: 'Send private links', desc: 'Everyone gets their own link and scratches it to see who they’re buying for. No need to meet first.' },
@@ -253,6 +270,14 @@ export default defineToolI18n<Strings>({
     moreParty: 'More for your party',
     doneHeading: 'That’s everyone!',
     client: {
+      occasions: {
+        newyear: { label: 'New Year', title: 'New Year gift exchange' },
+        office: { label: 'Office party', title: 'Office gift exchange' },
+        lunar: { label: 'Lunar New Year', title: 'Lunar New Year gifts' },
+        valentine: { label: 'Valentine’s Day', title: 'Valentine’s gift exchange' },
+        christmas: { label: 'Christmas', title: 'Christmas gift exchange' },
+      },
+      occasionHint: 'Everyone will see the event name “{title}”. To change it, or to add a budget and date, open “Add event details”.',
       sampleNames: ['Alex', 'Sam', 'Jordan', 'Taylor', 'Morgan', 'Riley'],
       count: { one: '{n} person', other: '{n} people' },
       errorFew: 'You need at least {min} people for a draw.',
@@ -265,6 +290,7 @@ export default defineToolI18n<Strings>({
       removePair: 'Remove {pair}',
       linksProgress: 'Sent to {done} of {total}',
       inviteMessage: '{name}, it’s time for our gift exchange! This link is just for you. Scratch it to see who you’re buying for, and keep it secret:\n{url}',
+      inviteMessageTitled: '{name}, it’s time to draw for “{title}”! This link is just for you. Scratch it to see who you’re buying for, and keep it secret:\n{url}',
       copyAllLine: '{name}: {url}',
       shareTitle: 'Secret Santa draw',
       tellMessage: 'For your Secret Santa draw: type the names and everyone gets a private link, so only they see who they’re buying for. Free, no sign-up.\n{url}',
@@ -307,6 +333,7 @@ export default defineToolI18n<Strings>({
     namesLabel: '参加者',
     namesPlaceholder: '1 行に 1 人ずつ入力してください。例：\nたろう\nはなこ\nけんた\nゆい',
     sample: 'サンプルを入れる',
+    occasionLabel: 'どんな集まりですか？（任意）',
     modeLabel: 'くじの引き方',
     modes: {
       link: { title: 'リンクを送って各自で引く', desc: '一人ずつ専用リンクを送ります。削ると贈る相手がわかります。集まる前でも使えます。' },
@@ -353,6 +380,13 @@ export default defineToolI18n<Strings>({
     moreParty: 'パーティーで使えるツール',
     doneHeading: '全員引き終わりました',
     client: {
+      occasions: {
+        newyear: { label: '新年会', title: '新年会のプレゼント交換' },
+        valentine: { label: 'バレンタイン', title: 'バレンタインのプレゼント交換' },
+        office: { label: '忘年会・職場', title: '職場のプレゼント交換' },
+        christmas: { label: 'クリスマス', title: 'クリスマスのプレゼント交換' },
+      },
+      occasionHint: 'イベント名「{title}」が全員に表示されます。名前の変更や、予算と日付の追加は「イベント情報を追加」からできます。',
       sampleNames: ['たろう', 'はなこ', 'けんた', 'ゆい', 'そうた', 'みさき'],
       count: { other: '{n} 人' },
       errorFew: 'くじには {min} 人以上必要です。',
@@ -365,6 +399,7 @@ export default defineToolI18n<Strings>({
       removePair: '{pair} を削除',
       linksProgress: '{total} 人中 {done} 人に送信済み',
       inviteMessage: '{name}さん、プレゼント交換のくじです。あなた専用のリンクなので、他の人には見せないでくださいね。削ると贈る相手がわかります。\n{url}',
+      inviteMessageTitled: '{name}さん、「{title}」のくじです。あなた専用のリンクなので、他の人には見せないでくださいね。削ると贈る相手がわかります。\n{url}',
       copyAllLine: '{name}：{url}',
       shareTitle: 'プレゼント交換くじ引き',
       tellMessage: 'プレゼント交換のくじ引きならこれが便利です。名前を入れると一人ひとりに専用リンクができ、誰に贈るかは本人にしかわかりません。無料・登録不要。\n{url}',
@@ -407,6 +442,7 @@ export default defineToolI18n<Strings>({
     namesLabel: 'Participantes',
     namesPlaceholder: 'Un nombre por línea, por ejemplo:\nAna\nLuis\nSofía\nDiego',
     sample: 'Usar nombres de ejemplo',
+    occasionLabel: '¿Para qué ocasión es? (opcional)',
     modeLabel: '¿Cómo quieren hacer el sorteo?',
     modes: {
       link: { title: 'Enviar enlaces privados', desc: 'Cada quien recibe su propio enlace y lo raspa para ver a quién le regala. No hace falta reunirse antes.' },
@@ -453,6 +489,14 @@ export default defineToolI18n<Strings>({
     moreParty: 'Más para tu fiesta',
     doneHeading: '¡Listo, ya están todos!',
     client: {
+      occasions: {
+        newyear: { label: 'Fin de año', title: 'Intercambio de fin de año' },
+        office: { label: 'Oficina', title: 'Intercambio de la oficina' },
+        valentine: { label: '14 de febrero', title: 'Intercambio 14 de febrero' },
+        friendship: { label: 'Amor y Amistad', title: 'Amigo secreto Amor y Amistad' },
+        christmas: { label: 'Navidad', title: 'Intercambio de Navidad' },
+      },
+      occasionHint: 'Todos verán el nombre del evento “{title}”. Para cambiarlo, o agregar presupuesto y fecha, abre “Agregar detalles del evento”.',
       sampleNames: ['Ana', 'Luis', 'Sofía', 'Diego', 'Valeria', 'Carlos'],
       count: { one: '{n} persona', other: '{n} personas' },
       errorFew: 'Se necesitan al menos {min} personas para el sorteo.',
@@ -465,6 +509,7 @@ export default defineToolI18n<Strings>({
       removePair: 'Quitar {pair}',
       linksProgress: 'Enviado a {done} de {total}',
       inviteMessage: '¡{name}, llegó el sorteo del intercambio de regalos! Este enlace es solo para ti. Ráspalo para ver a quién le regalas, y no se lo enseñes a nadie:\n{url}',
+      inviteMessageTitled: '¡{name}, llegó el sorteo de “{title}”! Este enlace es solo para ti. Ráspalo para ver a quién le regalas, y no se lo enseñes a nadie:\n{url}',
       copyAllLine: '{name}: {url}',
       shareTitle: 'Sorteo de amigo secreto',
       tellMessage: 'Para el sorteo de amigo secreto: escribes los nombres y cada quien recibe su enlace privado, así solo esa persona sabe a quién le regala. Gratis y sin registro.\n{url}',

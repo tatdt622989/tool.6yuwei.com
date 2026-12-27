@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { fromBase64Url } from '../scratch-card/logic';
+import { fromBase64Url, THEMES } from '../scratch-card/logic';
+import i18n from './i18n';
 import {
   activePairs,
   checkNames,
@@ -20,6 +21,9 @@ import {
   normalizeDraft,
   normalizeSession,
   parseNames,
+  OCCASION_STYLE,
+  OCCASIONS,
+  occasionStyle,
   resultRows,
   sessionInvite,
   shuffled,
@@ -275,6 +279,7 @@ describe('details and drafts', () => {
       budget: '',
       date: '',
       note: '帶'.repeat(LIMITS.note),
+      occasion: '',
     });
     expect(normalizeDetails(undefined)).toEqual(EMPTY_DETAILS);
   });
@@ -290,7 +295,7 @@ describe('details and drafts', () => {
 });
 
 describe('personal links', () => {
-  const invite = { name: '小明', target: '小美', details: { title: '聖誕交換禮物', budget: '500 元以內', date: '2026-12-24', note: '當天帶來' } };
+  const invite = { name: '小明', target: '小美', details: { title: '聖誕交換禮物', budget: '500 元以內', date: '2026-12-24', note: '當天帶來', occasion: 'christmas' as const } };
 
   it('survives a round trip with CJK text', () => {
     expect(decodeInvite(`#${encodeInvite(invite)}`)).toEqual({ status: 'ok', invite });
@@ -310,6 +315,14 @@ describe('personal links', () => {
     const url = inviteUrl('https://tool.6yuwei.com/gift-exchange/?utm_source=chatgpt.com#faq', invite);
     expect(url.startsWith('https://tool.6yuwei.com/gift-exchange/#gift=')).toBe(true);
     expect(url.match(/#/g)).toHaveLength(1);
+  });
+
+  it('opens links made before occasions existed, and ignores an unknown occasion', () => {
+    const encode = (value: unknown) => `#${FRAGMENT_KEY}${btoa(JSON.stringify(value)).replace(/=+$/, '')}`;
+    for (const o of [undefined, 'halloween', 5]) {
+      const result = decodeInvite(encode({ v: 1, n: 'a', r: 'b', t: 'Party', o }));
+      expect(result.status === 'ok' && result.invite.details).toEqual({ ...EMPTY_DETAILS, title: 'Party' });
+    }
   });
 
   it('ignores other anchors', () => {
@@ -332,5 +345,26 @@ describe('personal links', () => {
     const encoded = `#${FRAGMENT_KEY}${btoa(JSON.stringify({ v: 1, n: 'a', r: 'b', d: 'soon' })).replace(/=+$/, '')}`;
     const result = decodeInvite(encoded);
     expect(result.status === 'ok' && result.invite.details.date).toBe('');
+  });
+});
+
+describe('occasions', () => {
+  it('has a complete look for each one, and the usual look without one', () => {
+    for (const id of OCCASIONS) {
+      expect(occasionStyle(id)).toBe(OCCASION_STYLE[id]);
+      expect(THEMES).toContain(OCCASION_STYLE[id].theme);
+      expect(OCCASION_STYLE[id].gifts.length).toBeGreaterThanOrEqual(4);
+    }
+    expect(occasionStyle('').theme).toBe('cream');
+  });
+
+  it('offers a few in every language, with names that fit the event name field', () => {
+    for (const [locale, strings] of Object.entries(i18n)) {
+      const items = Object.values(strings.client.occasions);
+      expect(items.length, locale).toBeGreaterThanOrEqual(4);
+      expect(new Set(items.map((item) => item.title)).size, locale).toBe(items.length);
+      for (const { title } of items) expect(normalizeDetails({ title }).title, locale).toBe(title);
+      expect(strings.client.inviteMessageTitled, locale).toMatch(/\{name\}.*\{title\}[\s\S]*\{url\}/);
+    }
   });
 });
