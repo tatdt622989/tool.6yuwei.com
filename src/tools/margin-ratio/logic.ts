@@ -1,35 +1,56 @@
 /**
- * 融資／融券擔保維持率、追繳價與損益試算。
+ * 融資／融券擔保維持率、追繳臨界價與損益試算。
  *
- * 來源（查證日 2026-10-29）：
- * - 最高融資比率上市及上櫃有價證券皆為六成、最低融券保證金成數九成：
- *   金管會 112-02-23 金管證投字第 1120380791 號令；114-04-07 金管證投字第 1140381639 號令曾暫時將融券保證金
- *   成數提高至 130%，已自 114-05-26 起回復為 90%。
- *   https://www.sfb.gov.tw/ch/home.jsp?id=88&parentpath=0%2C3&mcustomize=lawnews_view.jsp&dataserno=202504070002
- *   櫃買中心「櫃檯買賣市場與集中市場股票買賣制度比較表」：融資比率 上市 六成／上櫃 六成，融券保證金成數 九成／九成
- *   https://www.tpex.org.tw/web/service/sotck_info/comparison/market_comparison.php?l=zh-tw
- *   （坊間常見「上櫃融資五成」為舊制說法；個股遭處置或股價異常時，證交所／櫃買中心會調降融資比率、
- *   提高融券保證金成數，以當日公告為準。）
- * - 證券商辦理有價證券買賣融資融券業務操作辦法（115.01.09 版）
+ * 來源（查證日 2026-12-28）：
+ * - 整戶擔保維持率最低標準自 2026-11-24 起由 130% 調降至 120%：
+ *   證交所 115-11-23 臺證交字第 1150207048 號公告（金管會 115-11-23 金管證券字第 1150362057 號函）。
+ *   https://www.twse.com.tw/zh/announcement/announcement/detail.html?893B0653E72811F19A80005056BE3760
+ *   收盤後低於 120% 才通知，通知送達日起二個營業日內補繳；實施日前依 130% 發出的追繳紀錄取消、不處分擔保品，
+ *   自實施日起重新計算。查證當日以「維持率」查證交所公文公告，2026-11-01 之後只有這一則，沒有後續調整。
+ * - 最高融資比率六成、最低融券保證金成數 150%（2026-11-23 生效；11-09 起為 130%，再往前到 2025-05-26 為 90%）：
+ *   金管會 115-11-23 金管證券字第 1150385693 號令（行政院公報）。
+ *   https://gazette.nat.gov.tw/EG_FileManager/eguploadpub/eg032216/ch04/type1/gov36/num7/Eg.htm
+ *   個股遭處置或股價異常時，證交所／櫃買中心會調降融資比率、提高融券保證金成數，以當日公告為準。
+ * - 證券商辦理有價證券買賣融資融券業務操作辦法（115.11.23 版）
  *   https://twse-regulation.twse.com.tw/m/LawContent.aspx?FID=FL007121
  *   第 49 條：融券保證金＝融券賣出成交價款 × 規定成數，未滿百元部分以百元計算。
  *   第 50 條：融資金額＝融資買進成交價款 × 規定比率，未滿千元部分不予計算。
- *   第 53 條：擔保維持率＝（融資擔保品證券市值＋融券擔保品及保證金＋抵繳有價證券市值）
+ *   第 53 條：擔保維持率＝（融資擔保品證券市值＋融券擔保品及保證金＋抵繳有價證券或其他商品市值）
  *            ÷（融資金額＋融券標的證券市值）× 100%，適用整戶及各筆。
- *   第 54 條：整戶擔保維持率低於 130%，證券商應即通知，委託人於通知送達之日起二個營業日內補繳差額。
- *   第 55 條：期限屆滿當日整戶維持率仍不足，自次一營業日起處分擔保品；回升至 130% 以上可暫不處分；
- *            回升至 166% 以上取消追繳紀錄。
+ *   第 54 條：整戶擔保維持率低於最低標準，證券商應即通知，委託人於通知送達之日起二個營業日內補繳差額；
+ *            最低標準必要時由證交所或櫃買中心報請核定後公告調整。
+ *   第 55 條：期限屆滿當日整戶維持率仍不足，自次一營業日起處分擔保品；回升至第 54 條第 1 項所定比率以上得暫不處分；
+ *            處分前補繳合計達通知金額，或回升至 166% 以上，取消追繳紀錄。
  * - 融券擔保品＝賣出價款 − 手續費 − 證交稅 − 融券手續費（借券費，證金公司常見 0.08%，依券商公告）。
  * - 融資利率依券商而定（常見年利率約 6% 上下），按日計息：融資金額 × 年利率 × 天數 ÷ 365。
  */
 import { brokerFee, transactionTax } from '../stock-fee-calculator/logic';
 
+/**
+ * 追繳門檻（整戶擔保維持率最低標準）。融資、融券臨界價、整戶判斷與頁面文字都讀這裡。
+ * 這是因應市場波動的調整，恢復日期未公布；證交所再公告時，改這一份並更新 meta.ts 的文字。
+ */
+export const CALL_THRESHOLD = {
+  pct: 120,
+  previousPct: 130,
+  effectiveFrom: '2026-11-24',
+  checkedOn: '2026-12-28',
+  noticeNo: '臺證交字第 1150207048 號',
+  noticeUrl: 'https://www.twse.com.tw/zh/announcement/announcement/detail.html?893B0653E72811F19A80005056BE3760',
+} as const;
+
+/** 新開融券的最低保證金成數。 */
+export const SHORT_MARGIN_MINIMUM = {
+  pct: 150,
+  effectiveFrom: '2026-11-23',
+  orderUrl: 'https://gazette.nat.gov.tw/EG_FileManager/eguploadpub/eg032216/ch04/type1/gov36/num7/Eg.htm',
+} as const;
+
 export const MARGIN_RULES = {
   /** 上市、上櫃最高融資比率皆為 60%。 */
   defaultLoanRatioPct: 60,
-  /** 最低融券保證金成數 90%。 */
+  /** 輸入框的預設值，不是現行最低成數（見 SHORT_MARGIN_MINIMUM）。 */
   defaultShortMarginPct: 90,
-  callLinePct: 130,
   clearRecordPct: 166,
   defaultBorrowFeePct: 0.08,
   stockTaxRate: 0.003,
@@ -62,13 +83,15 @@ export interface MarginResult {
   /** 自備款＝價金 − 融資金額 ＋ 買進手續費。 */
   ownFunds: number;
   marketValue: number;
+  /** 未四捨五入到元的市值，維持率與追繳判斷用這個。 */
+  exactMarketValue: number;
   /** 個股（本筆）維持率 %。 */
   maintenancePct: number;
-  /** 維持率剛好 130% 的股價，跌破即追繳。 */
+  /** 融資追繳臨界價：維持率剛好等於追繳門檻的股價，低於它才低於門檻。 */
   callPrice: number;
-  /** 維持率 166% 的股價（追繳後回到此價位以上可取消追繳紀錄）。 */
+  /** 維持率 166% 的股價（追繳後整戶回到此水準以上取消追繳紀錄）。 */
   clearPrice: number;
-  /** 現價距離追繳價的跌幅 %（負數＝已低於追繳線）。 */
+  /** 從現價到臨界價的漲跌幅 %（負數＝還能跌多少，正數＝已低於臨界價）。 */
   dropToCallPct: number;
   interest: number;
   /** 若以現價賣出：淨損益（含買賣手續費、證交稅、利息）。 */
@@ -99,8 +122,10 @@ export interface ShortResult {
   /** 融券擔保品＝價款 − 手續費 − 證交稅 − 借券費。 */
   collateral: number;
   marketValue: number;
+  /** 未四捨五入到元的市值，維持率與追繳判斷用這個。 */
+  exactMarketValue: number;
   maintenancePct: number;
-  /** 股價漲到這裡維持率跌破 130%。 */
+  /** 融券追繳臨界價：股價高於它，融券維持率才低於追繳門檻。 */
   callPrice: number;
   riseToCallPct: number;
   /** 以現價回補的淨損益（含回補手續費）。 */
@@ -126,10 +151,42 @@ export function shortDeposit(amount: number, marginPct: number): number {
   return Math.ceil(Math.round(amount * marginPct * 1e4) / 1e6 / 100) * 100;
 }
 
-function statusOf(pct: number): 'safe' | 'warning' | 'call' {
-  if (pct < MARGIN_RULES.callLinePct) return 'call';
-  if (pct < MARGIN_RULES.clearRecordPct) return 'warning';
+/** 價格 × 股數，只去掉浮點誤差，不四捨五入到元。 */
+function exactValue(price: number, shares: number): number {
+  return Math.round(price * shares * 1e6) / 1e6;
+}
+
+/** 維持率（分子 ÷ 分母）是否低於 levelPct%。直接比金額，剛好等於時不會被浮點誤差誤判。 */
+export function isBelowLevel(numerator: number, denominator: number, levelPct: number = CALL_THRESHOLD.pct): boolean {
+  return Math.round((numerator * 100 - denominator * levelPct) * 1e4) < 0;
+}
+
+/** 維持率（分子 ÷ 分母）是否剛好等於 levelPct%。 */
+function isAtLevel(numerator: number, denominator: number, levelPct: number): boolean {
+  return Math.round((numerator * 100 - denominator * levelPct) * 1e4) === 0;
+}
+
+function statusOf(numerator: number, denominator: number): 'safe' | 'warning' | 'call' {
+  if (isBelowLevel(numerator, denominator)) return 'call';
+  if (isBelowLevel(numerator, denominator, MARGIN_RULES.clearRecordPct)) return 'warning';
   return 'safe';
+}
+
+/** 融資追繳臨界價＝融資金額 × 1.2 ÷ 股數。 */
+export function marginCallPrice(loan: number, shares: number): number {
+  return (loan * CALL_THRESHOLD.pct) / 100 / shares;
+}
+
+/** 融券追繳臨界價＝（擔保品＋保證金）÷ 1.2 ÷ 股數。 */
+export function shortCallPrice(collateralPlusDeposit: number, shares: number): number {
+  return (collateralPlusDeposit * 100) / CALL_THRESHOLD.pct / shares;
+}
+
+/** 顯示用的維持率：取一位小數；低於門檻卻會進位成門檻的，多留一位並捨去，不讓 119.96% 顯示成 120%。 */
+export function displayPct(pct: number): number {
+  const rounded = Math.round(pct * 10) / 10;
+  if (pct < CALL_THRESHOLD.pct && rounded >= CALL_THRESHOLD.pct) return Math.min(Math.floor(pct * 100) / 100, CALL_THRESHOLD.pct - 0.01);
+  return rounded;
 }
 
 function validFees(o: FeeOptions): string | null {
@@ -158,8 +215,9 @@ export function calculateMargin(input: MarginInput): MarginResult {
   const buyFee = brokerFee(amount, input.discount, input.minFee);
   const ownFunds = amount - loan + buyFee;
   const marketValue = Math.round(input.currentPrice * input.shares);
-  const maintenancePct = (marketValue / loan) * 100;
-  const callPrice = (loan * MARGIN_RULES.callLinePct) / 100 / input.shares;
+  const exactMarketValue = exactValue(input.currentPrice, input.shares);
+  const maintenancePct = (exactMarketValue * 100) / loan;
+  const callPrice = marginCallPrice(loan, input.shares);
   const clearPrice = (loan * MARGIN_RULES.clearRecordPct) / 100 / input.shares;
   const interest = Math.round((loan * input.interestRatePct * input.days) / 100 / 365);
   const sellFee = brokerFee(marketValue, input.discount, input.minFee);
@@ -172,6 +230,7 @@ export function calculateMargin(input: MarginInput): MarginResult {
     buyFee,
     ownFunds,
     marketValue,
+    exactMarketValue,
     maintenancePct,
     callPrice,
     clearPrice,
@@ -180,7 +239,7 @@ export function calculateMargin(input: MarginInput): MarginResult {
     netProfit,
     returnOnOwnPct: (netProfit / ownFunds) * 100,
     equityAfterSale,
-    status: statusOf(maintenancePct),
+    status: statusOf(exactMarketValue, loan),
   };
 }
 
@@ -210,8 +269,9 @@ export function calculateShort(input: ShortInput): ShortResult {
   const borrowFee = Math.round((amount * input.borrowFeePct) / 100);
   const collateral = amount - sellFee - tax - borrowFee;
   const marketValue = Math.round(input.currentPrice * input.shares);
-  const maintenancePct = ((collateral + deposit) / marketValue) * 100;
-  const callPrice = (collateral + deposit) / (MARGIN_RULES.callLinePct / 100) / input.shares;
+  const exactMarketValue = exactValue(input.currentPrice, input.shares);
+  const maintenancePct = ((collateral + deposit) * 100) / exactMarketValue;
+  const callPrice = shortCallPrice(collateral + deposit, input.shares);
   const coverFee = brokerFee(marketValue, input.discount, input.minFee);
   const netProfit = amount - marketValue - sellFee - tax - borrowFee - coverFee;
   return {
@@ -222,12 +282,13 @@ export function calculateShort(input: ShortInput): ShortResult {
     borrowFee,
     collateral,
     marketValue,
+    exactMarketValue,
     maintenancePct,
     callPrice,
     riseToCallPct: (callPrice / input.currentPrice - 1) * 100,
     netProfit,
     returnOnDepositPct: (netProfit / deposit) * 100,
-    status: statusOf(maintenancePct),
+    status: statusOf(collateral + deposit, exactMarketValue),
   };
 }
 
@@ -239,9 +300,26 @@ export function shortLadder(collateralPlusDeposit: number, shares: number, curre
   });
 }
 
-/** 整戶擔保維持率＝（融資擔保品市值＋融券擔保品及保證金）÷（融資金額＋融券標的市值）。 */
-export function accountMaintenance(margin: MarginResult | null, short: ShortResult | null): number {
-  const numerator = (margin?.marketValue ?? 0) + (short ? short.collateral + short.deposit : 0);
-  const denominator = (margin?.loan ?? 0) + (short?.marketValue ?? 0);
-  return denominator > 0 ? (numerator / denominator) * 100 : Number.NaN;
+export type AccountLevel = 'below' | 'at' | 'near' | 'above' | 'clear';
+
+export interface AccountResult {
+  maintenancePct: number;
+  /** below＝低於追繳門檻；at＝剛好等於；near＝高出不到 10 個百分點；clear＝166% 以上。 */
+  level: AccountLevel;
+  /** 只有未四捨五入的整戶維持率低於門檻才是 true。 */
+  belowThreshold: boolean;
+}
+
+/** 整戶擔保維持率＝（融資擔保品市值＋融券擔保品及保證金）÷（融資金額＋融券標的市值），並與追繳門檻比較。 */
+export function assessAccount(margin: MarginResult | null, short: ShortResult | null): AccountResult {
+  const numerator = (margin?.exactMarketValue ?? 0) + (short ? short.collateral + short.deposit : 0);
+  const denominator = (margin?.loan ?? 0) + (short?.exactMarketValue ?? 0);
+  if (!(denominator > 0)) return { maintenancePct: Number.NaN, level: 'clear', belowThreshold: false };
+  const belowThreshold = isBelowLevel(numerator, denominator);
+  let level: AccountLevel = 'clear';
+  if (belowThreshold) level = 'below';
+  else if (isAtLevel(numerator, denominator, CALL_THRESHOLD.pct)) level = 'at';
+  else if (isBelowLevel(numerator, denominator, CALL_THRESHOLD.pct + 10)) level = 'near';
+  else if (isBelowLevel(numerator, denominator, MARGIN_RULES.clearRecordPct)) level = 'above';
+  return { maintenancePct: (numerator * 100) / denominator, level, belowThreshold };
 }

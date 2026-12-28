@@ -1,3 +1,7 @@
+---
+import { CALL_THRESHOLD, SHORT_MARGIN_MINIMUM } from './logic';
+---
+
 <div class="tool" data-tool="margin-ratio">
   <div class="grid-2">
     <div class="field">
@@ -64,13 +68,20 @@
       </div>
       <div class="field">
         <label for="mr-s-margin">保證金成數（%）</label>
-        <input id="mr-s-margin" type="text" inputmode="decimal" autocomplete="off" value="90" />
+        <input id="mr-s-margin" type="text" inputmode="decimal" autocomplete="off" value="90" aria-describedby="mr-s-margin-hint" />
       </div>
       <div class="field">
         <label for="mr-s-borrow">融券手續費（%）</label>
         <input id="mr-s-borrow" type="text" inputmode="decimal" autocomplete="off" value="0.08" />
       </div>
     </div>
+    <p class="hint" id="mr-s-margin-hint">
+      保證金成數填賣出當時的成數。{SHORT_MARGIN_MINIMUM.effectiveFrom} 起新開的融券，<a
+        href={SHORT_MARGIN_MINIMUM.orderUrl}
+        target="_blank"
+        rel="noopener">金管會規定</a
+      >最低 {SHORT_MARGIN_MINIMUM.pct}%；預設的 90% 是舊成數。
+    </p>
   </div>
 
   <div class="notice error" id="mr-error" hidden></div>
@@ -81,10 +92,19 @@
       <div class="result-label" id="mr-ratio-label">融資維持率</div>
     </div>
 
-    <p class="notice" id="mr-status"></p>
+    <p class="notice" id="mr-status" aria-live="polite"><strong id="mr-verdict"></strong><span id="mr-status-text"></span></p>
+
+    <p class="hint" id="mr-rule">
+      追繳門檻從 {CALL_THRESHOLD.effectiveFrom} 起是 {CALL_THRESHOLD.pct}%，之前是 {CALL_THRESHOLD.previousPct}%。依據<a
+        id="mr-notice-link"
+        href={CALL_THRESHOLD.noticeUrl}
+        target="_blank"
+        rel="noopener">證交所{CALL_THRESHOLD.noticeNo}公告</a
+      >，查證日 {CALL_THRESHOLD.checkedOn}。這是因應市場波動的調整，恢復日期以後續公告為準。
+    </p>
 
     <div class="stats">
-      <div class="stat"><span class="stat-value" id="mr-call">—</span><span class="stat-label" id="mr-call-label">追繳價（130%）</span></div>
+      <div class="stat"><span class="stat-value" id="mr-call">—</span><span class="stat-label" id="mr-call-label">融資追繳臨界價（{CALL_THRESHOLD.pct}%）</span></div>
       <div class="stat"><span class="stat-value" id="mr-loan">—</span><span class="stat-label">融資金額</span></div>
       <div class="stat"><span class="stat-value" id="mr-own">—</span><span class="stat-label">自備款（含手續費）</span></div>
       <div class="stat"><span class="stat-value" id="mr-mv">—</span><span class="stat-label">目前市值</span></div>
@@ -107,12 +127,13 @@
     <div id="mr-short-output" class="mr-short" hidden>
       <div class="stats">
         <div class="stat"><span class="stat-value" id="mr-s-ratio">—</span><span class="stat-label">融券維持率</span></div>
-        <div class="stat"><span class="stat-value" id="mr-s-call">—</span><span class="stat-label" id="mr-s-call-label">融券追繳價（130%）</span></div>
+        <div class="stat"><span class="stat-value" id="mr-s-call">—</span><span class="stat-label" id="mr-s-call-label">融券追繳臨界價（{CALL_THRESHOLD.pct}%）</span></div>
         <div class="stat"><span class="stat-value" id="mr-s-deposit">—</span><span class="stat-label">融券保證金</span></div>
         <div class="stat"><span class="stat-value" id="mr-s-collateral">—</span><span class="stat-label">融券擔保品</span></div>
         <div class="stat"><span class="stat-value" id="mr-s-pnl">—</span><span class="stat-label">現價回補損益</span></div>
         <div class="stat"><span class="stat-value" id="mr-account">—</span><span class="stat-label">整戶擔保維持率</span></div>
       </div>
+      <p class="hint">臨界價是融資、融券各自單獨算的。兩種都有時，要看合併後的整戶維持率，單邊過了臨界價不一定會被追繳。</p>
       <div class="field">
         <span class="label">融券維持率與股價對照</span>
         <div class="table-wrap">
@@ -127,7 +148,7 @@
     </div>
   </div>
 
-  <p class="hint">融資金額＝價金 × 融資成數（未滿千元不予融資）；維持率＝現值 ÷ 融資金額；融券維持率＝（擔保品＋保證金）÷ 現值；整戶維持率把所有融資融券部位合併計算，是券商追繳的依據。現價賣出損益已扣買賣手續費（最低 20 元）、證交稅 0.3% 與利息。結果為估算，實際以券商系統為準，不構成投資建議；資料只在你的瀏覽器內計算。</p>
+  <p class="hint">融資利息＝融資金額 × 年利率 × 天數 ÷ 365。現價賣出損益已扣買賣手續費（最低 20 元）、證交稅 0.3% 與利息。沒有計入其他抵繳擔保品和除權息，實際以券商系統為準，不構成投資建議。資料只在你的瀏覽器內計算。</p>
 </div>
 
 <script>
@@ -135,13 +156,17 @@
   import { formatInteger, formatNumber, parseNumber } from '../../lib/format';
   import { parseDiscount } from '../stock-fee-calculator/logic';
   import {
-    accountMaintenance,
+    CALL_THRESHOLD,
+    MARGIN_RULES,
+    assessAccount,
     calculateMargin,
     calculateShort,
+    displayPct,
     marginLadder,
     shortLadder,
     validateMargin,
     validateShort,
+    type AccountLevel,
     type LadderRow,
     type MarginInput,
     type ShortInput,
@@ -166,7 +191,7 @@
 
   const money = (n: number) => `${formatInteger(n)} 元`;
   const signed = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${formatInteger(Math.abs(n))} 元`;
-  const pct = (n: number) => `${formatNumber(n, 1)}%`;
+  const pct = (n: number) => `${formatNumber(displayPct(n), 2)}%`;
   const price = (n: number) => `${formatNumber(n, 2)} 元`;
   const num = (id: Id, fallback = 0) => (inputs[id].value.trim() === '' ? fallback : parseNumber(inputs[id].value));
   const set = (sel: string, text: string) => {
@@ -174,18 +199,29 @@
   };
   const signOf = (n: number) => (n > 0 ? 'up' : n < 0 ? 'down' : '');
 
+  const LINE = `${CALL_THRESHOLD.pct}%`;
+
   function levelNote(level: number): string {
-    if (level === 166) return '剛融資買進約此水準；追繳後回升至此取消紀錄';
-    if (level === 130) return '跌破即追繳，2 個營業日內補繳';
-    if (level < 130) return '低於追繳線';
+    if (level === MARGIN_RULES.clearRecordPct) return '剛融資買進約在這裡；被追繳後整戶回到這裡，取消追繳紀錄';
+    if (level === CALL_THRESHOLD.pct) return '追繳門檻，低於這裡才會追繳';
+    if (level < CALL_THRESHOLD.pct) return '低於追繳門檻';
     return '';
   }
+
+  /** basis 例：「維持率 125%」「整戶擔保維持率 125%」。 */
+  const statusText: Record<AccountLevel, (basis: string) => string> = {
+    below: (basis) => `${basis}，低於 ${LINE}。收盤後整戶維持率如果還是低於 ${LINE}，券商會通知補繳，期限是通知送達日起 2 個營業日。`,
+    at: (basis) => `${basis}，剛好在 ${LINE} 門檻上。低於 ${LINE} 才會追繳，再降一點就低於門檻了。`,
+    near: (basis) => `${basis}，離 ${LINE} 門檻很近。可以先準備補繳的錢，或評估減碼。`,
+    above: (basis) => `${basis}，高於 ${LINE} 門檻。之前被追繳過的話，整戶回到 ${MARGIN_RULES.clearRecordPct}% 以上會取消追繳紀錄。`,
+    clear: (basis) => `${basis}，高於 ${LINE} 門檻。`,
+  };
 
   function fillLadder(tbody: HTMLElement, rows: LadderRow[]) {
     tbody.replaceChildren(
       ...rows.map((row) => {
         const tr = document.createElement('tr');
-        if (row.levelPct === 130) tr.className = 'mr-call-row';
+        if (row.levelPct === CALL_THRESHOLD.pct) tr.className = 'mr-call-row';
         const cells = [`${row.levelPct}%`, formatNumber(row.price, 2), `${row.changePct > 0 ? '+' : ''}${formatNumber(row.changePct, 1)}%`, levelNote(row.levelPct)];
         cells.forEach((text, i) => {
           const td = document.createElement('td');
@@ -196,6 +232,14 @@
         return tr;
       }),
     );
+  }
+
+  /** 現價到臨界價還差多少。 */
+  function callGap(passed: boolean, gapPct: number, move: string, passedText: string): string {
+    if (passed) return passedText;
+    const gap = formatNumber(gapPct, 1);
+    if (gapPct < 1e-9) return '現價剛好在這裡';
+    return gap === '0' ? `${move}不到 0.1%` : `${move} ${gap}%`;
   }
 
   function fail(message: string) {
@@ -247,7 +291,7 @@
     $('#mr-ratio-out', root).dataset.status = r.status;
     set('#mr-ratio-label', `融資維持率（目前股價 ${price(m.currentPrice)}）`);
     set('#mr-call', price(r.callPrice));
-    set('#mr-call-label', r.dropToCallPct < 0 ? `追繳價（130%），再跌 ${formatNumber(-r.dropToCallPct, 1)}%` : '追繳價（130%），已跌破');
+    set('#mr-call-label', `融資追繳臨界價（${LINE}），${callGap(r.status === 'call', -r.dropToCallPct, '再跌', '現價已低於')}`);
     set('#mr-loan', money(r.loan));
     set('#mr-own', money(r.ownFunds));
     set('#mr-mv', money(r.marketValue));
@@ -263,7 +307,7 @@
       set('#mr-s-ratio', pct(sr.maintenancePct));
       $('#mr-s-ratio', root).dataset.status = sr.status;
       set('#mr-s-call', price(sr.callPrice));
-      set('#mr-s-call-label', sr.riseToCallPct > 0 ? `融券追繳價（130%），再漲 ${formatNumber(sr.riseToCallPct, 1)}%` : '融券追繳價（130%），已突破');
+      set('#mr-s-call-label', `融券追繳臨界價（${LINE}），${callGap(sr.status === 'call', sr.riseToCallPct, '再漲', '現價已高於')}`);
       set('#mr-s-deposit', money(sr.deposit));
       set('#mr-s-collateral', money(sr.collateral));
       set('#mr-s-pnl', signed(sr.netProfit));
@@ -271,19 +315,12 @@
       fillLadder($('#mr-s-ladder', root), shortLadder(sr.collateral + sr.deposit, s.shares, s.currentPrice));
     }
 
-    const account = accountMaintenance(r, sr);
-    set('#mr-account', pct(account));
-    const basis = sr ? `整戶擔保維持率 ${pct(account)}` : `維持率 ${pct(r.maintenancePct)}`;
-    const level = sr ? account : r.maintenancePct;
-    status.dataset.status = level < 130 ? 'call' : level < 166 ? 'warning' : 'safe';
-    status.textContent =
-      level < 130
-        ? `${basis}，已低於 130%：券商會發出追繳通知，須在通知送達之日起 2 個營業日內補繳；期滿仍不足，自次一營業日起處分（斷頭）。`
-        : level < 140
-          ? `${basis}，逼近 130% 追繳線，建議準備補繳資金或評估減碼。`
-          : level < 166
-            ? `${basis}，高於 130% 追繳線。若曾被追繳，需回升到 166% 以上才會取消追繳紀錄。`
-            : `${basis}，高於 166%，目前沒有追繳風險。`;
+    const account = assessAccount(r, sr);
+    set('#mr-account', pct(account.maintenancePct));
+    $('#mr-account', root).dataset.status = account.belowThreshold ? 'call' : '';
+    status.dataset.status = account.belowThreshold ? 'call' : account.level === 'clear' ? 'safe' : 'warning';
+    set('#mr-verdict', account.belowThreshold ? '低於追繳門檻' : '未低於追繳門檻');
+    set('#mr-status-text', statusText[account.level](`${sr ? '整戶擔保維持率' : '維持率'} ${pct(account.maintenancePct)}`));
   }
 
   root.addEventListener('input', render);
@@ -307,11 +344,29 @@
     font-weight: 600;
     color: var(--text-2);
   }
-  [data-status='warning'] {
-    color: var(--warning);
+  /* 共用的警示色放在淺色底上偏淡，這裡用深一點的。 */
+  .result-value[data-status='warning'],
+  .stat-value[data-status='warning'],
+  .notice[data-status='warning'] #mr-verdict {
+    color: #8a5000;
   }
-  [data-status='call'] {
-    color: var(--danger);
+  .result-value[data-status='call'],
+  .stat-value[data-status='call'],
+  .notice[data-status='call'] #mr-verdict,
+  #mr-error {
+    color: #b4213a;
+  }
+  #mr-status {
+    margin: 0;
+    color: var(--text);
+  }
+  #mr-verdict {
+    display: block;
+    font-size: 18px;
+  }
+  .hint {
+    margin: 0;
+    color: var(--text-2);
   }
   .notice[data-status='warning'] {
     background: color-mix(in oklab, var(--warning) 10%, transparent);
