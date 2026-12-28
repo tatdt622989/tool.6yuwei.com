@@ -1,5 +1,6 @@
 import { defineToolI18n } from '../../i18n/tool';
 import type { PluralForms } from '../../i18n/format';
+import { liveClient, liveMarkup, type LiveClient, type LiveMarkup } from './live-i18n';
 
 export interface Strings {
   draw: string;
@@ -26,7 +27,9 @@ export interface Strings {
   checkLead: string;
   checkLabel: string;
   checkButton: string;
+  live: LiveMarkup;
   client: {
+    live: LiveClient;
     /** BCP 47 tag for the spoken call. */
     voiceLang: string;
     soundOn: string;
@@ -94,7 +97,9 @@ export default defineToolI18n<Strings>({
     checkLead: '輸入賓果卡右上角的編號，畫面會標出已經抽出的號碼和連線數。只能查這台裝置最後一次產生的卡片。',
     checkLabel: '卡片編號',
     checkButton: '對獎',
+    live: liveMarkup['zh-TW'],
     client: {
+      live: liveClient['zh-TW'],
       voiceLang: 'zh-TW',
       soundOn: '開啟音效',
       soundOff: '關閉音效',
@@ -148,7 +153,9 @@ export default defineToolI18n<Strings>({
     checkLead: 'Enter the number in the corner of the card to see its called squares and completed lines. Only the cards last generated on this device can be checked.',
     checkLabel: 'Card number',
     checkButton: 'Check card',
+    live: liveMarkup.en,
     client: {
+      live: liveClient.en,
       voiceLang: 'en-US',
       soundOn: 'Turn sound on',
       soundOff: 'Turn sound off',
@@ -208,7 +215,9 @@ export default defineToolI18n<Strings>({
     checkLead: 'カードの右上の番号を入力すると、出た番号とそろった列数を表示します。確認できるのは、この端末で最後に作成したカードだけです。',
     checkLabel: 'カード番号',
     checkButton: '確認する',
+    live: liveMarkup.ja,
     client: {
+      live: liveClient.ja,
       voiceLang: 'ja-JP',
       soundOn: '効果音をオンにする',
       soundOff: '効果音をオフにする',
@@ -262,7 +271,9 @@ export default defineToolI18n<Strings>({
     checkLead: 'Escribe el número de la esquina del cartón para ver sus números cantados y sus líneas completas. Solo se pueden revisar los últimos cartones creados en este dispositivo.',
     checkLabel: 'Número de cartón',
     checkButton: 'Revisar cartón',
+    live: liveMarkup.es,
     client: {
+      live: liveClient.es,
       voiceLang: 'es-MX',
       soundOn: 'Activar sonido',
       soundOff: 'Desactivar sonido',

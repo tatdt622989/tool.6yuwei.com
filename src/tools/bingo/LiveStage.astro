@@ -1,0 +1,302 @@
+---
+// The live game's parts of the big screen: the QR code while people join, the numbers under the board, and the message
+// on top when someone wins. They sit inside #bg-stage, so they show in full screen too. host.ts fills them in.
+import type { LiveMarkup } from './live-i18n';
+
+interface Props {
+  s: LiveMarkup;
+}
+const { s } = Astro.props;
+---
+
+<div class="bl-lobby" id="bl-lobby" hidden>
+  <div class="bl-qr" id="bl-qr" role="img" aria-label={s.qrLabel}></div>
+  <div class="bl-side">
+    <p class="bl-scan">{s.scan}</p>
+    <p class="bl-type">{s.orOpen} <b id="bl-site"></b> {s.thenCode}</p>
+    <p class="bl-code" id="bl-code"></p>
+    <p class="bl-rule" id="bl-rule"></p>
+    <p class="bl-count">{s.joined} <b id="bl-count">0</b></p>
+    <button class="btn primary bl-begin" type="button" id="bl-begin"></button>
+  </div>
+</div>
+<div class="bl-live" id="bl-live" hidden>
+  <dl class="bl-stats">
+    <div><dt>{s.joined}</dt><dd id="bl-on">0</dd></div>
+    <div class="bl-near"><dt>{s.near}</dt><dd id="bl-near">0</dd></div>
+    <div><dt>{s.left}</dt><dd id="bl-left">0</dd></div>
+  </dl>
+  <div class="bl-wins" id="bl-wins" aria-label={s.winners}></div>
+</div>
+<p class="bl-toast" id="bl-toast" role="status" hidden></p>
+<div class="bl-over" id="bl-over" role="group" aria-live="assertive" hidden></div>
+
+<style is:global>
+  .bg-stage[data-live='lobby'] > .bg-main {
+    display: none;
+  }
+  .bg-stage .bl-lobby p,
+  .bg-stage .bl-toast,
+  .bg-stage .bl-stats,
+  .bg-stage .bl-stats dd {
+    margin: 0;
+  }
+  .bl-lobby {
+    --u: 16px;
+    display: grid;
+    gap: calc(var(--u) * 1.4);
+    justify-items: center;
+    align-items: center;
+    padding: 8px 0 12px;
+  }
+  .bl-qr {
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 12px;
+    width: min(100%, 300px);
+    aspect-ratio: 1;
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+  .bl-qr svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .bl-qr.has-code {
+    display: block;
+  }
+  .bl-side {
+    display: grid;
+    gap: calc(var(--u) * 0.6);
+    justify-items: center;
+    text-align: center;
+    min-width: 0;
+  }
+  .bl-scan {
+    font-size: calc(var(--u) * 1.6);
+    font-weight: 800;
+    line-height: 1.3;
+  }
+  .bl-type,
+  .bl-rule {
+    font-size: var(--u);
+    color: var(--text-2);
+    overflow-wrap: anywhere;
+  }
+  .bl-type b {
+    color: var(--text);
+  }
+  .bl-code {
+    font: 800 calc(var(--u) * 2.4) / 1.1 var(--mono);
+    letter-spacing: 0.1em;
+    margin-right: -0.1em !important;
+  }
+  .bl-count {
+    display: flex;
+    align-items: center;
+    gap: 0.5em;
+    font-size: calc(var(--u) * 1.15);
+    font-weight: 700;
+    color: var(--text-2);
+  }
+  .bl-count b {
+    font-size: 2.2em;
+    line-height: 1;
+    color: var(--accent);
+    font-variant-numeric: tabular-nums;
+  }
+  .bl-begin {
+    min-height: calc(var(--u) * 3.2);
+    padding: 0.5em 1.4em;
+    font-size: calc(var(--u) * 1.1);
+    white-space: normal;
+  }
+  .bl-live {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 24px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+  }
+  .bl-stats {
+    display: flex;
+    gap: 24px;
+  }
+  .bl-stats dt {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-2);
+  }
+  .bl-stats dd {
+    font-size: 30px;
+    font-weight: 800;
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+  }
+  .bl-near dd {
+    color: var(--accent-hover);
+  }
+  .bl-wins {
+    flex: 1 1 240px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    min-width: 0;
+  }
+  .bl-win {
+    padding: 5px 12px;
+    font-size: 15px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: #fff;
+    background: #0b7a57;
+    border-radius: 999px;
+  }
+  .bl-toast {
+    position: absolute;
+    left: 50%;
+    bottom: 14px;
+    z-index: 5;
+    width: max-content;
+    max-width: calc(100% - 28px);
+    padding: 10px 16px;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--on-ink);
+    background: var(--ink);
+    border-radius: var(--radius);
+    transform: translateX(-50%);
+  }
+  /* Win, draw and end-of-game message */
+  .bl-over {
+    --u: 16px;
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: calc(var(--u) * 1);
+    padding: 20px;
+    overflow: auto;
+    text-align: center;
+    background: rgb(255 255 255 / 0.95);
+  }
+  .bl-over h2 {
+    font-size: calc(var(--u) * 2.4);
+    font-weight: 800;
+  }
+  .bl-over[data-kind='win'] h2 {
+    font-size: calc(var(--u) * 3.6);
+    color: #0b7a57;
+  }
+  .bl-over p {
+    margin: 0;
+    font-size: calc(var(--u) * 1.25);
+    color: var(--text-2);
+  }
+  .bl-cards {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: calc(var(--u) * 0.6);
+    max-width: 100%;
+  }
+  .bl-cards span {
+    padding: 0.35em 0.8em;
+    font-size: calc(var(--u) * 1.7);
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    background: var(--surface-2);
+    border-radius: 0.5em;
+  }
+  .bl-cards.is-many span {
+    font-size: calc(var(--u) * 1.05);
+  }
+  .bl-over[data-kind='win'] .bl-cards span,
+  .bl-cards span.is-lit {
+    color: #fff;
+    background: #0b7a57;
+  }
+  .bl-over .row {
+    justify-content: center;
+  }
+  .bl-over .btn {
+    min-height: calc(var(--u) * 3);
+    font-size: calc(var(--u) * 1.05);
+    white-space: normal;
+  }
+  @media (min-width: 720px) {
+    .bl-lobby {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+      padding: 16px 0 20px;
+    }
+    .bl-qr {
+      justify-self: end;
+      width: min(100%, 340px);
+    }
+    .bl-side {
+      justify-items: start;
+      text-align: left;
+    }
+  }
+
+  /* Full screen: sized from the height, so the back row can read and scan it. */
+  .bg-stage.is-fullscreen[data-live] {
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+  .bg-stage.is-fullscreen .bl-lobby,
+  .bg-stage.is-fullscreen .bl-over {
+    --u: min(2.8vh, 1.9vw);
+  }
+  .bg-stage.is-fullscreen .bl-lobby {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 4vw;
+  }
+  .bg-stage.is-fullscreen .bl-qr {
+    width: min(78vh, 44vw);
+  }
+  .bg-stage.is-fullscreen .bl-live {
+    padding-top: 1.6vh;
+    gap: 1.5vh 4vw;
+  }
+  .bg-stage.is-fullscreen .bl-stats {
+    gap: 3vw;
+  }
+  .bg-stage.is-fullscreen .bl-stats dt {
+    font-size: 2.1vh;
+  }
+  .bg-stage.is-fullscreen .bl-stats dd {
+    font-size: 5.6vh;
+  }
+  .bg-stage.is-fullscreen .bl-win {
+    font-size: 2.3vh;
+  }
+  .bg-stage.is-fullscreen .bl-wins {
+    align-content: flex-start;
+    max-height: 13vh;
+    overflow: hidden;
+  }
+  .bg-stage.is-fullscreen .bl-toast {
+    font-size: 2.2vh;
+  }
+  @media (max-aspect-ratio: 1/1) {
+    .bg-stage.is-fullscreen .bl-lobby {
+      --u: min(2vh, 3.4vw);
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .bg-stage.is-fullscreen .bl-qr {
+      justify-self: center;
+      width: min(46vh, 80vw);
+    }
+    .bg-stage.is-fullscreen .bl-side {
+      justify-items: center;
+      text-align: center;
+    }
+  }
+</style>

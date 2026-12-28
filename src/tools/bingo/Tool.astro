@@ -3,6 +3,10 @@ import StageCredit from '../../components/StageCredit.astro';
 import Icon from '../../components/Icon.astro';
 import { t } from '../../i18n/format';
 import { i18nAttrs, pickStrings, type ToolProps } from '../../i18n/tool';
+import LivePanel from './LivePanel.astro';
+import LivePhone from './LivePhone.astro';
+import LiveStage from './LiveStage.astro';
+import LiveStart from './LiveStart.astro';
 import { CARD_SIZES, DEFAULT_MAX, MAX_CARDS, MAX_MAX, MIN_MAX, PRESETS } from './logic';
 import i18n from './i18n';
 
@@ -13,6 +17,8 @@ const PER_PAGE = [1, 2, 4, 6];
 ---
 
 <div class="tool" data-tool="bingo" {...i18nAttrs(locale, s.client)}>
+  <LivePhone s={s.live} />
+  <LiveStart s={s.live} />
   <section class="bg-stage" id="bg-stage" data-state="idle">
     <StageCredit slug="bingo" locale={locale} />
     <canvas class="bg-confetti" id="bg-confetti" aria-hidden="true"></canvas>
@@ -42,6 +48,7 @@ const PER_PAGE = [1, 2, 4, 6];
         <div class="bg-recent" id="bg-recent" aria-label={s.recentLabel}></div>
         <div class="bg-actions">
           <button class="btn primary bg-draw" type="button" id="bg-draw">{s.draw}</button>
+          <button class="btn" type="button" id="bl-letin" hidden></button>
           <button class="btn ghost" type="button" id="bg-undo" disabled><Icon name="Undo2" size={16} />{s.undo}</button>
         </div>
       </div>
@@ -49,9 +56,11 @@ const PER_PAGE = [1, 2, 4, 6];
         <div class="bg-board" id="bg-board" role="list" aria-label={s.boardLabel}></div>
       </div>
     </div>
+    <LiveStage s={s.live} />
   </section>
+  <LivePanel s={s.live} checkLabel={s.checkLabel} checkButton={s.checkButton} />
 
-  <div class="field">
+  <div class="field bg-local">
     <span class="label" id="bg-range-label">{s.rangeLabel}</span>
     <div class="row">
       <div class="seg" role="radiogroup" aria-labelledby="bg-range-label">
@@ -73,13 +82,13 @@ const PER_PAGE = [1, 2, 4, 6];
     <span class="hint" id="bg-range-hint">{s.client.rangeHint}</span>
   </div>
 
-  <div class="row">
+  <div class="row bg-local">
     <button class="btn" type="button" id="bg-copy" disabled>{s.copyHistory}</button>
     <button class="btn" type="button" id="bg-reset" disabled>{s.client.reset}</button>
     <button class="btn ghost" type="button" id="bg-reset-cancel" hidden>{s.cancel}</button>
   </div>
 
-  <details class="bg-panel" id="bg-cards">
+  <details class="bg-panel bg-local" id="bg-cards">
     <summary>{s.cardsTitle}</summary>
     <div class="bg-panel-body">
       <p class="hint">{s.cardsLead}</p>
@@ -131,7 +140,7 @@ const PER_PAGE = [1, 2, 4, 6];
     </div>
   </details>
 
-  <details class="bg-panel" id="bg-check">
+  <details class="bg-panel bg-local" id="bg-check">
     <summary>{s.checkTitle}</summary>
     <div class="bg-panel-body">
       <p class="hint">{s.checkLead}</p>
@@ -180,6 +189,9 @@ const PER_PAGE = [1, 2, 4, 6];
     type Card,
     type CardSize,
   } from './logic';
+  import { setupHost, type Host } from './host';
+  import { readHash } from './live';
+  import { startPhone } from './phone';
   import { BingoSounds } from './sound';
 
   interface Game {
@@ -251,21 +263,27 @@ const PER_PAGE = [1, 2, 4, 6];
   let busy = false;
   let boardMax = 0;
   let stopConfetti = () => {};
+  /** The live game while it has the stage; its calls come from the server, and the local game waits untouched. */
+  let host: Host | null = null;
+  let live: number[] | null = null;
+  const calls = () => live ?? game.drawn;
+  const range = () => (live ? LETTERED_MAX : game.max);
 
   const saveGame = () => savePref(GAME_KEY, game);
-  const lettered = () => game.max === LETTERED_MAX;
+  const lettered = () => range() === LETTERED_MAX;
 
   function buildBoard() {
-    boardMax = game.max;
-    const cols = boardColumns(game.max);
-    const rows = Math.ceil(game.max / cols);
+    const max = range();
+    boardMax = max;
+    const cols = boardColumns(max);
+    const rows = Math.ceil(max / cols);
     board.replaceChildren();
     board.classList.toggle('is-lettered', lettered());
     // Wide boards keep one row per letter; narrow ones (phones) fall back to rows of ten so the numbers stay readable.
     board.style.setProperty('--bg-cols-wide', String(cols + (lettered() ? 1 : 0)));
     board.style.setProperty('--bg-rows-wide', String(rows));
-    board.style.setProperty('--bg-rows-narrow', String(Math.ceil(game.max / NARROW_COLUMNS)));
-    for (let i = 1; i <= game.max; i++) {
+    board.style.setProperty('--bg-rows-narrow', String(Math.ceil(max / NARROW_COLUMNS)));
+    for (let i = 1; i <= max; i++) {
       if (lettered() && (i - 1) % cols === 0) {
         const head = el('span', 'bg-cell bg-cell-letter', LETTERS[(i - 1) / cols]);
         head.setAttribute('aria-hidden', 'true');
@@ -279,21 +297,26 @@ const PER_PAGE = [1, 2, 4, 6];
   }
 
   function showBall(value: number | null) {
-    letterEl.textContent = value === null ? '' : columnLetter(value, game.max);
+    letterEl.textContent = value === null ? '' : columnLetter(value, range());
     numEl.textContent = value === null ? '?' : n(value);
     ball.classList.toggle('has-letter', value !== null && lettered());
   }
 
   function render() {
-    if (boardMax !== game.max) buildBoard();
-    const { drawn, max } = game;
+    const drawn = calls();
+    const max = range();
+    if (boardMax !== max) buildBoard();
     const current = drawn.length ? drawn[drawn.length - 1] : null;
     const done = drawn.length >= max;
     const called = new Set(drawn);
 
     showBall(current);
     stage.dataset.state = done ? 'done' : current === null ? 'idle' : 'shown';
-    progress.textContent = t(s.progress, { n: n(drawn.length), max: n(max) });
+    progress.textContent = !live
+      ? t(s.progress, { n: n(drawn.length), max: n(max) })
+      : drawn.length
+        ? t(s.live.called, { n: n(drawn.length) })
+        : '';
     status.textContent = done
       ? s.statusDone
       : current === null
@@ -313,9 +336,9 @@ const PER_PAGE = [1, 2, 4, 6];
       cell.classList.toggle('is-current', value === current);
     }
 
-    const started = drawn.length > 0;
-    drawBtn.disabled = busy || done;
-    undoBtn.disabled = busy || !started;
+    drawBtn.disabled = live ? !host?.canDraw : busy || done;
+    undoBtn.disabled = live ? !host?.canUndo : busy || drawn.length === 0;
+    const started = game.drawn.length > 0;
     copyBtn.disabled = !started;
     resetBtn.disabled = busy || !started;
     for (const radio of rangeRadios) radio.disabled = started;
@@ -328,7 +351,7 @@ const PER_PAGE = [1, 2, 4, 6];
   function speak(value: number) {
     if (!game.voice || !('speechSynthesis' in window)) return;
     try {
-      const letter = columnLetter(value, game.max);
+      const letter = columnLetter(value, range());
       const utterance = new SpeechSynthesisUtterance(letter ? `${letter}, ${value}` : String(value));
       utterance.lang = s.voiceLang;
       speechSynthesis.cancel();
@@ -363,33 +386,49 @@ const PER_PAGE = [1, 2, 4, 6];
     });
   }
 
+  /** The end of every draw, local or live: the ball lands and the board lights up. */
+  async function land(value: number, pool: number[], commit = () => {}) {
+    busy = true;
+    drawBtn.disabled = undoBtn.disabled = true;
+    await roll(pool);
+    busy = false;
+    commit();
+    render();
+    ball.classList.remove('is-pop');
+    void ball.offsetWidth;
+    ball.classList.add('is-pop');
+    const done = calls().length >= range();
+    sounds.play(done ? 'finish' : 'reveal');
+    if (done) party();
+    speak(value);
+    refreshCheck();
+  }
+  function party() {
+    if (!reducedMotion.matches) stopConfetti = confetti(confettiCanvas, CONFETTI, 3600);
+  }
+
   async function draw() {
+    if (host?.on) {
+      host.draw();
+      return;
+    }
     if (busy) return;
     const pool = remainingNumbers(game.max, game.drawn);
     const value = drawNext(game.max, game.drawn);
     if (value === null) return;
     cancelReset();
-    busy = true;
-    drawBtn.disabled = true;
-    undoBtn.disabled = true;
     // Saved before the animation, so closing the page mid-roll cannot change the result.
     game.drawn.push(value);
     saveGame();
-    await roll(pool);
-    busy = false;
-    render();
-    ball.classList.remove('is-pop');
-    void ball.offsetWidth;
-    ball.classList.add('is-pop');
-    const done = game.drawn.length >= game.max;
-    sounds.play(done ? 'finish' : 'reveal');
-    if (done && !reducedMotion.matches) stopConfetti = confetti(confettiCanvas, CONFETTI, 3600);
-    speak(value);
-    refreshCheck();
+    await land(value, pool);
   }
 
   drawBtn.addEventListener('click', draw);
   undoBtn.addEventListener('click', () => {
+    if (host?.on) {
+      host.undo();
+      return;
+    }
     if (busy || game.drawn.length === 0) return;
     game.drawn.pop();
     stopConfetti();
@@ -530,11 +569,13 @@ const PER_PAGE = [1, 2, 4, 6];
     const on = document.fullscreenElement === stage;
     fsLabel.textContent = on ? s.exitFullscreen : s.fullscreen;
     stage.classList.toggle('is-fullscreen', on);
-    void keepAwake(on);
-    if (on) drawBtn.focus();
+    void keepAwake(on || live !== null);
+    // Nothing to draw yet (guests are still joining): at least leave this button, or the space bar would close full screen.
+    if (on && drawBtn.disabled) fsBtn.blur();
+    else if (on) drawBtn.focus();
   });
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && document.fullscreenElement === stage) void keepAwake(true);
+    if (document.visibilityState === 'visible' && (document.fullscreenElement === stage || live !== null)) void keepAwake(true);
   });
 
   /* ---------- Cards ---------- */
@@ -637,25 +678,31 @@ const PER_PAGE = [1, 2, 4, 6];
     sheet = null;
     document.documentElement.classList.remove('bg-printing');
   }
-  printBtn.addEventListener('click', () => {
-    if (!cardSet || cardSet.cards.length === 0) return;
+  function printSheet(cards: { id: number; card: Card }[], set: Pick<CardSet, 'max' | 'title'>, perPage: number) {
     clearSheet();
-    // Title and layout can still be changed after generating; the numbers stay the same.
-    cardSet.title = cardTitle.value.trim();
-    cardSet.perPage = Number(checked('bg-per'));
-    savePref(CARDS_KEY, cardSet);
-    showCardSet();
     sheet = el('div', 'bg-sheet');
-    sheet.dataset.per = String(cardSet.perPage);
-    let id = 0;
-    for (const page of paginate(cardSet.cards, cardSet.perPage)) {
+    sheet.dataset.per = String(perPage);
+    for (const page of paginate(cards, perPage)) {
       const pageEl = el('div', 'bg-page');
-      for (const card of page) pageEl.append(cardEl(card, ++id, cardSet));
+      for (const { id, card } of page) pageEl.append(cardEl(card, id, set));
       sheet.append(pageEl);
     }
     document.body.append(sheet);
     document.documentElement.classList.add('bg-printing');
     window.print();
+  }
+  printBtn.addEventListener('click', () => {
+    if (!cardSet || cardSet.cards.length === 0) return;
+    // Title and layout can still be changed after generating; the numbers stay the same.
+    cardSet.title = cardTitle.value.trim();
+    cardSet.perPage = Number(checked('bg-per'));
+    savePref(CARDS_KEY, cardSet);
+    showCardSet();
+    printSheet(
+      cardSet.cards.map((card, i) => ({ id: i + 1, card })),
+      cardSet,
+      cardSet.perPage,
+    );
   });
   window.addEventListener('afterprint', clearSheet);
 
@@ -713,6 +760,39 @@ const PER_PAGE = [1, 2, 4, 6];
   syncVoice();
   render();
   showCardSet();
+
+  /* ---------- Live game ---------- */
+  const link = readHash(location.hash);
+  if (link?.role === 'play') {
+    startPhone(root, link.code, s.live, s.free, locale);
+  } else {
+    const paper = { max: LETTERED_MAX, title: '' };
+    host = setupHost(root, link?.code ?? null, s.live, locale, () => reducedMotion.matches, {
+      show(drawn) {
+        live = drawn;
+        stopConfetti();
+        void keepAwake(live !== null || document.fullscreenElement === stage);
+        render();
+      },
+      reveal: (drawn) =>
+        land(drawn[drawn.length - 1], remainingNumbers(LETTERED_MAX, calls()), () => {
+          if (live) live = drawn;
+        }),
+      sync: render,
+      party() {
+        sounds.play('finish');
+        party();
+      },
+      tick: () => sounds.play('tick'),
+      cardEl: (card, id, called) => cardEl(card, id, paper, called),
+      print: (cards) => printSheet(cards, paper, 4),
+    });
+    render();
+    // A guest link opened in this tab: load it as one, without ads until the game begins.
+    window.addEventListener('hashchange', () => {
+      if (readHash(location.hash)?.role === 'play') location.reload();
+    });
+  }
 </script>
 
 <style>
@@ -1006,9 +1086,40 @@ const PER_PAGE = [1, 2, 4, 6];
     .bg-stage.is-fullscreen .bg-ball {
       --bg-ball: min(46vh, 30vw);
     }
+    /* A live game has numbers the whole room wants to see: they go above the board, as large as the board leaves room for. */
+    .bg-stage.is-fullscreen[data-live='play'] {
+      grid-template-columns: minmax(0, 0.72fr) minmax(0, 1.28fr);
+      grid-template-rows: auto auto minmax(0, 1fr);
+      column-gap: 3vw;
+    }
+    .bg-stage.is-fullscreen[data-live='play'] > .bg-bar {
+      grid-column: 1 / -1;
+    }
+    .bg-stage.is-fullscreen[data-live='play'] > .bg-main {
+      display: contents;
+    }
+    .bg-stage.is-fullscreen[data-live='play'] .bg-call {
+      grid-area: 2 / 1 / 4 / 2;
+      align-self: center;
+    }
+    .bg-stage.is-fullscreen[data-live='play'] .bg-board-wrap {
+      grid-area: 3 / 2;
+    }
+    .bg-stage.is-fullscreen[data-live='play'] :global(.bl-live) {
+      grid-area: 2 / 2;
+      padding: 1vh 0 0;
+      border: 0;
+    }
+    .bg-stage.is-fullscreen[data-live='play'] :global(.bl-stats dd) {
+      font-size: min(11vh, 7vw);
+    }
   }
 
   /* ---------- Settings, cards and checking ---------- */
+  /* The local caller's settings step aside while a live game has the stage. */
+  .tool[data-live] > .bg-local {
+    display: none;
+  }
   .bg-custom {
     display: inline-flex;
     align-items: center;
@@ -1168,6 +1279,8 @@ const PER_PAGE = [1, 2, 4, 6];
       display: grid;
       grid-template-columns: repeat(var(--bg-page-cols, 2), minmax(0, 1fr));
       gap: 6mm;
+      /* Keeps the right-hand frame off the edge of the print area, which cuts it in half. */
+      padding: 0.3mm;
       align-items: start;
       justify-items: center;
       break-inside: avoid;

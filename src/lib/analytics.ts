@@ -63,6 +63,9 @@
 // crush-simulator sends press_run (the press started; method = single | mix | duel, items = how many things), and
 // share (content_type = teaser, method = native | copy) for the picture that asks friends to guess.
 
+// bingo sends bingo_live for a game played on phones (method = open: QR code made | begin: first call | finish: the prizes are
+// gone | join: a phone got its card | win: that phone won | host_again: a guest went on to host a game). No code is sent.
+
 type Params = Record<string, string | number | boolean | undefined>;
 
 declare global {

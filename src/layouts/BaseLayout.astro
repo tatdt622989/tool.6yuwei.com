@@ -111,15 +111,29 @@ const manifest = localePath(locale, '/manifest.webmanifest');
           {/* Only the production host loads ads, so local dev and preview servers don't inflate AdSense page views. */}
           <script is:inline define:vars={{ client: ads.client, host: new URL(site.url).hostname, skip: noAdsWithHash }}>
             // Pages showing player-made content from the URL hash load no ads, and their ad boxes are hidden.
+            // A tool may show them later with the event 'ads:start', once per page (a bingo guest whose game has begun).
             var keys = [].concat(skip || []);
             for (var i = 0; i < keys.length; i++) if (keys[i] && location.hash.indexOf(keys[i]) !== -1) document.documentElement.classList.add('ads-off');
-            if (location.hostname === host && !document.documentElement.classList.contains('ads-off')) {
+            var loadAds = function () {
+              if (location.hostname !== host) return;
               var s = document.createElement('script');
               s.async = true;
               s.crossOrigin = 'anonymous';
               s.src = 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=' + client;
               document.head.appendChild(s);
-            }
+            };
+            if (!document.documentElement.classList.contains('ads-off')) loadAds();
+            else
+              document.addEventListener(
+                'ads:start',
+                function () {
+                  loadAds();
+                  document.querySelectorAll('ins.adsbygoogle:not([data-adsbygoogle-status])').forEach(function () {
+                    (window.adsbygoogle = window.adsbygoogle || []).push({});
+                  });
+                },
+                { once: true },
+              );
           </script>
         </>
       )
@@ -157,9 +171,9 @@ const manifest = localePath(locale, '/manifest.webmanifest');
               new URLSearchParams(location.search).forEach(function (value, key) {
                 if (/^utm_[a-z_]+$/.test(key)) utm.append(key, value);
               });
-              // Links a tool makes for friends (a scratch card, an invite, a card pack, a workout) keep their data after
+              // Links a tool makes for friends (a scratch card, an invite, a card pack, a workout, a bingo game) keep their data after
               // #key=. They count as friend-share / referral, unless the link has its own tags (Shorts do).
-              if (!utm.has('utm_source') && /^#(card|gift|quiz|hb|won|amida|p|s|sr|plan|report)=/.test(location.hash)) {
+              if (!utm.has('utm_source') && /^#(card|gift|quiz|hb|won|amida|p|s|sr|plan|report|play)=/.test(location.hash)) {
                 utm.set('utm_source', 'friend-share');
                 utm.set('utm_medium', 'referral');
               }

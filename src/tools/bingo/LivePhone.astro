@@ -1,0 +1,319 @@
+---
+// What a guest sees after scanning the host's QR code. phone.ts fills it in.
+import { LETTERS } from './logic';
+import type { LiveMarkup } from './live-i18n';
+
+interface Props {
+  s: LiveMarkup;
+}
+const { s } = Astro.props;
+---
+
+{/* Runs before the first paint, so a guest never sees the caller or an empty ad box flash by. */}
+<script is:inline>
+  if (/^#play=/.test(location.hash)) document.documentElement.classList.add('bg-playing', 'ads-off');
+</script>
+<section class="bp" id="bp" data-state="joining" aria-label={s.phoneTitle}>
+  <div class="bp-bar">
+    <strong class="bp-id" id="bp-id"></strong>
+    <span class="bp-left" id="bp-left"></span>
+  </div>
+  <p class="bp-net" id="bp-net" role="status" hidden></p>
+  <div class="bp-now" id="bp-now" hidden>
+    <div class="bp-ball"><span class="bp-letter" id="bp-letter"></span><span class="bp-num" id="bp-num"></span></div>
+    <div class="bp-recent" id="bp-recent" aria-label={s.phoneRecent}></div>
+  </div>
+  <div class="bp-say" aria-live="polite">
+    <p class="bp-title" id="bp-title"></p>
+    <p class="bp-how" id="bp-how"></p>
+  </div>
+  <div class="bp-card" id="bp-card" role="group" aria-label={s.phoneCard} hidden>
+    <div class="bp-letters" aria-hidden="true">{LETTERS.map((letter) => <span>{letter}</span>)}</div>
+    <div class="bp-grid" id="bp-grid"></div>
+  </div>
+  <button class="btn primary bp-host" type="button" id="bp-host" hidden>{s.hostOne}</button>
+  <p class="hint bp-tip" id="bp-tip" hidden></p>
+  <canvas class="bp-confetti" id="bp-confetti" aria-hidden="true"></canvas>
+  <button class="bp-flash" type="button" id="bp-flash" hidden><span id="bp-flash-text"></span><strong id="bp-flash-id"></strong></button>
+</section>
+
+<style is:global>
+  html:not(.bg-playing) .bp,
+  html.bg-playing [data-tool='bingo'] > :not(.bp),
+  html.bg-playing .primary > .head,
+  html.bg-playing .primary > .crumbs {
+    display: none !important;
+  }
+  .bp {
+    position: relative;
+    display: grid;
+    gap: 12px;
+    width: 100%;
+    max-width: 440px;
+    margin: 0 auto;
+  }
+  .bp-bar {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 1.6em;
+    font-variant-numeric: tabular-nums;
+  }
+  .bp[data-state='ended'] .bp-bar {
+    display: none;
+  }
+  .bp-id {
+    font-size: 18px;
+  }
+  .bp-left {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-2);
+  }
+  .bp-net {
+    margin: 0;
+    padding: 8px 12px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--warning);
+    background: color-mix(in oklab, var(--warning) 10%, var(--surface));
+    border-radius: var(--radius-sm);
+  }
+  .bp-now {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .bp-ball {
+    flex: none;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    width: 84px;
+    height: 84px;
+    font-family: var(--display);
+    font-weight: 800;
+    line-height: 1;
+    color: var(--on-accent);
+    background: radial-gradient(circle at 32% 28%, #ff8a66, var(--accent) 58%, #c93d1c);
+    border-radius: 50%;
+    font-variant-numeric: tabular-nums;
+  }
+  .bp-ball.is-new {
+    animation: bp-pop 0.42s cubic-bezier(0.2, 1.4, 0.4, 1);
+  }
+  .bp-letter {
+    font-size: 16px;
+  }
+  .bp-num {
+    font-size: 38px;
+    letter-spacing: -0.03em;
+  }
+  .bp-recent {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .bp-chip {
+    padding: 5px 10px;
+    font-size: 14px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-2);
+    background: var(--surface-2);
+    border-radius: 999px;
+  }
+  /* Two lines are always reserved, so the card does not move under a finger when the words change. */
+  .bp-say {
+    display: grid;
+    align-content: center;
+    gap: 2px;
+    min-height: 62px;
+    padding: 8px 14px;
+    background: var(--surface-2);
+    border-radius: var(--radius);
+  }
+  .bp-say p {
+    margin: 0;
+  }
+  .bp-title {
+    font-size: 17px;
+    font-weight: 700;
+    line-height: 1.4;
+  }
+  .bp-how {
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--text-2);
+  }
+  .bp-how:empty {
+    display: none;
+  }
+  .bp[data-state='near'] .bp-say {
+    background: var(--accent-soft);
+  }
+  .bp[data-state='near'] .bp-title {
+    color: var(--accent-hover);
+  }
+  .bp[data-state='won'] .bp-say,
+  .bp[data-state='tie'] .bp-say {
+    color: #fff;
+    background: #0b7a57;
+  }
+  .bp[data-state='won'] .bp-title,
+  .bp[data-state='tie'] .bp-title {
+    font-size: 22px;
+    font-weight: 800;
+  }
+  .bp[data-state='won'] .bp-how,
+  .bp[data-state='tie'] .bp-how {
+    font-size: 15px;
+    color: #fff;
+  }
+  .bp[data-state='won'] .bp-id {
+    font-size: 30px;
+    line-height: 1.1;
+  }
+  .bp-card {
+    container-type: inline-size;
+    overflow: hidden;
+    background: var(--ink);
+    border: 2px solid var(--ink);
+    border-radius: var(--radius);
+  }
+  .bp-letters,
+  .bp-grid {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .bp-letters {
+    font-family: var(--display);
+    font-size: 7.4cqw;
+    font-weight: 800;
+    line-height: 1.5;
+    text-align: center;
+    color: var(--on-ink);
+  }
+  .bp-grid {
+    gap: 2px;
+  }
+  .bp-cell {
+    position: relative;
+    display: grid;
+    place-items: center;
+    aspect-ratio: 1;
+    padding: 0;
+    font: 800 8.4cqw/1 var(--display);
+    font-variant-numeric: tabular-nums;
+    color: var(--text);
+    background: var(--surface);
+    border: 0;
+    border-radius: 0;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .bp-cell:focus-visible {
+    z-index: 1;
+    outline: 3px solid var(--ink);
+    outline-offset: -5px;
+  }
+  /* Called but not tapped yet: a ring to tap. */
+  .bp-cell.is-called::before {
+    content: '';
+    position: absolute;
+    inset: 7%;
+    border: 0.9cqw solid var(--accent);
+    border-radius: 50%;
+    animation: bp-ring 1.1s ease-in-out infinite;
+  }
+  .bp-cell.is-marked {
+    color: var(--on-accent);
+    background: radial-gradient(circle closest-side, var(--accent) 92%, transparent 95%) var(--surface);
+  }
+  .bp-cell.is-marked::before {
+    content: none;
+  }
+  .bp-cell.is-line {
+    color: #fff;
+    background: #0b7a57;
+  }
+  .bp-cell.is-line::before {
+    content: none;
+  }
+  .bp-cell.is-free {
+    font-size: 4.8cqw;
+    cursor: default;
+  }
+  .bp-cell.is-no {
+    animation: bp-no 0.3s;
+  }
+  .bp-host {
+    min-height: 50px;
+    font-size: 17px;
+  }
+  .bp-tip {
+    margin: 0;
+  }
+  .bp-confetti {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+  .bp-flash {
+    position: fixed;
+    inset: 0 0 auto;
+    /* lvh: also behind Safari's floating toolbar. */
+    height: 100vh;
+    height: 100lvh;
+    z-index: 2000;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 8px;
+    padding: 24px;
+    color: #fff;
+    background: #0b7a57;
+    border: 0;
+    font: 800 30px/1.3 var(--display);
+    animation: bp-flash 0.5s steps(2, jump-none) infinite alternate;
+  }
+  .bp-flash strong {
+    font-size: min(46vw, 300px);
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+  @keyframes bp-pop {
+    from {
+      transform: scale(0.7);
+    }
+  }
+  @keyframes bp-ring {
+    50% {
+      opacity: 0.35;
+    }
+  }
+  @keyframes bp-no {
+    25% {
+      transform: translateX(-4px);
+    }
+    75% {
+      transform: translateX(4px);
+    }
+  }
+  /* About one change per second: well under the three flashes per second that can trigger seizures. */
+  @keyframes bp-flash {
+    to {
+      background: var(--accent-hover);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .bp *,
+    .bp *::before {
+      animation: none !important;
+    }
+  }
+</style>

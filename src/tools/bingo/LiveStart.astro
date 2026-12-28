@@ -1,0 +1,105 @@
+---
+// Above the caller: start a live game, go back to one, or join one with the code from the big screen.
+import Icon from '../../components/Icon.astro';
+import { DEFAULT_PRIZES, FULL_CARD, MAX_PRIZES, TARGETS } from './live';
+import type { LiveMarkup } from './live-i18n';
+
+interface Props {
+  s: LiveMarkup;
+}
+const { s } = Astro.props;
+---
+
+<div class="bl-start" id="bl-start">
+  <div class="bl-resumes" id="bl-resume" data-go={s.resume} hidden></div>
+  <div class="row">
+    <button class="btn primary" type="button" id="bl-open" aria-expanded="false" aria-controls="bl-setup">
+      <Icon name="QrCode" size={18} />{s.open}
+    </button>
+    <button class="btn ghost" type="button" id="bl-join" aria-expanded="false" aria-controls="bl-code-form">{s.join}</button>
+  </div>
+  <p class="hint">{s.note}</p>
+  <form class="bl-box" id="bl-setup" aria-label={s.setupTitle} hidden>
+    <div class="field">
+      <span class="label" id="bl-lines-label">{s.lines}</span>
+      <div class="seg" role="radiogroup" aria-labelledby="bl-lines-label">
+        {
+          TARGETS.map((lines) => (
+            <label>
+              <input type="radio" name="bl-lines" value={lines} checked={lines === 1} />
+              <span>{lines === FULL_CARD ? s.fullCard : lines}</span>
+            </label>
+          ))
+        }
+      </div>
+    </div>
+    <div class="field bl-narrow">
+      <label for="bl-prizes">{s.prizes}</label>
+      <input id="bl-prizes" type="number" min="1" max={MAX_PRIZES} step="1" value={DEFAULT_PRIZES} inputmode="numeric" required />
+    </div>
+    <button class="btn primary" type="submit" id="bl-go">{s.go}</button>
+    <p class="hint bl-wide">{s.privacy}</p>
+  </form>
+  <form class="bl-box" id="bl-code-form" hidden>
+    <div class="field">
+      <label for="bl-code-input">{s.codeLabel}</label>
+      <input
+        id="bl-code-input"
+        type="text"
+        maxlength="9"
+        autocomplete="off"
+        autocapitalize="characters"
+        spellcheck="false"
+        required
+      />
+    </div>
+    <button class="btn primary" type="submit">{s.codeGo}</button>
+  </form>
+  <div class="notice error" id="bl-error" role="alert" hidden></div>
+</div>
+
+<style>
+  .bl-start {
+    display: grid;
+    gap: 10px;
+  }
+  .bl-start .hint {
+    margin: 0;
+  }
+  .bl-start .btn {
+    white-space: normal;
+  }
+  .bl-resumes {
+    display: grid;
+    gap: 8px;
+  }
+  .bl-resumes :global(.bl-resume) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+  }
+  .bl-box {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 14px 20px;
+    padding: 16px;
+    background: var(--surface-2);
+    border-radius: var(--radius);
+  }
+  .bl-narrow {
+    width: 110px;
+  }
+  .bl-wide {
+    flex: 0 0 100%;
+  }
+  #bl-code-input {
+    width: 200px;
+    font-family: var(--mono);
+    font-size: 20px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+</style>

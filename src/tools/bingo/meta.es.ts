@@ -3,9 +3,9 @@ import { defineTool } from '../types';
 export default defineTool({
   slug: 'bingo',
   name: 'Tómbola de bingo online',
-  seoTitle: 'Tómbola de bingo online gratis: canta números y crea cartones para imprimir',
+  seoTitle: 'Tómbola de bingo online gratis: cartones en el celular o para imprimir',
   description:
-    'Tómbola de bingo online gratis para 75 o 90 bolas o el rango que quieras. Canta números al azar en pantalla grande con sonido y voz, y crea cartones de bingo numerados para imprimir. Sin registro.',
+    'Tómbola de bingo online gratis para 75 o 90 bolas o el rango que quieras. Tus invitados escanean un código QR y juegan en su celular, o imprimes cartones numerados. Sin registro.',
   category: 'party',
   icon: 'Grid3x3',
   keywords: [
@@ -19,15 +19,27 @@ export default defineTool({
     'bingo del 1 al 75',
     'bingo del 1 al 90',
     'bingo navideño',
+    'bingo en el celular',
+    'bingo con código qr',
   ],
-  intro: 'Canta los números del bingo uno por uno y sin repetir, en tu celular o en pantalla completa en un proyector.',
+  intro: 'Canta los números del bingo uno por uno y sin repetir, en tu celular o en un proyector. Con un código QR, cada quien juega en su propio celular.',
   howTo: [
-    'En “Rango de números”, elige 1–25, 1–50, 1–75 o 1–90, o elige “Personalizado” y escribe el número más alto.',
+    'Para jugar con celulares, presiona “Que todos jueguen con su celular”, elige las líneas y los premios, y muestra el código QR en la pantalla grande.',
+    'Si solo quieres la tómbola, en “Rango de números” elige 1–25, 1–50, 1–75 o 1–90, o elige “Personalizado” y escribe el número más alto.',
     'Presiona “Siguiente número”; “Deshacer el último” corrige un error. Usa “Pantalla completa” para proyectarlo.',
     'Para los cartones, abre “Crear e imprimir cartones de bingo”, elige cuántos y las casillas, y luego créalos e imprímelos.',
     'Cuando alguien grite bingo, abre “¿Alguien gritó bingo? Revisa su cartón” y escribe el número de la esquina de su cartón.',
   ],
   sections: [
+    {
+      heading: 'Cómo organizar un bingo con los celulares de todos',
+      body: [
+        'Cada celular que escanea el código QR recibe un cartón distinto. No hay que instalar nada ni escribir un nombre. Cuando estén todos, presiona “Cerrar la entrada y empezar”. Cada número sale en la pantalla grande y en todos los celulares, y cada quien lo toca en su cartón.',
+        'Gana quien completa la línea con el número que salió antes, no quien grita primero. Si alguien olvida tocar un número, también cuenta, y el celular y la pantalla grande avisan. Si varias personas ganan a la vez y no alcanzan los premios, la pantalla grande sortea al ganador, o puedes agregar premios para todos.',
+        'Con “Dejar entrar a los que llegan tarde” repartes cartones después de empezar. Para quien no trae celular, imprime cartones de papel antes del primer número y revísalos en el mismo juego.',
+        'Una persona podría sacar otro cartón en una ventana privada, así que antes de empezar compara “Cartones” en la pantalla grande con la gente que hay. Si sobran cartones sin un celular conectado, usa “Retirar cartones sin conexión”. Los cartones en el celular son solo para el bingo de 75.',
+      ],
+    },
     {
       heading: 'Cómo jugar bingo con esta tómbola',
       body: [
@@ -39,7 +51,7 @@ export default defineTool({
     {
       heading: '¿Cuántos números salen antes de que alguien cante bingo?',
       body: [
-        'Con 75 bolas y una línea para ganar (20,000 juegos simulados por cada tamaño de grupo), un solo cartón necesita unos 41 números en promedio. Con 10 cartones el primer bingo llega hacia el número 26, con 30 cartones hacia el 20, con 50 hacia el 19 y con 100 hacia el 16.',
+        'Con 75 bolas y una línea para ganar (20,000 juegos simulados por cada tamaño de grupo), un solo cartón necesita unos 41 números en promedio. Con 10 cartones el primer bingo llega hacia el número 26, con 30 cartones hacia el 20, con 50 hacia el 18 y con 100 hacia el 16.',
         'En un grupo de 30, espera al primer ganador entre el número 14 y el 27.',
       ],
     },
@@ -53,11 +65,19 @@ export default defineTool({
       heading: 'Imprimir cartones y revisar al ganador',
       body: [
         'No hay dos cartones iguales y cada uno lleva un número en la esquina. Elige 3×3, 4×4 o 5×5 casillas e imprime 1, 2, 4 o 6 cartones por hoja.',
-        'Solo se pueden revisar los últimos cartones creados en este dispositivo, así que no vuelvas a presionar “Crear cartones” después de repartirlos.',
+        'De los cartones hechos en “Crear e imprimir cartones de bingo” solo se pueden revisar los últimos creados en este dispositivo, así que no vuelvas a presionar “Crear cartones” después de repartirlos.',
       ],
     },
   ],
   faq: [
+    {
+      q: '¿Qué pasa si un celular se bloquea o pierde la conexión?',
+      a: 'El cartón no se pierde. Al abrir la página otra vez en el mismo celular sale el mismo cartón, con los números que faltaban. Solo cambia si quien dirige retiró los cartones sin conexión antes de empezar. Si se reinicia la computadora de quien dirige, presiona “Volver a ese juego” para seguir.',
+    },
+    {
+      q: '¿Cuántas personas caben y qué se guarda?',
+      a: 'Hasta 500 cartones por juego, entre celulares y papel. Solo se guardan los números y los cartones. Un juego se borra tras un día sin jugar, a los 7 días si nunca empieza, o al instante si presionas “Terminar este juego”.',
+    },
     {
       q: '¿La tómbola repite números?',
       a: 'No. Un número que ya salió no vuelve a salir, y cuando salen todos, el botón se desactiva.',
@@ -80,10 +100,11 @@ export default defineTool({
     },
     {
       q: '¿Se puede jugar a distancia por Zoom?',
-      a: 'Comparte tu pantalla en pantalla completa y manda antes los cartones en PDF. Quien gane te dice el número de su cartón para que lo revises.',
+      a: 'Sí. Comparte tu pantalla y cada jugador escanea el código QR o escribe el código para recibir su cartón. También puedes mandar antes los cartones en PDF.',
     },
   ],
   related: ['random-picker', 'spin-wheel', 'gift-exchange'],
+  noAdsWithHash: ['#play=', '#host='],
   priority: 82,
-  updated: '2026-12-17',
+  updated: '2026-12-28',
 });

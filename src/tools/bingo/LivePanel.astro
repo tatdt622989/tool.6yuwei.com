@@ -1,0 +1,154 @@
+---
+// Below the big screen, for the host only: winners, prizes, paper cards, checking a card, ending the game.
+import Icon from '../../components/Icon.astro';
+import { MAX_LIVE_CARDS } from './live';
+import type { LiveMarkup } from './live-i18n';
+
+interface Props {
+  s: LiveMarkup;
+  checkLabel: string;
+  checkButton: string;
+}
+const { s, checkLabel, checkButton } = Astro.props;
+---
+
+<div class="bl-panel" id="bl-panel" hidden>
+  <section class="bl-block" aria-labelledby="bl-winners-title">
+    <h3 id="bl-winners-title">{s.winners}</h3>
+    <ul class="bl-list" id="bl-list"></ul>
+  </section>
+  <div class="row bl-prize-row">
+    <span class="label" id="bl-prize-label">{s.prizes}</span>
+    <div class="bl-step" role="group" aria-labelledby="bl-prize-label">
+      <button class="btn small" type="button" id="bl-less" aria-label="−1">−</button>
+      <output id="bl-prize-count">0</output>
+      <button class="btn small" type="button" id="bl-more" aria-label="+1">+</button>
+    </div>
+    <button class="btn" type="button" id="bl-copy">{s.copyLink}</button>
+    <button class="btn" type="button" id="bl-tidy" hidden></button>
+    <button class="btn" type="button" id="bl-end">{s.end}</button>
+    <button class="btn ghost" type="button" id="bl-end-cancel" hidden>{s.cancel}</button>
+  </div>
+  <p class="notice" id="bl-off" role="status" hidden>{s.offNote}</p>
+  <details class="bg-panel" id="bl-paper">
+    <summary>{s.paperTitle}</summary>
+    <div class="bg-panel-body">
+      <p class="hint">{s.paperLead}</p>
+      <form class="row bl-form" id="bl-paper-form">
+        <div class="field bl-narrow">
+          <label for="bl-paper-count">{s.paperCount}</label>
+          <input id="bl-paper-count" type="number" min="1" max={MAX_LIVE_CARDS} step="1" value="4" inputmode="numeric" required />
+        </div>
+        <button class="btn" type="submit" id="bl-paper-make"><Icon name="Printer" size={16} />{s.paperMake}</button>
+        <button class="btn ghost" type="button" id="bl-paper-again" hidden>{s.paperAgain}</button>
+      </form>
+      <div class="notice" id="bl-paper-note" hidden></div>
+    </div>
+  </details>
+  <details class="bg-panel" id="bl-check">
+    <summary>{s.checkTitle}</summary>
+    <div class="bg-panel-body">
+      <p class="hint">{s.checkLead}</p>
+      <form class="row bl-form" id="bl-check-form">
+        <div class="field bl-narrow">
+          <label for="bl-check-id">{checkLabel}</label>
+          <input id="bl-check-id" type="number" min="1" max={MAX_LIVE_CARDS} step="1" inputmode="numeric" required />
+        </div>
+        <button class="btn" type="submit">{checkButton}</button>
+      </form>
+      <div class="notice" id="bl-check-note" hidden></div>
+      <button class="btn primary bl-claim" type="button" id="bl-claim" hidden></button>
+      <div class="bg-check-result bl-check-card" id="bl-check-card" hidden></div>
+    </div>
+  </details>
+</div>
+
+<style>
+  .bl-panel {
+    display: grid;
+    gap: 14px;
+  }
+  .bl-block {
+    display: grid;
+    gap: 8px;
+  }
+  .bl-block h3 {
+    font-size: 16px;
+  }
+  .bl-list {
+    display: grid;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .bl-list :global(li) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    padding: 8px 12px;
+    background: var(--surface-2);
+    border-radius: var(--radius-sm);
+  }
+  .bl-list :global(li > span) {
+    flex: 1 1 220px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .bl-prize-row {
+    align-items: center;
+  }
+  .bl-step {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-right: 12px;
+  }
+  .bl-step .btn {
+    min-width: 40px;
+    min-height: 40px;
+  }
+  .bl-step output {
+    min-width: 2ch;
+    font-size: 20px;
+    font-weight: 800;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+  .bl-form {
+    align-items: end;
+  }
+  .bl-narrow {
+    width: 120px;
+  }
+  .bl-claim {
+    justify-self: start;
+  }
+  .bl-panel :global(.bg-danger) {
+    color: var(--danger);
+    border-color: var(--danger);
+  }
+  .bg-panel {
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+  }
+  .bg-panel summary {
+    padding: 14px 16px;
+    font-size: 16px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .bg-panel-body {
+    display: grid;
+    gap: 14px;
+    padding: 0 16px 16px;
+  }
+  .bg-panel-body > p {
+    margin: 0;
+  }
+  .bl-check-card :global(.bg-card) {
+    width: min(100%, 250px);
+  }
+</style>

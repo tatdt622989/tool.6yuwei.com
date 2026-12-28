@@ -45,7 +45,8 @@ export interface ToolMeta {
   updated: string;
   /**
    * For tools that show what other players made, carried in the URL hash: when the hash contains this text the page loads
-   * no ads, so ads never sit next to content the site did not write.
+   * no ads, so ads never sit next to content the site did not write. bingo uses it to keep ads off the big screen and off
+   * phones that wait for a game to begin.
    */
   noAdsWithHash?: string | string[];
 }

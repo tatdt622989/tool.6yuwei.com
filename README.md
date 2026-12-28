@@ -74,6 +74,9 @@ pnpm run preview
 | `PUBLIC_GA_ID` | GA4 評估 ID `G-XXXXXXX`，不設定就不載入 GA |
 | `PUBLIC_GSC_VERIFICATION` | Google Search Console HTML 標記驗證碼 |
 | `PUBLIC_CONTACT_EMAIL` | 顯示在 `/contact/` 的聯絡信箱 |
+| `PUBLIC_LIVE_API` | 賓果機「讓大家用手機領卡」的伺服器，不設定就是 `https://live.6yuwei.com` |
+
+賓果機只有「讓大家用手機領卡」需要伺服器：發卡、抽號、判定誰中獎，讓手機和大螢幕同步。伺服器不在這個儲存庫，連不上時抽號機和紙卡照常能用。只存號碼、卡片和瀏覽器隨機代號的指紋，開始玩之後一天沒有動靜就刪除，還沒開始的留 7 天。
 
 ## 統一發票中獎號碼更新
 
