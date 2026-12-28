@@ -40,6 +40,7 @@ export const GOOGLE_INDEX: readonly string[] = [
   '/birthday-moon/',
   '/salary-per-second/',
   '/age-calculator/',
+  '/age-rank/',
   '/decibel-meter/',
   '/ascii-art/',
   '/salary-calculator/',
