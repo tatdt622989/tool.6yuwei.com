@@ -22,13 +22,14 @@ export default defineTool({
     '反応速度 ミリ秒',
     'reaction time test',
     'human benchmark',
+    '反射神経テスト',
   ],
   intro: '画面が赤から緑に変わった瞬間にクリックして、あなたの反応時間が何ミリ秒かを測ります。',
   howTo: [
     '下の大きなエリアをクリック（または一度クリックしてからスペースキー）で開始し、画面が赤に変わります。',
     '赤い画面は 1.5〜5 秒のランダムな時間続きます。緑に変わったら、すぐにクリックかスペースキーを押します。',
     '赤いうちに押すと「フライング」でノーカウントです。もう一度クリックすると同じ回をやり直せます。',
-    '5 回終わると平均反応時間と判定が表示されます。「やり直す」で 1 回目から測り直せます。',
+    '5 回終わると平均反応時間と判定が表示されます。「友だちに挑戦」で記録付きのリンクを送れます。「やり直す」で 1 回目から測り直せます。',
   ],
   sections: [
     {
@@ -49,7 +50,9 @@ export default defineTool({
       heading: '車の運転・スポーツと反応時間',
       body: [
         '危険に気づいてからブレーキを踏み始めるまでに車が進む距離を「空走距離」と呼びます。反応時間を 0.75 秒とすると、時速 60 km（秒速約 16.7 m）では空走距離が約 12.5 m です。',
-        '陸上の短距離走では、号砲から 0.1 秒未満でスタートを切るとフライングになります。トップスプリンターの反応時間は 0.13〜0.17 秒ほどです。',
+        // World Athletics Competition and Technical Rules, 2026 Edition, TR 16.6 (checked 2026-12-21):
+        // https://worldathletics.org/download/download?filename=df5b2373-0019-4fab-9c1a-e8409ee99bef.pdf&urlslug=Competition+and+Technical+Rules+%E2%80%93+2026+Edition#page=111
+        '陸上の短距離走では、号砲から 0.1 秒未満の反応を機器が検知すると不正スタートの疑いとして警告が出て、スターターがデータを確認したうえで判定します。トップスプリンターの反応時間は 0.13〜0.17 秒ほどです。',
       ],
     },
     {
@@ -80,5 +83,5 @@ export default defineTool({
   ],
   related: ['cps-test', 'typing-test', 'keyboard-tester', 'decibel-meter', 'stopwatch'],
   priority: 66,
-  updated: '2026-12-23',
+  updated: '2026-12-25',
 });

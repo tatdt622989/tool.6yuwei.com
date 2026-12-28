@@ -1,7 +1,7 @@
 ---
 import { t } from '../../i18n/format';
 import { i18nAttrs, pickStrings, type ToolProps } from '../../i18n/tool';
-import { ROUNDS } from './logic';
+import { CHALLENGE_MAX, CHALLENGE_MIN, ROUNDS } from './logic';
 import i18n from './i18n';
 
 type Props = ToolProps;
@@ -11,6 +11,7 @@ const c = s.client;
 ---
 
 <div class="tool" data-tool="reaction-test" {...i18nAttrs(locale, c)}>
+  <p class="notice rt-challenge" id="rt-challenge" hidden></p>
   <div class="rt-stage" id="rt-stage" role="button" tabindex="0" data-phase="idle" aria-describedby="rt-text">
     <svg class="rt-ico rt-ico-idle" viewBox="0 0 24 24" width="44" height="44" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <path d="M13 2L4 14h7l-1 8 9-12h-7z" />
@@ -61,6 +62,18 @@ const c = s.client;
       <div class="rt-scale-labels"><span>100</span><span>200</span><span>300</span><span>400</span><span>500 ms</span></div>
     </div>
     <p class="rt-summary" id="rt-summary"></p>
+    <div class="rt-versus" id="rt-versus" hidden>
+      <p class="rt-versus-text" id="rt-versus-text"></p>
+      <p class="hint">{s.deviceNote}</p>
+    </div>
+    <div class="row">
+      <button class="btn primary" type="button" id="rt-dare" hidden>{s.dare}</button>
+    </div>
+    <p class="hint" id="rt-dare-off" hidden>{t(s.dareOff, { min: CHALLENGE_MIN, max: CHALLENGE_MAX })}</p>
+    <div class="field" id="rt-share-fallback" hidden>
+      <label for="rt-share-text">{s.copyFailed}</label>
+      <textarea class="rt-share-text" id="rt-share-text" rows="3" readonly></textarea>
+    </div>
   </section>
 
   <div class="row">
@@ -71,15 +84,21 @@ const c = s.client;
 </div>
 
 <script>
-  import { $, loadPref, savePref } from '../../lib/client';
+  import { $, copyText, flashButton, loadPref, savePref } from '../../lib/client';
   import { formatInteger } from '../../lib/format';
   import { plural, t } from '../../i18n/format';
   import { readI18n } from '../../i18n/client';
   import type { RatingId, Strings } from './i18n';
   import {
+    CHALLENGE_PARAM,
     ROUNDS,
     abort,
+    canChallenge,
+    challengeUrl,
+    compareScores,
     createState,
+    finalScore,
+    parseChallenge,
     currentRound,
     mergeBest,
     press,
@@ -110,6 +129,18 @@ const c = s.client;
   const ratingNote = $('#rt-rating-note', root);
   const marker = $('#rt-marker', root);
   const summary = $('#rt-summary', root);
+  const banner = $('#rt-challenge', root);
+  const versus = $('#rt-versus', root);
+  const versusText = $('#rt-versus-text', root);
+  const dare = $<HTMLButtonElement>('#rt-dare', root);
+  const dareOff = $('#rt-dare-off', root);
+  const fallback = $('#rt-share-fallback', root);
+  const shareField = $<HTMLTextAreaElement>('#rt-share-text', root);
+
+  /** The friend's average from ?c=, kept for every run on this page (also after Restart). */
+  const challenge = parseChallenge(new URLSearchParams(location.search).get(CHALLENGE_PARAM));
+  /** This run's whole-ms average once it can be sent. */
+  let shareScore: number | null = null;
 
   let state: ReactionState = createState();
   let record: BestRecord = sanitizeBest(loadPref<unknown>('reaction-test', null));
@@ -211,8 +242,60 @@ const c = s.client;
       t(str.summary, { best: ms(s.best), worst: ms(s.worst), median: ms(s.median) }) +
       (newAverage ? str.summaryNew : record.bestAverage !== null ? t(str.summaryRecord, { record: ms(record.bestAverage) }) : '') +
       (state.earlyCount ? t(str.summaryEarly, { times: plural(locale, state.earlyCount, str.times) }) : '');
+    renderChallenge();
     result.hidden = false;
   }
+
+  /** Comparison with the friend and the challenge button, from the whole-ms average shown on screen. */
+  function renderChallenge() {
+    const score = finalScore(state.results);
+    if (challenge !== null && score !== null) {
+      const vs = compareScores(score, challenge);
+      versusText.textContent =
+        vs.outcome === 'tie' ? str.vsTie : t(vs.outcome === 'win' ? str.vsWin : str.vsLose, { diff: ms(vs.diff) });
+      versus.dataset.outcome = vs.outcome;
+      versus.hidden = false;
+    } else {
+      versus.hidden = true;
+    }
+    shareScore = canChallenge(score) ? score : null;
+    dare.hidden = shareScore === null;
+    dareOff.hidden = shareScore !== null || score === null;
+    fallback.hidden = true;
+    shareField.value = '';
+  }
+
+  /** The share sheet is used on phones and tablets; elsewhere the invite goes to the clipboard. */
+  function useShareSheet(data: ShareData): boolean {
+    if (typeof navigator.share !== 'function' || !window.matchMedia('(pointer: coarse)').matches) return false;
+    return typeof navigator.canShare !== 'function' || navigator.canShare(data);
+  }
+
+  dare.addEventListener('click', async () => {
+    if (shareScore === null) return;
+    const text = t(str.shareText, { ms: ms(shareScore) });
+    const url = challengeUrl(location.href, shareScore);
+    const data: ShareData = { text, url };
+    if (useShareSheet(data)) {
+      try {
+        await navigator.share(data);
+        return;
+      } catch (err) {
+        // Closed by the visitor: leave the clipboard alone. Other failures fall back to copying.
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+      }
+    }
+    const invite = `${text}\n${url}`;
+    if (await copyText(invite, { track: false }).catch(() => false)) {
+      fallback.hidden = true;
+      flashButton(dare);
+      return;
+    }
+    shareField.value = invite;
+    fallback.hidden = false;
+    shareField.focus();
+    shareField.select();
+  });
 
   function cancelTimers() {
     window.clearTimeout(timer);
@@ -283,6 +366,8 @@ const c = s.client;
     cancelTimers();
     state = createState();
     result.hidden = true;
+    shareScore = null;
+    fallback.hidden = true;
     render();
     stage.focus({ preventScroll: true });
   });
@@ -292,6 +377,10 @@ const c = s.client;
     renderStats();
   });
 
+  if (challenge !== null) {
+    banner.textContent = t(str.challengeBanner, { ms: ms(challenge) });
+    banner.hidden = false;
+  }
   render();
 </script>
 
@@ -497,5 +586,54 @@ const c = s.client;
     margin: 0;
     font-size: 15px;
     color: var(--text-2);
+  }
+
+  .rt-challenge {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--text);
+    background: color-mix(in oklab, var(--accent) 12%, var(--surface));
+    border: 1px solid color-mix(in oklab, var(--accent) 35%, var(--border));
+  }
+  .rt-versus {
+    display: grid;
+    gap: 4px;
+    padding: 12px 14px;
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    border: 1px solid var(--border);
+  }
+  .rt-versus[data-outcome='win'] {
+    border-color: var(--success);
+  }
+  .rt-versus p {
+    margin: 0;
+  }
+  .rt-versus-text {
+    font-size: 18px;
+    font-weight: 700;
+  }
+  .rt-versus[data-outcome='win'] .rt-versus-text {
+    color: var(--success);
+  }
+  .rt-result .row,
+  .rt-result > .hint {
+    margin: 0;
+  }
+  .rt-share-text {
+    min-height: 0;
+  }
+  /* The shared .btn.is-done turns text green, which vanishes on the accent fill of a primary button. */
+  .rt-result .btn.primary.is-done,
+  .rt-result .btn.primary.is-done:hover {
+    color: var(--on-accent);
+    background: var(--accent);
+    border-color: var(--accent);
+  }
+  .rt-result .btn.primary.is-done::before {
+    content: '✓';
+    margin-right: 6px;
+    font-weight: 800;
   }
 </style>

@@ -20,13 +20,14 @@ export default defineTool({
     'human benchmark',
     '手速反應測試',
     '反應能力測試',
+    '反應速度挑戰',
   ],
   intro: '等畫面從紅色變成綠色的瞬間點擊，測出你的反應時間有幾毫秒。',
   howTo: [
     '點擊下方的大區塊（或先點一下再按空白鍵）開始，畫面會變成紅色。',
     '紅色會持續 1.5 到 5 秒的隨機時間，一變成綠色就立刻點擊或按空白鍵。',
     '紅色時就點擊會顯示「太早了」，這次不計分，再點一下重試同一回合。',
-    '完成 5 回合後會顯示平均反應時間與等級；按「重新開始」從第 1 回合重來。',
+    '完成 5 回合後會顯示平均反應時間與等級；按「挑戰朋友」把附成績的連結傳給朋友，按「重新開始」從第 1 回合重來。',
   ],
   sections: [
     {
@@ -82,5 +83,5 @@ export default defineTool({
   ],
   related: ['cps-test', 'typing-test', 'keyboard-tester', 'decibel-meter', 'stopwatch'],
   priority: 66,
-  updated: '2026-12-23',
+  updated: '2026-12-25',
 });

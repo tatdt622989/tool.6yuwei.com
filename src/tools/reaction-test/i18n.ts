@@ -18,7 +18,32 @@ export interface Strings {
   restart: string;
   clear: string;
   hint: string;
+  /** Challenge button. */
+  dare: string;
+  /**
+   * Shown under the comparison with a friend.
+   * The "20 to 50 ms slower than a wired mouse" figure is an author's estimate ("by my estimate"),
+   * not a measured general value: https://reactionbench.com/guide/the-ultimate-guide-to-human-reaction-time
+   * (checked 2026-11-28). It must stay labelled as an estimate that varies by device, because
+   * phone display and touch latency differ a lot between devices (26 Android/iOS phones measured,
+   * https://pubmed.ncbi.nlm.nih.gov/35953659/, 2022-08-11) and USB input devices also vary
+   * (https://epub.uni-regensburg.de/40182/1/On_the_Latency_of_USB-Connected_Input_Devices_author_version.pdf, 2019-05-04).
+   */
+  deviceNote: string;
+  /** Average outside the range a link accepts; {min} {max} */
+  dareOff: string;
+  /** Label of the selectable invite text when copying failed. */
+  copyFailed: string;
   client: {
+    /** Above the test when opened from a challenge link; {ms} */
+    challengeBanner: string;
+    /** Invite text, the link follows on its own line; {ms} */
+    shareText: string;
+    /** {diff} */
+    vsWin: string;
+    /** {diff} */
+    vsLose: string;
+    vsTie: string;
     /** {i} */
     roundLabel: string;
     /** Short value with unit: {ms} */
@@ -81,7 +106,16 @@ export default defineToolI18n<Strings>({
     restart: '重新開始',
     clear: '清除紀錄',
     hint: '計時使用瀏覽器的高精度時鐘（performance.now），成績只保存在你的瀏覽器中，不會上傳。',
+    dare: '挑戰朋友',
+    deviceNote: '手機觸控通常比有線滑鼠慢 20 到 50 毫秒（這是估計值，實際差距依裝置而異），和朋友比較時最好用同類裝置。',
+    dareOff: '平均要在 {min} 到 {max} 毫秒之間才能產生挑戰連結，再測一次吧。',
+    copyFailed: '沒辦法自動複製，請選取下面的文字，複製後傳給朋友：',
     client: {
+      challengeBanner: '朋友的成績：{ms} 毫秒，打敗它！',
+      shareText: '我的反應速度平均 {ms} 毫秒，你能更快嗎？',
+      vsWin: '你比朋友快 {diff} 毫秒，你贏了',
+      vsLose: '你比朋友慢 {diff} 毫秒',
+      vsTie: '平手',
       roundLabel: '第 {i} 回',
       msShort: '{ms} ms',
       titleIdle: '反應速度測試',
@@ -134,7 +168,16 @@ export default defineToolI18n<Strings>({
     restart: 'Restart',
     clear: 'Clear records',
     hint: 'Timing uses your browser’s high-resolution clock (performance.now). Scores are saved only in your browser and never uploaded.',
+    dare: 'Challenge a friend',
+    deviceNote: 'Phone touch is usually 20 to 50 ms slower than a wired mouse (a rough estimate; the real gap depends on the device), so compare on similar devices.',
+    dareOff: 'Challenge links need an average between {min} and {max} ms. Run the test again to send one.',
+    copyFailed: 'Couldn’t copy automatically. Select the text below and send it to your friend:',
     client: {
+      challengeBanner: 'Your friend’s score: {ms} ms. Beat it!',
+      shareText: 'My average reaction time is {ms} ms. Can you beat it?',
+      vsWin: 'You beat your friend by {diff} ms!',
+      vsLose: 'Your friend was {diff} ms faster.',
+      vsTie: 'It’s a tie!',
       roundLabel: 'Round {i}',
       msShort: '{ms} ms',
       titleIdle: 'Reaction time test',
@@ -187,7 +230,16 @@ export default defineToolI18n<Strings>({
     restart: 'やり直す',
     clear: '記録を消去',
     hint: '計測にはブラウザの高精度タイマー（performance.now）を使っています。記録はお使いのブラウザにだけ保存され、送信されることはありません。',
+    dare: '友だちに挑戦',
+    deviceNote: 'スマホのタッチは有線マウスより 20〜50 ミリ秒ほど遅くなりがちです（目安で、実際の差は端末によって違います）。比べるなら同じような端末で。',
+    dareOff: '挑戦リンクを作れるのは平均 {min}〜{max} ミリ秒の記録です。もう一度測ってみてください。',
+    copyFailed: '自動でコピーできませんでした。下の文章を選択してコピーし、友だちに送ってください。',
     client: {
+      challengeBanner: '友だちの記録は {ms} ミリ秒。この記録を破ろう！',
+      shareText: '反応速度テストの平均は {ms} ミリ秒でした。これより速く押せる？',
+      vsWin: '友だちより {diff} ミリ秒速く、あなたの勝ち！',
+      vsLose: '友だちより {diff} ミリ秒遅い結果でした',
+      vsTie: '引き分け',
       roundLabel: '{i} 回目',
       msShort: '{ms} ms',
       titleIdle: '反応速度テスト',

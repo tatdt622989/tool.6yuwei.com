@@ -155,6 +155,60 @@ export function mergeBest(prev: BestRecord, results: readonly number[]): { best:
   };
 }
 
+// ---------- Challenge link (?c=<average ms>) ----------
+
+/** Query parameter that carries the friend's average. */
+export const CHALLENGE_PARAM = 'c';
+/** Only whole milliseconds in this range are accepted from a link (and offered in one). */
+export const CHALLENGE_MIN = 100;
+export const CHALLENGE_MAX = 2000;
+
+/**
+ * Reads the friend's score from the raw `c` value (URLSearchParams.get returns null when missing).
+ * Anything that is not a plain whole number from 100 to 2000 is ignored.
+ */
+export function parseChallenge(raw: string | null | undefined): number | null {
+  if (typeof raw !== 'string' || !/^\d{1,4}$/.test(raw)) return null;
+  const n = Number(raw);
+  return n >= CHALLENGE_MIN && n <= CHALLENGE_MAX ? n : null;
+}
+
+/**
+ * The score shown on screen and put in a link: the average of a finished run rounded to whole ms
+ * (Math.round, halves go up; https://tc39.es/ecma262/2026/multipage/numbers-and-dates.html#sec-math.round, 2026).
+ * Null until all rounds are done.
+ */
+export function finalScore(results: readonly number[]): number | null {
+  if (results.length < ROUNDS) return null;
+  const s = summarize(results);
+  return s ? Math.round(s.average) : null;
+}
+
+/** Whether a score can be sent: a friend's page would ignore anything outside the accepted range. */
+export function canChallenge(score: number | null): score is number {
+  return score !== null && Number.isInteger(score) && score >= CHALLENGE_MIN && score <= CHALLENGE_MAX;
+}
+
+export type Outcome = 'win' | 'lose' | 'tie';
+
+/** Compares two whole-ms averages. `diff` is always positive (or 0 for a tie). */
+export function compareScores(mine: number, friend: number): { outcome: Outcome; diff: number } {
+  const delta = Math.round(mine) - Math.round(friend);
+  if (delta === 0) return { outcome: 'tie', diff: 0 };
+  return { outcome: delta < 0 ? 'win' : 'lose', diff: Math.abs(delta) };
+}
+
+/**
+ * This page's address with `c` set to the score. Other query parameters are kept, an earlier `c`
+ * (also repeated ones) is replaced (https://url.spec.whatwg.org/#interface-urlsearchparams, 2026-12-08).
+ */
+export function challengeUrl(href: string, score: number): string {
+  const u = new URL(href);
+  u.searchParams.set(CHALLENGE_PARAM, String(score));
+  u.hash = '';
+  return u.href;
+}
+
 export function sanitizeBest(raw: unknown): BestRecord {
   const pick = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= SUSPECT_MS ? v : null);
   if (!raw || typeof raw !== 'object') return { bestAverage: null, bestSingle: null };

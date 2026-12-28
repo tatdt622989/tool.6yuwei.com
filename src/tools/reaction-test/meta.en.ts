@@ -22,6 +22,7 @@ export default defineTool({
     'good reaction time',
     'reaction time in ms',
     'gamer reaction time',
+    'reaction time challenge',
   ],
   intro:
     'Wait for the screen to turn from red to green, then click as fast as you can.',
@@ -29,7 +30,7 @@ export default defineTool({
     'Click the large panel below (or click it once and press Space) to start; the screen turns red.',
     'The red screen lasts a random 1.5 to 5 seconds. The instant it turns green, click or press Space.',
     'Clicking while it’s still red shows “Too soon” and that round doesn’t count; click again to retry.',
-    'After five rounds you’ll see your average reaction time and a rating. Press “Restart” to begin again from round 1.',
+    'After five rounds you’ll see your average reaction time and a rating. Press “Challenge a friend” to send them a link with your score, or “Restart” to begin again from round 1.',
   ],
   sections: [
     {
@@ -50,7 +51,9 @@ export default defineTool({
       heading: 'Reaction time in driving and sports',
       body: [
         'US road design guidelines (AASHTO) assume a perception-reaction time of 2.5 seconds for braking. At 60 mph you cover 88 feet every second.',
-        'World Athletics treats any start less than 0.100 seconds after the gun as a false start. Elite sprinters typically react in 0.13 to 0.17 seconds.',
+        // World Athletics Competition and Technical Rules, 2026 Edition, TR 16.6 (checked 2026-12-21):
+        // https://worldathletics.org/download/download?filename=df5b2373-0019-4fab-9c1a-e8409ee99bef.pdf&urlslug=Competition+and+Technical+Rules+%E2%80%93+2026+Edition#page=111
+        'Under World Athletics rules, a reaction of less than 0.100 seconds after the gun triggers a possible false start warning, and the Starter checks the data before confirming it. Elite sprinters typically react in 0.13 to 0.17 seconds.',
       ],
     },
     {
@@ -81,5 +84,5 @@ export default defineTool({
   ],
   related: ['cps-test', 'typing-test', 'keyboard-tester', 'decibel-meter', 'stopwatch'],
   priority: 66,
-  updated: '2026-12-23',
+  updated: '2026-12-25',
 });
