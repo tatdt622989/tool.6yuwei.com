@@ -29,6 +29,9 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN npm install --global "$(node -p 'require("./package.json").packageManager')"
 RUN pnpm install --frozen-lockfile
 COPY . .
+# Leaves out the tools that may not go online yet (src/config/unreleased.ts). ENV wins over a build argument of the same name,
+# so the deploy settings cannot switch this off.
+ENV LIVE_SITE=1
 RUN pnpm test && pnpm run build && pnpm run check:index
 
 FROM nginx:1.29-alpine

@@ -12,7 +12,7 @@
   "packageManager": "pnpm@12.30.1",
   "scripts": {
     "dev": "astro dev",
-    "build": "astro build",
+    "build": "node scripts/daily-higher-lower.mjs && astro build",
     "preview": "astro preview",
     "check": "astro check",
     "test": "vitest run --no-fsModuleCache",
