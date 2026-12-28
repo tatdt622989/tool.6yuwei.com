@@ -1,0 +1,369 @@
+---
+import Icon from '../../components/Icon.astro';
+import { COUNTIES, DATA_MONTH, SOURCE_URL } from './data';
+import { MAX_PEOPLE, medianAge, NATION, ROLES } from './logic';
+
+const peak = Math.max(...NATION);
+const W = 1010;
+const H = 300;
+const columns = NATION.map((n, age) => ({ age, h: Math.max(2, (n / peak) * H) }));
+const middle = medianAge(NATION);
+---
+
+<div class="tool ar" data-tool="age-rank" data-max-people={MAX_PEOPLE}>
+  <section class="ar-hero" aria-labelledby="ar-title">
+    <div class="ar-controls">
+      <div class="field">
+        <label for="ar-age">你的年紀</label>
+        <div class="ar-age">
+          <button class="btn" type="button" id="ar-minus" aria-label="小一歲">−</button>
+          <input id="ar-age" type="text" inputmode="numeric" autocomplete="off" value="40" maxlength="3" />
+          <button class="btn" type="button" id="ar-plus" aria-label="大一歲">＋</button>
+        </div>
+      </div>
+      <label class="field">
+        <span class="label">你住的縣市</span>
+        <select id="ar-county">
+          <option value="-1">全台灣</option>
+          {COUNTIES.map((c, i) => <option value={i}>{c.name}</option>)}
+        </select>
+      </label>
+    </div>
+
+    <div class="ar-result" aria-live="polite">
+      <h2 class="ar-title" id="ar-title"><span id="ar-place">全台灣</span>有 <b id="ar-pct">40%</b> 的人比你小</h2>
+      <p class="ar-sub" id="ar-sub"></p>
+    </div>
+
+    <div class="ar-chart" id="ar-chart">
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" id="ar-svg" aria-hidden="true">
+        {columns.map((c) => <rect data-age={c.age} x={c.age * 10 + 1} width="8" y={H - c.h} height={c.h} />)}
+      </svg>
+      <span class="ar-mid" id="ar-mid" style={`left:${(middle / 101) * 100}%`}><i id="ar-mid-label"></i></span>
+      <div class="ar-pins" id="ar-pins"></div>
+    </div>
+    <div class="ar-axis" aria-hidden="true">
+      {[0, 20, 40, 60, 80, 100].map((a) => <span style={`left:${((a + 0.5) / 101) * 100}%`}>{a}</span>)}
+    </div>
+    <p class="hint ar-chart-hint">一根柱子是一個年紀，越高人越多。點柱子可以換年紀。</p>
+  </section>
+
+  <section class="ar-card" aria-labelledby="ar-family-title">
+    <h2 class="ar-h" id="ar-family-title">把家人排進來</h2>
+    <ul class="ar-people" id="ar-people"></ul>
+    <form class="ar-add" id="ar-add">
+      <label class="field">
+        <span class="label">誰</span>
+        <select id="ar-role">
+          {ROLES.map((r, i) => i > 0 && <option value={i}>{r}</option>)}
+        </select>
+      </label>
+      <label class="field">
+        <span class="label">幾歲</span>
+        <input id="ar-role-age" type="text" inputmode="numeric" autocomplete="off" maxlength="3" placeholder="66" />
+      </label>
+      <button class="btn" type="submit" id="ar-add-btn"><Icon name="UserPlus" size={18} />加一個人</button>
+    </form>
+    <p class="notice error" id="ar-error" role="alert" hidden></p>
+    <div class="row">
+      <button class="btn primary" type="button" id="ar-share"><Icon name="Share2" size={18} /><span id="ar-share-label">傳給家人看</span></button>
+      <button class="btn" type="button" id="ar-copy"><Icon name="Link" size={18} /><span id="ar-copy-label">複製連結</span></button>
+    </div>
+    <p class="hint">連結裡只有稱呼和年齡，沒有名字，也不會上傳。</p>
+  </section>
+
+  <section class="ar-card" aria-labelledby="ar-county-title">
+    <h2 class="ar-h" id="ar-county-title">同樣 <span id="ar-same-age">40</span> 歲，換個縣市站哪裡</h2>
+    <p class="hint">橫條是比你小的人占幾成，直線是正中間。從最年輕的縣市排到最老的。</p>
+    <ol class="ar-counties" id="ar-counties"></ol>
+  </section>
+
+  <p class="hint">
+    資料：<a href={SOURCE_URL} rel="noopener" target="_blank">內政部戶政司各村里單一年齡人口</a>，{DATA_MONTH}，自行加總。縣市看戶籍。
+  </p>
+
+  <template id="ar-person">
+    <li><b data-name></b><span data-text></span><button class="btn ghost small" type="button" data-remove><Icon name="X" size={16} /></button></li>
+  </template>
+  <template id="ar-county-row">
+    <li><button type="button"><span class="ar-c-name" data-name></span><span class="ar-c-track"><i data-bar></i></span><span class="ar-c-pct" data-pct></span><span class="ar-c-mid" data-mid></span></button></li>
+  </template>
+</div>
+
+<script>
+  import { $, $$, copyText, flashButton, loadPref, savePref } from '../../lib/client';
+  import { track } from '../../lib/analytics';
+  import { formatFixed, formatInteger } from '../../lib/format';
+  import { COUNTIES } from './data';
+  import {
+    betweenShare,
+    clampAge,
+    fromHash,
+    halfOf,
+    MAX_AGE,
+    MAX_PEOPLE,
+    medianAge,
+    NATION,
+    ROLES,
+    toHash,
+    youngerShare,
+    type Person,
+  } from './logic';
+
+  const root = $('[data-tool="age-rank"]');
+  const ageInput = $<HTMLInputElement>('#ar-age', root);
+  const countySelect = $<HTMLSelectElement>('#ar-county', root);
+  const chart = $('#ar-chart', root);
+  const svg = $<SVGSVGElement>('#ar-svg', root);
+  const bars = $$('rect', root) as unknown as SVGRectElement[];
+  const pins = $('#ar-pins', root);
+  const list = $('#ar-people', root);
+  const error = $('#ar-error', root);
+  const shareLabel = $('#ar-share-label', root);
+  const copyLabel = $('#ar-copy-label', root);
+  const H = svg.viewBox.baseVal.height;
+
+  const saved = fromHash(loadPref<string>('age-rank', ''));
+  const linked = fromHash(location.hash);
+  const start = linked ?? saved ?? { people: [{ role: 0, age: 40 }], county: -1 };
+  let county = start.county;
+  // people[0] is always 「我」, the one the big number is about
+  let people: Person[] = start.people[0]?.role === 0 ? start.people : [{ role: 0, age: start.people[0].age }, ...start.people.slice(1)];
+
+  const ages = () => (county < 0 ? NATION : COUNTIES[county].ages);
+  const placeName = () => (county < 0 ? '全台灣' : COUNTIES[county].name);
+  const ageText = (age: number) => (age === MAX_AGE ? '100 歲以上' : `${age} 歲`);
+  const pct = (x: number) => `${formatFixed(x, x > 0 && (x < 1 || x > 99) ? 1 : 0)}%`;
+  const count = (n: number) => (n >= 10_000 ? `${formatFixed(n / 10_000, 1)} 萬人` : `${formatInteger(n)} 人`);
+  const left = (age: number) => `${((age + 0.5) / (MAX_AGE + 1)) * 100}%`;
+
+  function subText(age: number): string {
+    const a = ages();
+    const half = halfOf(a, age);
+    const mid = medianAge(a);
+    const where =
+      half === 'middle' ? '你就站在正中間' : half === 'front' ? `你在前半段，正中間的人 ${formatFixed(mid, 1)} 歲` : `你在後半段，正中間的人 ${formatFixed(mid, 1)} 歲`;
+    return `${where}。跟你同年紀的有 ${count(a[age])}。`;
+  }
+
+  function renderChart(age: number): void {
+    const a = ages();
+    const peak = Math.max(...a);
+    bars.forEach((bar, i) => {
+      const h = Math.max(2, (a[i] / peak) * H);
+      bar.setAttribute('y', String(H - h));
+      bar.setAttribute('height', String(h));
+      bar.setAttribute('class', i < age ? 'young' : i === age ? 'you' : '');
+    });
+    const mid = medianAge(a);
+    $('#ar-mid', root).style.left = `${(mid / (MAX_AGE + 1)) * 100}%`;
+    $('#ar-mid-label', root).textContent = `正中間 ${formatFixed(mid, 1)}`;
+    pins.replaceChildren(
+      ...people.map((p, i) => {
+        const el = document.createElement('span');
+        el.className = i === 0 ? 'ar-pin you' : 'ar-pin';
+        el.style.left = left(p.age);
+        el.style.setProperty('--n', String(people.slice(0, i).filter((q) => Math.abs(q.age - p.age) < 9).length));
+        el.textContent = ROLES[p.role];
+        return el;
+      }),
+    );
+    chart.style.setProperty('--ar-pin-rows', String(1 + Math.max(...people.map((p, i) => people.slice(0, i).filter((q) => Math.abs(q.age - p.age) < 9).length))));
+  }
+
+  function renderPeople(): void {
+    const a = ages();
+    const template = $<HTMLTemplateElement>('#ar-person', root);
+    list.replaceChildren(
+      ...people.map((p, i) => {
+        const li = template.content.firstElementChild!.cloneNode(true) as HTMLElement;
+        $('[data-name]', li).textContent = `${ROLES[p.role]}　${ageText(p.age)}`;
+        const share = `${pct(youngerShare(a, p.age))} 的人比較小`;
+        const gap = i > 0 && p.age !== people[0].age ? `，和你中間隔著 ${pct(betweenShare(a, p.age, people[0].age))} 的人` : '';
+        $('[data-text]', li).textContent = share + gap;
+        const remove = $<HTMLButtonElement>('[data-remove]', li);
+        remove.hidden = i === 0;
+        remove.setAttribute('aria-label', `拿掉${ROLES[p.role]}`);
+        remove.addEventListener('click', () => {
+          people = people.filter((_, k) => k !== i);
+          update();
+        });
+        return li;
+      }),
+    );
+    $<HTMLButtonElement>('#ar-add-btn', root).disabled = people.length >= MAX_PEOPLE;
+  }
+
+  const order = COUNTIES.map((c, i) => ({ i, name: c.name, mid: medianAge(c.ages) })).sort((x, y) => x.mid - y.mid);
+  function renderCounties(age: number): void {
+    const template = $<HTMLTemplateElement>('#ar-county-row', root);
+    $('#ar-same-age', root).textContent = age === MAX_AGE ? '100' : String(age);
+    $('#ar-counties', root).replaceChildren(
+      ...order.map((c) => {
+        const li = template.content.firstElementChild!.cloneNode(true) as HTMLElement;
+        const share = youngerShare(COUNTIES[c.i].ages, age);
+        $('[data-name]', li).textContent = c.name;
+        $('[data-bar]', li).style.width = `${share}%`;
+        $('[data-pct]', li).textContent = pct(share);
+        $('[data-mid]', li).textContent = `中間 ${formatFixed(c.mid, 1)} 歲`;
+        const button = $<HTMLButtonElement>('button', li);
+        button.setAttribute('aria-pressed', String(c.i === county));
+        button.addEventListener('click', () => {
+          county = c.i === county ? -1 : c.i;
+          countySelect.value = String(county);
+          update();
+        });
+        return li;
+      }),
+    );
+  }
+
+  function update(): void {
+    const age = people[0].age;
+    if (document.activeElement !== ageInput) ageInput.value = String(age);
+    $('#ar-place', root).textContent = placeName();
+    $('#ar-pct', root).textContent = pct(youngerShare(ages(), age));
+    $('#ar-sub', root).textContent = subText(age);
+    renderChart(age);
+    renderPeople();
+    renderCounties(age);
+    // A link describes the sharer's line; once it is changed here, drop it from the address bar.
+    if (location.hash && location.hash.slice(1) !== toHash(people, county)) history.replaceState(null, '', location.pathname + location.search);
+    // Looking at someone else's line does not replace the one saved here.
+    if (!location.hash) savePref('age-rank', toHash(people, county));
+  }
+
+  function setAge(value: number): void {
+    const age = clampAge(value);
+    if (age === null) return;
+    people[0] = { role: 0, age };
+    update();
+  }
+
+  countySelect.value = String(county);
+  ageInput.addEventListener('input', () => {
+    const digits = ageInput.value.replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).trim();
+    if (/^\d{1,3}$/.test(digits)) setAge(Number(digits));
+  });
+  ageInput.addEventListener('focus', () => ageInput.select());
+  ageInput.addEventListener('blur', () => (ageInput.value = String(people[0].age)));
+  $('#ar-minus', root).addEventListener('click', () => setAge(Math.max(0, people[0].age - 1)));
+  $('#ar-plus', root).addEventListener('click', () => setAge(people[0].age + 1));
+  countySelect.addEventListener('change', () => {
+    county = Number(countySelect.value);
+    update();
+  });
+  svg.addEventListener('click', (event) => {
+    const box = svg.getBoundingClientRect();
+    setAge(Math.min(MAX_AGE, Math.max(0, ((event.clientX - box.left) / box.width) * (MAX_AGE + 1))));
+  });
+
+  $<HTMLFormElement>('#ar-add', root).addEventListener('submit', (event) => {
+    event.preventDefault();
+    const input = $<HTMLInputElement>('#ar-role-age', root);
+    const age = /^\d{1,3}$/.test(input.value.trim()) ? clampAge(Number(input.value)) : null;
+    error.hidden = age !== null;
+    if (age === null) {
+      error.textContent = '請填年齡，例如 66。';
+      input.focus();
+      return;
+    }
+    if (people.length >= MAX_PEOPLE) return;
+    people = [...people, { role: Number($<HTMLSelectElement>('#ar-role', root).value), age }];
+    input.value = '';
+    update();
+  });
+
+  const link = () => `${location.origin}${location.pathname}#${toHash(people, county)}`;
+  const shareText = () => {
+    const names = people.slice(1).map((p) => ROLES[p.role]);
+    return names.length ? `全台灣照年紀排一排，看看${['我', ...names].join('、')}站在哪裡` : `全台灣照年紀排一排，${pct(youngerShare(NATION, people[0].age))} 的人比我小。你站在哪裡？`;
+  };
+  $('#ar-copy', root).addEventListener('click', async () => {
+    if (await copyText(link(), { track: false })) {
+      flashButton(copyLabel);
+      track('share', { method: 'copy_link', content_type: 'tool_result' });
+    }
+  });
+  $('#ar-share', root).addEventListener('click', async () => {
+    if (!navigator.share) {
+      if (await copyText(`${shareText()}\n${link()}`, { track: false })) {
+        flashButton(shareLabel, '已複製，貼給家人');
+        track('share', { method: 'copy_link', content_type: 'tool_result' });
+      }
+      return;
+    }
+    try {
+      await navigator.share({ text: shareText(), url: link() });
+      track('share', { method: 'native', content_type: 'tool_result' });
+    } catch {
+      /* closed without sharing */
+    }
+  });
+  window.addEventListener('hashchange', () => {
+    const next = fromHash(location.hash);
+    if (!next || next.people[0].role !== 0) return;
+    ({ people, county } = next);
+    countySelect.value = String(county);
+    update();
+  });
+
+  chart.dataset.ready = '';
+  update();
+</script>
+
+<style is:global>
+  .ar { --ar-young: #8fa3b3; --ar-rest: #d9dde2; }
+  .tool.ar { gap: 28px; }
+  .ar-hero, .ar-card { display: grid; gap: 16px; }
+  .ar-card { padding-top: 24px; border-top: 1px solid var(--border); }
+  .ar-hero > *, .ar-card > * { min-width: 0; }
+  .ar-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; max-width: 460px; }
+  .ar-age { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; gap: 6px; }
+  .ar-age .btn { padding: 0; min-height: 44px; font-size: 20px; }
+  .ar-age input { min-height: 44px; padding: 0 4px; text-align: center; font-weight: 700; font-size: 20px; }
+  .ar-controls select, .ar-add select { height: 44px; padding: 0 8px 0 12px; }
+  .ar-title { font-size: clamp(22px, 5.6vw, 34px); }
+  .ar-title b { color: var(--accent); font-size: 1.7em; line-height: 1; font-variant-numeric: tabular-nums; }
+  .ar-sub { margin: 6px 0 0; color: var(--text-2); }
+  .ar-h { font-size: 20px; }
+  .ar-chart { position: relative; }
+  .ar-chart svg { display: block; width: 100%; height: clamp(150px, 34vw, 280px); cursor: pointer; }
+  .ar-chart rect { fill: var(--ar-rest); }
+  .ar-chart rect.young { fill: var(--ar-young); }
+  .ar-chart rect.you { fill: var(--accent); }
+  .ar-mid { position: absolute; bottom: 0; height: clamp(150px, 34vw, 280px); border-left: 2px dashed var(--ink); pointer-events: none; }
+  .ar-mid i { position: absolute; left: 6px; bottom: 6px; padding: 2px 8px; font: 600 13px/1.5 var(--font); white-space: nowrap; color: var(--on-ink); background: var(--ink); border-radius: 6px; }
+  .ar-pins { position: absolute; inset: 0 0 auto; pointer-events: none; }
+  .ar-chart { padding-top: calc(var(--ar-pin-rows, 1) * 30px); }
+  .ar-pin { position: absolute; top: calc(var(--n) * 28px); transform: translateX(-50%); padding: 2px 9px; font-size: 13px; font-weight: 700; white-space: nowrap; color: var(--text); background: var(--surface-2); border: 1px solid var(--border-strong); border-radius: 7px; }
+  .ar-pin.you { color: var(--on-accent); background: var(--accent); border-color: var(--accent); z-index: 1; }
+  .ar-axis { position: relative; height: 20px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .ar-axis span { position: absolute; transform: translateX(-50%); }
+  .ar-axis span:last-child { transform: translateX(-80%); }
+  .ar-chart-hint, .ar-card .hint { margin: 0; }
+  .ar-people { display: grid; margin: 0; padding: 0; list-style: none; }
+  .ar-people li { display: grid; grid-template-columns: minmax(110px, auto) minmax(0, 1fr) 36px; align-items: center; gap: 4px 14px; min-height: 48px; padding: 6px 0; border-bottom: 1px solid var(--border); }
+  .ar-people li:first-child b { color: var(--accent-hover); }
+  .ar-people span { color: var(--text-2); }
+  .ar-add { display: grid; grid-template-columns: minmax(108px, 1fr) minmax(0, 76px) auto; align-items: end; gap: 10px; max-width: 460px; }
+  .ar-add .btn, .ar-add input { height: 44px; }
+  .ar-counties { display: grid; margin: 0; padding: 0; list-style: none; }
+  .ar-counties button { display: grid; grid-template-columns: 58px minmax(0, 1fr) 46px 92px; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 4px 8px; font: inherit; font-size: 15px; text-align: left; color: var(--text); background: none; border: 0; border-radius: var(--radius-sm); cursor: pointer; }
+  .ar-counties button:hover { background: var(--surface-2); }
+  .ar-counties button[aria-pressed='true'] { background: var(--accent-soft); font-weight: 700; }
+  .ar-c-track { position: relative; height: 14px; background: var(--surface-2); border-radius: 4px; overflow: hidden; }
+  .ar-c-track::after { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; background: var(--ink); }
+  .ar-c-track i { display: block; height: 100%; background: var(--ar-young); }
+  .ar-counties button[aria-pressed='true'] i { background: var(--accent); }
+  .ar-c-pct { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .ar-c-mid { text-align: right; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+  @media (max-width: 520px) {
+    .ar-add .btn { padding: 0 12px; }
+    .ar-people li { grid-template-columns: minmax(0, 1fr) 36px; }
+    .ar-people li span { grid-column: 1; grid-row: 2; font-size: 14px; }
+    .ar-people li button { grid-column: 2; grid-row: 1 / span 2; }
+    .ar-counties button { grid-template-columns: 54px minmax(0, 1fr) 42px 84px; gap: 8px; padding: 4px; }
+    .ar-c-mid { font-size: 12px; }
+  }
+</style>
