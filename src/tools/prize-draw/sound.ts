@@ -70,6 +70,10 @@ export const SOUNDS = {
   tick(ctx, out, at) {
     tone(ctx, out, 1250, at, 0.045, 0.11, 'triangle', 900);
   },
+  /** One of several winners stopping while the others still roll. */
+  stop(ctx, out, at) {
+    bell(ctx, out, 1568, at, 0.3, 0.14);
+  },
   /** A winner showing: a cymbal splash under a rising run of bells. */
   reveal(ctx, out, at) {
     hiss(ctx, out, at, 0.5, 0.16, 6000, 4200, 0.6);
@@ -89,6 +93,29 @@ export const SOUNDS = {
 } satisfies Record<string, Sound>;
 
 export type SoundName = keyof typeof SOUNDS;
+
+/** A snare roll that swells until the winner shows, as one buffer: a hit every 1/22 second. */
+function drumrollData(data: Float32Array, rate: number): void {
+  for (let i = 0; i < data.length; i++) {
+    const at = i / rate;
+    const swell = 0.12 + 0.88 * (i / data.length) ** 1.6;
+    const hit = Math.exp(-((at * 22) % 1) * 3.2);
+    // A soft tail, so the roll does not end in a click.
+    data[i] = (Math.random() * 2 - 1) * swell * hit * Math.min(1, (data.length - i) / (rate * 0.03));
+  }
+}
+
+/** A room clapping: many short bursts of noise at random moments, thinning out toward the end. */
+function applauseData(data: Float32Array, rate: number): void {
+  const seconds = data.length / rate;
+  const clap = Math.floor(rate * 0.012);
+  for (let c = 0; c < seconds * 130; c++) {
+    const at = Math.random();
+    const level = Math.min(1, at * 8) * (1 - at) ** 1.2 * (0.3 + 0.7 * Math.random());
+    const from = Math.floor(at * (data.length - clap));
+    for (let i = 0; i < clap; i++) data[from + i] += (Math.random() * 2 - 1) * level * Math.exp((-5 * i) / clap);
+  }
+}
 
 const LEVEL = 1;
 
@@ -112,6 +139,37 @@ export class DrawSounds {
   }
 
   play(name: SoundName): void {
+    this.run((ctx, out, at) => SOUNDS[name](ctx, out, at));
+  }
+
+  /** A drum roll that ends when the first name stops. */
+  drumroll(ms: number): void {
+    this.playBuffer(ms, drumrollData, 0.34, 900);
+  }
+
+  applause(ms: number): void {
+    this.playBuffer(ms, applauseData, 0.3, 1600);
+  }
+
+  private playBuffer(ms: number, fill: (data: Float32Array, rate: number) => void, level: number, hz: number): void {
+    this.run((ctx, out, at) => {
+      const buffer = ctx.createBuffer(1, Math.max(1, Math.round((ctx.sampleRate * ms) / 1000)), ctx.sampleRate);
+      fill(buffer.getChannelData(0), ctx.sampleRate);
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.value = hz;
+      filter.Q.value = 0.5;
+      const gain = ctx.createGain();
+      gain.gain.value = level;
+      source.connect(filter).connect(gain).connect(out);
+      source.start(at);
+      source.onended = () => gain.disconnect();
+    });
+  }
+
+  private run(sound: Sound): void {
     if (!this.on) return;
     try {
       if (!this.ctx) {
@@ -121,7 +179,7 @@ export class DrawSounds {
         this.master.connect(this.ctx.destination);
       }
       if (this.ctx.state === 'suspended') void this.ctx.resume();
-      SOUNDS[name](this.ctx, this.master!, this.ctx.currentTime + 0.005);
+      sound(this.ctx, this.master!, this.ctx.currentTime + 0.005);
     } catch {
       /* audio unavailable */
     }

@@ -41,10 +41,11 @@ const s = pickStrings(i18n, locale);
   <section class="pd-guest" id="pd-guest" hidden>
     <p class="pd-guest-title" role="heading" aria-level="2">{s.guestHeading}</p>
     <div class="field">
-      <label for="pd-find">{s.guestFindLabel}</label>
+      <label for="pd-find" id="pd-find-label">{s.guestFindLabel}</label>
       <input id="pd-find" type="text" placeholder={s.guestFindPlaceholder} autocomplete="off" spellcheck="false" enterkeyhint="done" />
     </div>
     <div class="pd-found" id="pd-found" aria-live="polite"></div>
+    {s.show && <canvas class="pd-guest-confetti" id="pd-guest-confetti" aria-hidden="true"></canvas>}
     <div class="pd-board" id="pd-guest-board"></div>
     <p class="hint pd-guest-note">{s.guestNote}</p>
     <button class="btn primary pd-start" type="button" id="pd-make-own"><Icon name="Trophy" size={20} />{s.makeOwn}</button>
@@ -58,7 +59,29 @@ const s = pickStrings(i18n, locale);
         <button class="btn small ghost" type="button" id="pd-sample">{s.sample}</button>
       </div>
       <textarea id="pd-people" rows="7" placeholder={s.peoplePlaceholder} autocomplete="off" spellcheck="false"></textarea>
+      {
+        s.tickets && (
+          <Fragment>
+          <div class="pd-tickets">
+            <div class="field">
+              <label for="pd-ticket-from">{s.tickets.fromLabel}</label>
+              <input id="pd-ticket-from" type="number" min="0" step="1" placeholder="1" inputmode="numeric" autocomplete="off" />
+            </div>
+            <div class="field">
+              <label for="pd-ticket-to">{s.tickets.toLabel}</label>
+              <input id="pd-ticket-to" type="number" min="0" step="1" placeholder="300" inputmode="numeric" autocomplete="off" />
+            </div>
+            <button class="btn" type="button" id="pd-ticket-fill">
+              <Icon name="Ticket" size={18} />
+              {s.tickets.fill}
+            </button>
+          </div>
+          <p class="notice error pd-ticket-error" id="pd-ticket-error" role="alert" hidden></p>
+          </Fragment>
+        )
+      }
       <label class="check"><input id="pd-dedupe" type="checkbox" checked /> {s.dedupe}</label>
+      {s.qr && <p class="notice" id="pd-ticket-clash" role="status" hidden></p>}
     </div>
 
     <div class="field">
@@ -77,9 +100,20 @@ const s = pickStrings(i18n, locale);
     <p class="pd-note"><Icon name="ShieldCheck" size={18} class="pd-note-icon" /><span>{s.privacyNote}</span></p>
   </section>
 
-  <section class="pd-stage" id="pd-stage" hidden>
+  <section class:list={['pd-stage', s.show && 'is-show']} id="pd-stage" hidden>
     <StageCredit slug="prize-draw" locale={locale} />
     <div class="pd-screen" id="pd-screen">
+      {s.show && (
+        <div class="pd-lights" aria-hidden="true">
+          <span class="pd-rays"></span>
+          <span class="pd-beam"></span>
+          <span class="pd-beam"></span>
+          <span class="pd-beam"></span>
+          <span class="pd-bulbs"></span>
+          <span class="pd-bulbs is-low"></span>
+          <span class="pd-flash"></span>
+        </div>
+      )}
       <canvas class="pd-confetti" id="pd-confetti" aria-hidden="true"></canvas>
 
       <div class="pd-bar">
@@ -94,12 +128,15 @@ const s = pickStrings(i18n, locale);
       <div class="pd-picker" id="pd-picker" role="radiogroup" aria-label={s.pickerAria}></div>
 
       <div class="pd-head">
+        {s.show && <p class="pd-top" id="pd-top" hidden>{s.show.top}</p>}
         <p class="pd-prize" id="pd-prize" role="heading" aria-level="2"></p>
         <p class="pd-sub" id="pd-sub"></p>
       </div>
 
       <div class="pd-show" id="pd-show">
+        {s.show && <div class="pd-wall" data-wall aria-hidden="true" hidden></div>}
         <p class="pd-ready" id="pd-ready"></p>
+        {s.show && <div class="pd-wall" data-wall aria-hidden="true" hidden></div>}
         <ol class="pd-names" id="pd-names"></ol>
       </div>
 
@@ -122,8 +159,17 @@ const s = pickStrings(i18n, locale);
         <div class="pd-share-actions" id="pd-share-actions">
           <a class="btn" id="pd-chat" target="_blank" rel="noopener nofollow"><Icon name="Send" size={18} />{s.shareChat}</a>
           <button class="btn" type="button" id="pd-link"><Icon name="Link" size={18} /><span id="pd-link-label">{s.copyLink}</span></button>
+          {
+            s.qr && (
+              <button class="btn" type="button" id="pd-qr-open">
+                <Icon name="QrCode" size={18} />
+                {s.qr.open}
+              </button>
+            )
+          }
         </div>
         <p class="hint" id="pd-share-hint"></p>
+        {s.qr && <p class="notice error pd-qr-error" id="pd-qr-error" role="alert" hidden></p>}
       </div>
 
       <div class="pd-board-head">
@@ -156,8 +202,31 @@ const s = pickStrings(i18n, locale);
         <button class="btn small ghost" type="button" id="pd-restart"><Icon name="RotateCcw" size={16} /><span>{s.client.restart}</span></button>
       </div>
     </div>
+
+    {
+      s.qr && (
+        <div class="pd-qr" id="pd-qr" role="dialog" aria-modal="true" aria-labelledby="pd-qr-title" aria-describedby="pd-qr-status" hidden>
+          <canvas class="pd-qr-code" id="pd-qr-canvas" role="img" aria-label={s.qr.aria}></canvas>
+          <div class="pd-qr-text">
+            <p class="pd-qr-title" id="pd-qr-title"></p>
+            <p class="pd-qr-status" id="pd-qr-status"></p>
+            <button class="btn pd-qr-close" type="button" id="pd-qr-close">
+              <Icon name="X" size={20} />
+              {s.qr.close}
+            </button>
+          </div>
+          <div class="pd-ticker" id="pd-ticker" aria-hidden="true"></div>
+        </div>
+      )
+    }
   </section>
 
+  <template id="pd-run-tpl">
+    <div class="pd-run"></div>
+  </template>
+  <template id="pd-run-name-tpl">
+    <span class="pd-run-name"></span>
+  </template>
   <template id="pd-chip-tpl">
     <label class="pd-chip">
       <input type="radio" name="pd-prize" />
@@ -214,47 +283,70 @@ const s = pickStrings(i18n, locale);
     addBonusPrize,
     checkSetup,
     cleanQuantity,
-    decodeResults,
+    decodeSnapshot,
     defaultPrize,
     drawWinners,
     eligible,
     estimateEm,
-    findWins,
     fitNames,
+    fitsQr,
     formatResults,
     isBatch,
     isFinished,
+    isTopPrize,
     LIMITS,
+    lookupShare,
+    lookupWins,
     normalizeDraft,
     normalizeSession,
+    ownWins,
     parsePrizes,
     progress,
     redrawSlot,
     remainingOf,
     resultsCsv,
+    rollPlan,
     shareUrl,
+    snapshotParts,
     spareCapacity,
     startSession,
+    TICKET_MAX,
+    ticketClash,
+    ticketKey,
+    ticketRange,
     totalSlots,
     unbreakableParts,
+    WALL_GAP_EM,
+    wallRows,
+    winnerCount,
     type Draft,
     type Session,
     type SharedPrize,
+    type ShareOptions,
+    type SnapshotPart,
   } from './logic';
+
+  type QrModule = typeof import('qrcode');
 
   const root = $('[data-tool="prize-draw"]');
   const { locale, s } = readI18n<Strings['client']>(root);
+  /** Present only on pages that offer the phone look-up. */
+  const lookup = s.lookup;
+  type LookupText = NonNullable<typeof lookup>;
+  /** Present only on pages with the banquet stage. */
+  const show = s.show;
   const DRAFT_KEY = `prize-draw:${locale}`;
   const SESSION_KEY = `prize-draw:${locale}:session`;
   const SOUND_KEY = 'prize-draw:sound';
   const SHARED_KEY = 'prize-draw:shared';
   const CONFETTI = ['#f0522e', '#f5c24b', '#12936a', '#2f7de1', '#e84f86', '#7a5cf0', '#ffffff'];
-  /** How long the names roll before the first one stops, for one winner and for several. */
-  const ROLL_ONE_MS = 2400;
-  const ROLL_MANY_MS = 1800;
-  /** The winners of a batch stop one after another, within this long in total. */
-  const STAGGER_TOTAL_MS = 1800;
-  const STAGGER_MAX_MS = 260;
+  /** On the red stage, colours that stand out against it. */
+  const SHOW_CONFETTI = ['#ffd166', '#fff3d6', '#ff9a5c', '#7fe0b8', '#8ecbff', '#ffffff'];
+  /** Rows of drifting names above and below the "ready" line, and how wide a row has to be to loop on any screen. */
+  const WALL_ROWS = 4;
+  const WALL_MIN_EM = 64;
+  /** A guest's phone celebrates once they stop typing for this long: 「1」 may be on its way to 「17」. */
+  const PARTY_DELAY_MS = 900;
   /** A second press right after a reveal is ignored, so a double tap cannot draw twice. */
   const COOLDOWN_MS = 600;
   /** Largest name on a full screen, as a share of its height. */
@@ -284,6 +376,7 @@ const s = pickStrings(i18n, locale);
   const peopleCount = $('#pd-people-count', root);
   const prizesCount = $('#pd-prizes-count', root);
   const errorEl = $('#pd-error', root);
+  const clashNote = root.querySelector<HTMLElement>('#pd-ticket-clash');
 
   let draft: Draft = normalizeDraft(loadPref<unknown>(DRAFT_KEY, null));
   const saveDraft = debounce(() => savePref(DRAFT_KEY, draft), 300);
@@ -305,7 +398,8 @@ const s = pickStrings(i18n, locale);
   }
 
   function renderSetup() {
-    const people = parseEntries(draft.people, draft.dedupe, split).length;
+    const entries = parseEntries(draft.people, draft.dedupe, split);
+    const people = entries.length;
     const dupes = countDuplicates(draft.people, split);
     peopleCount.textContent =
       plural(locale, people, s.peopleCount) + (dupes > 0 ? plural(locale, dupes, draft.dedupe ? s.dupesSkipped : s.dupesIncluded) : '');
@@ -313,6 +407,11 @@ const s = pickStrings(i18n, locale);
     prizesCount.textContent = prizes.length
       ? plural(locale, prizes.length, s.prizeCount) + s.countJoin + plural(locale, totalSlots(prizes), s.slotCount)
       : '';
+    if (!clashNote || !lookup) return;
+    // 「7」 and 「007」 are two people in the draw but one ticket on a guest's phone: fine to draw, no look-up link.
+    const clash = ticketClash(entries);
+    clashNote.textContent = clash ? t(lookup.ticketClash, { a: clash[0], b: clash[1] }) : '';
+    clashNote.hidden = !clash;
   }
 
   function onFormChange() {
@@ -329,6 +428,40 @@ const s = pickStrings(i18n, locale);
     prizesInput.value = s.samplePrizes.join('\n');
     onFormChange();
   });
+
+  /* ---------- Numbered tickets ---------- */
+  const ticketFill = root.querySelector<HTMLButtonElement>('#pd-ticket-fill');
+  const ticketErrors = s.ticketErrors;
+  if (ticketFill && ticketErrors) {
+    const fromInput = $<HTMLInputElement>('#pd-ticket-from', root);
+    const toInput = $<HTMLInputElement>('#pd-ticket-to', root);
+    const ticketError = $('#pd-ticket-error', root);
+    const showTicketError = (text: string) => {
+      ticketError.textContent = text;
+      ticketError.hidden = text === '';
+    };
+    const readWhole = (input: HTMLInputElement) => (input.value.trim() === '' ? Number.NaN : Number(input.value));
+    // Replaces the list only when the range is good; a bad range leaves what was typed alone.
+    const fillTickets = () => {
+      const range = ticketRange(readWhole(fromInput), readWhole(toInput));
+      if (!range.ok) {
+        showTicketError(t(ticketErrors[range.error], { max: n(TICKET_MAX), count: n(range.count) }));
+        return;
+      }
+      showTicketError('');
+      peopleInput.value = range.tickets.join('\n');
+      onFormChange();
+    };
+    ticketFill.addEventListener('click', fillTickets);
+    for (const input of [fromInput, toInput]) {
+      input.addEventListener('input', () => showTicketError(''));
+      input.addEventListener('keydown', (event) => {
+        if (event.key !== 'Enter' || event.isComposing) return;
+        event.preventDefault();
+        fillTickets();
+      });
+    }
+  }
 
   $('#pd-start', root).addEventListener('click', () => {
     draft = readForm();
@@ -390,6 +523,8 @@ const s = pickStrings(i18n, locale);
   /** The names on screen, in card order; the type is sized for these. */
   let shownNames: string[] = [];
   let stopConfetti = () => {};
+  const topEl = root.querySelector<HTMLElement>('#pd-top');
+  const walls = $$('[data-wall]', root);
   const sounds = new DrawSounds(loadPref(SOUND_KEY, true));
 
   function saveSession() {
@@ -448,6 +583,7 @@ const s = pickStrings(i18n, locale);
     revealChip();
 
     prizeEl.textContent = prize.name;
+    if (topEl) topEl.hidden = !(isTopPrize(session, current) && session.prizes.length > 1);
     const showing = view && view.prize === current ? view : null;
     subEl.textContent =
       showing?.note ||
@@ -519,8 +655,36 @@ const s = pickStrings(i18n, locale);
     });
     namesEl.replaceChildren(...cards);
     readyEl.hidden = cards.length > 0;
+    renderWall(cards.length === 0);
     layoutNames();
     return cards;
+  }
+
+  /** One line that drifts sideways for ever: its content twice, moved by half its width. */
+  function marquee(items: { text: string; prize?: boolean }[], seconds: number): HTMLElement {
+    const run = clone('#pd-run-tpl');
+    for (let copy = 0; copy < 2; copy++) {
+      for (const { text, prize } of items) {
+        const item = clone('#pd-run-name-tpl');
+        item.textContent = text;
+        item.classList.toggle('is-prize', !!prize);
+        run.append(item);
+      }
+    }
+    run.style.animationDuration = `${seconds}s`;
+    return run;
+  }
+
+  /** While a draw waits to start, everyone who can still win it drifts past, so guests can spot themselves. */
+  function renderWall(waiting: boolean) {
+    if (!walls.length || !session) return;
+    const pool = waiting && remainingOf(session.prizes[session.current]) > 0 ? eligible(session, session.current) : [];
+    const rows = wallRows(pool.map((person) => session!.participants[person]), WALL_ROWS, WALL_MIN_EM);
+    const perWall = WALL_ROWS / walls.length;
+    walls.forEach((wall, w) => {
+      wall.hidden = rows.length === 0;
+      wall.replaceChildren(...rows.slice(w * perWall, (w + 1) * perWall).map((row, i) => marquee(row.map((text) => ({ text })), 46 + (w * perWall + i) * 7)));
+    });
   }
 
   function render() {
@@ -595,19 +759,26 @@ const s = pickStrings(i18n, locale);
    * Rolls names over the cards, then stops them one by one on `finals`. Display only: the winners were
    * already drawn with crypto randomness. Skipped when the visitor prefers reduced motion.
    */
-  function roll(cards: HTMLElement[], finals: string[], pool: string[]): Promise<void> {
+  function roll(cards: HTMLElement[], finals: string[], pool: string[], top: boolean): Promise<void> {
     const labels = cards.map((card) => $('.pd-card-name', card));
     const settle = (i: number) => {
       labels[i].textContent = finals[i];
       cards[i].classList.remove('is-rolling');
       cards[i].classList.add('is-set');
+      if (show && cards.length > 1 && i < cards.length - 1) sounds.play('stop');
     };
     if (reducedMotion.matches || pool.length < 2) {
-      cards.forEach((_, i) => settle(i));
+      cards.forEach((card, i) => {
+        labels[i].textContent = finals[i];
+        card.classList.replace('is-rolling', 'is-set');
+      });
       return Promise.resolve();
     }
-    const base = cards.length === 1 ? ROLL_ONE_MS : ROLL_MANY_MS;
-    const stagger = Math.min(STAGGER_MAX_MS, STAGGER_TOTAL_MS / cards.length);
+    const { base, stagger, slowdown } = rollPlan(cards.length, top);
+    if (show) {
+      stage.classList.add('is-rolling');
+      sounds.drumroll(base + stagger * (cards.length - 1));
+    }
     const start = performance.now();
     let lastFlip = 0;
     let settled = 0;
@@ -617,7 +788,7 @@ const s = pickStrings(i18n, locale);
         while (settled < cards.length && elapsed >= base + settled * stagger) settle(settled++);
         if (settled === cards.length) return resolve();
         // Slow down toward the first stop so it feels like a wheel running out of speed.
-        const interval = 55 + 150 * Math.min(1, elapsed / base) ** 2;
+        const interval = 55 + slowdown * Math.min(1, elapsed / base) ** (top ? 4 : 2);
         if (now - lastFlip >= interval) {
           lastFlip = now;
           for (let i = settled; i < cards.length; i++) labels[i].textContent = pool[Math.floor(Math.random() * pool.length)];
@@ -629,29 +800,40 @@ const s = pickStrings(i18n, locale);
     });
   }
 
-  function celebrate(big: boolean) {
+  function celebrate(big: boolean, top: boolean) {
     sounds.play(big ? 'fanfare' : 'reveal');
+    if (show) {
+      sounds.applause(big ? 5200 : 2600);
+      stage.classList.add('is-won');
+      stage.classList.toggle('is-top-won', top);
+    }
     if (reducedMotion.matches) return;
     stopConfetti();
-    stopConfetti = confetti(confettiCanvas, CONFETTI, big ? 4800 : 2800);
+    stopConfetti = confetti(confettiCanvas, show ? SHOW_CONFETTI : CONFETTI, big ? 4800 : 2800);
+  }
+
+  function clearShow() {
+    stopConfetti();
+    stage.classList.remove('is-rolling', 'is-won', 'is-top-won');
   }
 
   /** Plays out a result that is already saved in the session: roll, reveal, then update the rest of the stage. */
-  async function reveal(next: View, poolNames: string[], big: boolean) {
+  async function reveal(next: View, poolNames: string[], big: boolean, top = false) {
     if (!session) return;
     view = next;
     message = '';
-    stopConfetti();
+    clearShow();
     setBusy(true);
     prizeEl.textContent = session.prizes[next.prize].name;
-    subEl.textContent = s.rolling;
+    subEl.textContent = top && show ? show.topRolling : s.rolling;
     stageError.hidden = true;
     liveEl.textContent = '';
     const cards = renderShow(true);
-    await roll(cards, shownNames, poolNames);
+    await roll(cards, shownNames, poolNames, top);
+    stage.classList.remove('is-rolling');
     renderChrome();
     liveEl.textContent = t(s.announce, { prize: session.prizes[next.prize].name, names: shownNames.join(s.nameSeparator) });
-    celebrate(big);
+    celebrate(big, top);
     if (!root.contains(document.activeElement) || document.activeElement === document.body) goBtn.focus({ preventScroll: true });
     await wait(COOLDOWN_MS);
     setBusy(false);
@@ -663,13 +845,14 @@ const s = pickStrings(i18n, locale);
     view = null;
     message = '';
     saveSession();
-    stopConfetti();
+    clearShow();
     render();
   }
 
   /** The main button: draw for the selected prize, or move to the next prize when this one is finished. */
   function press() {
     if (!session || busy) return;
+    resumeFullscreen();
     const current = session.current;
     const prize = session.prizes[current];
     if (remainingOf(prize) === 0) {
@@ -685,7 +868,8 @@ const s = pickStrings(i18n, locale);
     if (result.slots.length === 0) return;
     session = result.session;
     saveSession();
-    void reveal({ prize: current, slots: result.slots, note: '' }, poolNames, remainingOf(session.prizes[current]) === 0);
+    const top = !!show && isTopPrize(session, current);
+    void reveal({ prize: current, slots: result.slots, note: '' }, poolNames, top || remainingOf(session.prizes[current]) === 0, top);
   }
 
   function redraw(prizeIndex: number, slotIndex: number) {
@@ -730,7 +914,7 @@ const s = pickStrings(i18n, locale);
 
   // Space and Enter press the main button from anywhere on the stage, so the host does not have to aim.
   document.addEventListener('keydown', (event) => {
-    if (stage.hidden || goBtn.hidden || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (stage.hidden || goBtn.hidden || qrIsOpen() || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.key !== ' ' && event.key !== 'Enter') return;
     const target = event.target as Element | null;
     // After choosing a prize or a draw mode the focus sits on that radio button, where the keys still count.
@@ -791,6 +975,7 @@ const s = pickStrings(i18n, locale);
     session = addBonusPrize(session, name, quantity);
     view = null;
     message = '';
+    clearShow();
     saveSession();
     bonusName.value = '';
     bonusQuantity.value = '1';
@@ -836,10 +1021,29 @@ const s = pickStrings(i18n, locale);
 
   function renderShare(drawn: boolean, finished: boolean) {
     // The link is built from the page address without its query string, so no tracking tag rides along.
-    resultsUrl = (session && drawn && shareUrl(location.origin + location.pathname, session)) || '';
+    // With the phone look-up, the link names only prizes already drawn; other pages keep the plain link.
+    // A list with 「7」 and 「007」 gets no link at all there: copying it or sending it to a chat would be as wrong as the QR code.
+    const page = location.origin + location.pathname;
+    let clash: [string, string] | null = null;
+    resultsUrl = '';
+    if (session && drawn) {
+      if (lookup) {
+        const result = lookupShare(page, session);
+        if (result.ok) resultsUrl = result.url;
+        else if (result.reason === 'clash') clash = result.pair;
+      } else {
+        const options: ShareOptions = { extras: false };
+        resultsUrl = shareUrl(page, session, options) ?? '';
+      }
+    }
     shareEl.hidden = !drawn;
     shareActions.hidden = resultsUrl === '';
-    shareHint.textContent = resultsUrl ? s.shareHint : s.shareTooLong;
+    shareHint.textContent = resultsUrl
+      ? s.shareHint
+      : clash && lookup
+        ? t(lookup.ticketClashQr, { a: clash[0], b: clash[1] })
+        : s.shareTooLong;
+    showQrError('');
     // Drawing is the main action until every prize is out; then sending the list is.
     chatLink.classList.toggle('primary', finished);
     const text = encodeURIComponent(t(s.shareMessage, { url: resultsUrl }));
@@ -853,26 +1057,239 @@ const s = pickStrings(i18n, locale);
     trackEvent('share', { method: 'copy_link', content_type: 'tool_result' });
   });
 
+  /* ---------- QR code for looking up a win on a phone ---------- */
+  const qrEl = root.querySelector<HTMLElement>('#pd-qr');
+  const qrOpenBtn = root.querySelector<HTMLButtonElement>('#pd-qr-open');
+  const qrError = root.querySelector<HTMLElement>('#pd-qr-error');
+  let qrModule: Promise<QrModule> | null = null;
+  let qrToken = 0;
+  /** The full-screen element the code is showing in; leaving it (Esc) closes the code too. */
+  let qrHost: Element | null = null;
+  /**
+   * On a full-screen stage the browser takes Esc for itself and leaves full screen. Chrome and Edge can hand the
+   * key to the page instead (https://wicg.github.io/keyboard-lock/); holding Esc still leaves full screen there.
+   */
+  const escapeKey = (navigator as Navigator & { keyboard?: { lock?: (keys: string[]) => Promise<void>; unlock: () => void } }).keyboard;
+
+  const qrIsOpen = (): boolean => !!qrEl && !qrEl.hidden;
+
+  function showQrError(text: string) {
+    if (!qrError) return;
+    qrError.textContent = text;
+    qrError.hidden = text === '';
+  }
+
+  function loadQr(): Promise<QrModule> {
+    qrModule ??= import('qrcode').then((mod) => (mod as unknown as { default?: QrModule }).default ?? mod);
+    return qrModule;
+  }
+
+  function hideQr() {
+    if (!qrEl) return;
+    ++qrToken;
+    qrEl.hidden = true;
+    qrHost = null;
+    escapeKey?.unlock();
+    if (document.fullscreenElement === qrEl) void document.exitFullscreen().catch(() => {});
+  }
+
+  /**
+   * Back to the draw, with the main button in view and focused, so Space draws as the hint under it says.
+   * Once everything is drawn there is no such button, and the focus returns to the one that opened the code.
+   */
+  function closeQr() {
+    if (!qrIsOpen()) return;
+    const leaving = document.fullscreenElement === qrEl;
+    hideQr();
+    const settle = () => {
+      if (goBtn.hidden) {
+        qrOpenBtn?.focus({ preventScroll: true });
+        return;
+      }
+      goBtn.focus({ preventScroll: true });
+      requestAnimationFrame(() => {
+        bringScreenIntoView();
+        goBtn.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+      });
+    };
+    // Nothing behind a full-screen element can take the focus, so wait until the browser has left it.
+    if (leaving) document.addEventListener('fullscreenchange', settle, { once: true });
+    else settle();
+  }
+
+  /**
+   * Shows the link that "Copy link" copies, as it is right now. The words beside the code are read back
+   * from that same link, so they say exactly what a phone that scans it can look up.
+   */
+  /** 「三獎、二獎」, with how far a prize had got when it was only partly drawn: 「三獎（已抽 1／20 位）」. */
+  function partsStatus(parts: SnapshotPart[], text: LookupText): string {
+    return parts
+      .map((part) => (part.done ? part.label : t(text.partLabel, { prize: part.label, drawn: n(part.drawn), total: n(part.total) })))
+      .join(text.labelSeparator);
+  }
+
+  /** What a link can answer, said so that a prize drawn halfway does not read as finished. */
+  function partsNote(parts: SnapshotPart[], text: LookupText): string {
+    if (parts.every((part) => part.done)) return t(text.snapshotNote, { prizes: parts.map((part) => part.label).join(text.labelSeparator) });
+    const prizes = parts.map((part) =>
+      part.done ? t(text.partDone, { prize: part.label }) : t(text.partDrawn, { prize: part.label, drawn: n(part.drawn), total: n(part.total) }),
+    );
+    return t(text.snapshotNotePartial, { prizes: prizes.join(text.labelSeparator) });
+  }
+
+  function openQr() {
+    if (!qrEl || !lookup || !session || busy || !resultsUrl) return;
+    const url = resultsUrl;
+    // A denser code than this is hard to read off a projector, so none is drawn at all.
+    if (!fitsQr(url)) return showQrError(lookup.tooLong);
+    const snapshot = decodeSnapshot(url.slice(url.indexOf('#')));
+    if (snapshot.status !== 'ok') return showQrError(lookup.failed);
+    showQrError('');
+    $('#pd-qr-title', qrEl).textContent = snapshot.tickets ? lookup.titleTickets : lookup.titleNames;
+    // People, not wins: with repeat wins allowed, one person can hold two prizes. The link is the board as
+    // it is now (it is rebuilt on every change and nothing changes while names roll), so the session counts.
+    $('#pd-qr-status', qrEl).textContent = t(lookup.status, {
+      prizes: partsStatus(snapshotParts(snapshot.prizes, snapshot.order), lookup),
+      n: n(winnerCount(session)),
+    });
+    // The party goes on beside the code: every winner in the link runs along the bottom of the screen.
+    const drawn = snapshot.order ?? snapshot.prizes.map((_, i) => i);
+    const items = drawn.flatMap((i) => [
+      { text: snapshot.prizes[i].name, prize: true },
+      ...snapshot.prizes[i].winners.map((text) => ({ text })),
+    ]);
+    const once = items.reduce((width, item) => width + estimateEm(item.text) + WALL_GAP_EM, 0);
+    const line = Array.from({ length: Math.ceil(WALL_MIN_EM / once) }, () => items).flat();
+    $('#pd-ticker', qrEl).replaceChildren(marquee(line, Math.max(30, (once * (line.length / items.length)) / 2)));
+    const canvas = $<HTMLCanvasElement>('#pd-qr-canvas', qrEl);
+    // The old code must not show while the new one is drawn.
+    canvas.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height);
+    qrEl.hidden = false;
+    $('#pd-qr-close', qrEl).focus({ preventScroll: true });
+    // Full screen has to be asked for during the click. Already on a full-screen stage, the overlay covers it.
+    qrHost = document.fullscreenElement;
+    if (qrHost === stage) void escapeKey?.lock?.(['Escape']).catch(() => {});
+    if (!qrHost && document.fullscreenEnabled && typeof qrEl.requestFullscreen === 'function') {
+      void qrEl.requestFullscreen().catch(() => {});
+    }
+    const run = ++qrToken;
+    // Level M, with the four-module quiet zone around the code (https://www.qrcode.com/en/howto/code.html).
+    void loadQr()
+      .then((QRCode) => (run === qrToken ? QRCode.toCanvas(canvas, url, { errorCorrectionLevel: 'M', margin: 4, width: 1024 }) : undefined))
+      .then(() => {
+        canvas.style.removeProperty('width');
+        canvas.style.removeProperty('height');
+      })
+      .catch(() => {
+        if (run !== qrToken) return;
+        hideQr();
+        showQrError(lookup.failed);
+      });
+    trackEvent('prize_qr_open');
+  }
+
+  if (qrEl && qrOpenBtn) {
+    qrOpenBtn.addEventListener('click', openQr);
+    $('#pd-qr-close', qrEl).addEventListener('click', closeQr);
+    // The close button is the only thing to reach while the code is up.
+    qrEl.addEventListener('keydown', (event) => {
+      if (event.key !== 'Tab') return;
+      event.preventDefault();
+      $('#pd-qr-close', qrEl).focus();
+    });
+    document.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape' || !qrIsOpen()) return;
+      event.preventDefault();
+      closeQr();
+    });
+    document.addEventListener('fullscreenchange', () => {
+      if (!qrIsOpen()) return;
+      const current = document.fullscreenElement;
+      if (current === qrEl) qrHost = current;
+      else if (qrHost && current !== qrHost) {
+        // Esc was meant for the code, but this browser also took the stage out of full screen.
+        stageWasFullscreen = qrHost === stage && !current;
+        closeQr();
+      }
+    });
+  }
+
   /* ---------- Opening someone's link ---------- */
   const guestEl = $('#pd-guest', root);
   const guestBoard = $('#pd-guest-board', root);
   const findInput = $<HTMLInputElement>('#pd-find', root);
   const foundEl = $('#pd-found', root);
   const linkError = $('#pd-link-error', root);
+  const findLabel = $('#pd-find-label', root);
+  const nameLabel = findLabel.textContent ?? '';
+  const namePlaceholder = findInput.placeholder;
   let guestPrizes: SharedPrize[] = [];
+  let guestOrder: number[] | null = null;
+  /** The list was ticket numbers: look-ups match the number exactly. */
+  let guestTickets = false;
+  const guestConfetti = root.querySelector<HTMLCanvasElement>('#pd-guest-confetti');
+  let partyTimer = 0;
+  let stopParty = () => {};
+
+  /** Turns the answer into a sign to hold up: the prize in big type, who won it, and confetti. */
+  function party() {
+    window.clearTimeout(partyTimer);
+    if (!show || guestEl.hidden || foundEl.classList.contains('is-party')) return;
+    const wins = ownWins(guestPrizes, findInput.value, guestTickets);
+    if (wins.length === 0) return;
+    const line = (className: string, text: string) => {
+      const p = document.createElement('p');
+      p.className = className;
+      p.textContent = text;
+      return p;
+    };
+    foundEl.classList.add('is-party');
+    foundEl.replaceChildren(
+      line('pd-win-head', show.winHead),
+      ...wins.flatMap((win) => [
+        line('pd-win-prize', win.prize),
+        line('pd-win-who', guestTickets ? t(show.winTicket, { name: win.name }) : win.name),
+      ]),
+      line('pd-win-show', show.winShow),
+    );
+    if (guestConfetti && !reducedMotion.matches) stopParty = confetti(guestConfetti, SHOW_CONFETTI, 4200);
+  }
 
   function renderFound() {
+    window.clearTimeout(partyTimer);
+    stopParty();
+    foundEl.classList.remove('is-party');
     const query = findInput.value.trim();
-    const wins = findWins(guestPrizes, query);
-    const lines = wins.length ? wins.map((win) => t(s.guestFound, { name: win.name, prize: win.prize })) : query ? [t(s.guestNotFound, { name: query })] : [];
+    const wins = lookupWins(guestPrizes, query, guestTickets);
+    const ticketText = guestTickets ? lookup : undefined;
+    const lines: string[] = [];
+    let missed = false;
+    if (wins.length) {
+      lines.push(...wins.map((win) => t(ticketText ? ticketText.ticketFound : s.guestFound, { name: win.name, prize: win.prize })));
+    } else if (query) {
+      const key = ticketKey(query);
+      if (ticketText && key === null) lines.push(ticketText.ticketInvalid);
+      else {
+        lines.push(ticketText && key !== null ? t(ticketText.ticketNotFound, { name: key }) : t(s.guestNotFound, { name: query }));
+        missed = true;
+      }
+    }
     foundEl.classList.toggle('is-win', wins.length > 0);
-    foundEl.replaceChildren(
-      ...lines.map((line) => {
-        const p = document.createElement('p');
-        p.textContent = line;
-        return p;
-      }),
-    );
+    if (show && wins.length) partyTimer = window.setTimeout(party, PARTY_DELAY_MS);
+    const paragraphs = lines.map((line) => {
+      const p = document.createElement('p');
+      p.textContent = line;
+      return p;
+    });
+    // A link is a snapshot: whatever was drawn after it was made cannot be in it.
+    const parts = snapshotParts(guestPrizes, guestOrder);
+    if (missed && lookup && parts.length) {
+      const note = document.createElement('p');
+      note.className = 'pd-found-note';
+      note.textContent = partsNote(parts, lookup);
+      paragraphs.push(note);
+    }
+    foundEl.replaceChildren(...paragraphs);
   }
   // Half-typed Zhuyin or kana is not a name yet, so wait until the input method is done.
   findInput.addEventListener('input', (event) => {
@@ -882,9 +1299,17 @@ const s = pickStrings(i18n, locale);
   findInput.addEventListener('keydown', (event) => {
     if (event.key === 'Enter' && !event.isComposing) findInput.blur();
   });
+  findInput.addEventListener('change', party);
 
-  function showGuest(prizes: SharedPrize[]) {
+  function showGuest(prizes: SharedPrize[], order: number[] | null, tickets: boolean) {
     guestPrizes = prizes;
+    guestOrder = order;
+    // Only pages with the phone look-up match ticket numbers exactly; elsewhere names match by part, as before.
+    guestTickets = tickets && !!lookup;
+    const ticketText = guestTickets ? lookup : undefined;
+    findLabel.textContent = ticketText ? ticketText.ticketLabel : nameLabel;
+    findInput.placeholder = ticketText ? ticketText.ticketPlaceholder : namePlaceholder;
+    findInput.inputMode = ticketText ? 'numeric' : 'text';
     setupEl.hidden = true;
     stage.hidden = true;
     guestEl.hidden = false;
@@ -940,7 +1365,7 @@ const s = pickStrings(i18n, locale);
       view = null;
       message = '';
       saveSession();
-      stopConfetti();
+      clearShow();
       showSetup();
       root.scrollIntoView({ block: 'start', behavior: 'instant' });
     });
@@ -949,6 +1374,18 @@ const s = pickStrings(i18n, locale);
   /* ---------- Full screen ---------- */
   const fsBtn = $<HTMLButtonElement>('#pd-fs', root);
   const fsLabel = $('#pd-fs-label', root);
+  /** Closing the QR code with Esc took the stage out of full screen too; the next press of the main button puts it back. */
+  let stageWasFullscreen = false;
+
+  /** A page may only ask for full screen while handling a press, so this waits for one. */
+  function resumeFullscreen() {
+    if (stageWasFullscreen && !document.fullscreenElement) void stage.requestFullscreen().catch(() => {});
+    stageWasFullscreen = false;
+  }
+  // A second Esc means the host does want to be out of full screen.
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') stageWasFullscreen = false;
+  });
   fsBtn.hidden = !(document.fullscreenEnabled && typeof stage.requestFullscreen === 'function');
   fsBtn.addEventListener('click', () => {
     if (document.fullscreenElement === stage) void document.exitFullscreen();
@@ -983,6 +1420,7 @@ const s = pickStrings(i18n, locale);
 
   /* ---------- Views ---------- */
   function showSetup() {
+    stageWasFullscreen = false;
     if (document.fullscreenElement === stage) void document.exitFullscreen();
     stage.hidden = true;
     setupEl.hidden = false;
@@ -1002,10 +1440,10 @@ const s = pickStrings(i18n, locale);
   }
 
   function route(hash: string) {
-    const result = decodeResults(hash);
+    const result = decodeSnapshot(hash);
     delete root.dataset.view;
     if (result.status === 'ok') {
-      showGuest(result.prizes);
+      showGuest(result.prizes, result.order, result.tickets);
       trackEvent('prize_open');
       return;
     }
@@ -1076,6 +1514,10 @@ const s = pickStrings(i18n, locale);
   .pd-found > :global(p) {
     margin: 0;
   }
+  .pd-found > :global(.pd-found-note) {
+    font-size: 14px;
+    color: var(--text-2);
+  }
   .pd-guest-names {
     display: flex;
     flex-wrap: wrap;
@@ -1093,6 +1535,58 @@ const s = pickStrings(i18n, locale);
   }
   .pd-guest-note {
     margin: 0;
+  }
+  /* A win on the phone: a sign to hold up, not a line of text. */
+  .pd-found.is-party {
+    gap: 4px;
+    padding: 24px 16px;
+    color: #fff6e0;
+    text-align: center;
+    background: radial-gradient(120% 90% at 50% 0%, #b81f2b, #7a0f1b 60%, #4d0811);
+    border: 3px solid #ffd166;
+    border-radius: var(--radius);
+  }
+  .pd-found > :global(.pd-win-head) {
+    font-family: var(--display);
+    font-size: clamp(44px, 15vw, 72px);
+    font-weight: 900;
+    line-height: 1.15;
+    color: #ffd166;
+  }
+  .pd-found > :global(.pd-win-prize) {
+    margin-top: 6px;
+    font-family: var(--display);
+    font-size: clamp(26px, 8vw, 40px);
+    font-weight: 800;
+    line-height: 1.25;
+  }
+  .pd-found > :global(.pd-win-who) {
+    font-size: 22px;
+  }
+  .pd-found > :global(.pd-win-show) {
+    margin-top: 10px;
+    font-size: 16px;
+    font-weight: 600;
+    color: #ffe2a0;
+  }
+  .pd-guest {
+    position: relative;
+  }
+  .pd-guest-confetti {
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: 2;
+    width: 100%;
+    height: 560px;
+    max-height: 100%;
+    pointer-events: none;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .pd-found.is-party {
+      animation:
+        pd-pop 0.5s cubic-bezier(0.2, 1.4, 0.4, 1),
+        pd-glow 1.8s ease-in-out 0.5s infinite;
+    }
   }
 
   .pd-setup {
@@ -1119,6 +1613,13 @@ const s = pickStrings(i18n, locale);
   .pd-count {
     margin-right: auto;
     font-variant-numeric: tabular-nums;
+  }
+  /* Ticket range: two number boxes and the button on one row, even at 390 px. */
+  .pd-tickets {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+    align-items: end;
+    gap: 8px;
   }
   .pd-start {
     min-height: 52px;
@@ -1408,6 +1909,285 @@ const s = pickStrings(i18n, locale);
     }
   }
 
+  /* ---------- Banquet stage: red and gold, with lights that never stop moving ---------- */
+  .is-show .pd-screen,
+  .pd-qr {
+    /* The shared buttons, chips and notices take their colours from these. */
+    --text: #fff6e0;
+    --text-2: #f7dfb8;
+    --muted: #eac99a;
+    --ink: #4d0811;
+    --surface: #7d1420;
+    --surface-2: #56090f;
+    --border: #96303a;
+    --border-strong: #c0705f;
+    --accent: #ffd166;
+    --accent-hover: #ffe19a;
+    --on-accent: #4d0811;
+    --focus: 0 0 0 4px rgb(255 255 255 / 0.65);
+    isolation: isolate;
+    color: var(--text);
+    background: radial-gradient(120% 85% at 50% 0%, #b81f2b, #7a0f1b 55%, #3f060d);
+  }
+  .is-show .pd-screen {
+    padding-block: 26px 28px;
+    border-radius: inherit;
+  }
+  .is-show .pd-below {
+    padding-top: 16px;
+  }
+  .pd-lights {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
+    border-radius: inherit;
+    pointer-events: none;
+  }
+  .pd-beam {
+    position: absolute;
+    top: -6%;
+    left: 50%;
+    width: 46%;
+    height: 130%;
+    margin-left: -23%;
+    background: linear-gradient(rgb(255 226 160 / 0.24), rgb(255 226 160 / 0) 82%);
+    clip-path: polygon(47% 0, 53% 0, 100% 100%, 0 100%);
+    transform: rotate(var(--rest));
+    transform-origin: 50% 0;
+    --rest: 0deg;
+    --swing: 9deg;
+  }
+  .pd-beam:nth-of-type(2) {
+    left: 12%;
+    --rest: -16deg;
+  }
+  .pd-beam:nth-of-type(4) {
+    left: 88%;
+    --rest: 16deg;
+  }
+  .pd-bulbs {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    left: 6px;
+    height: 10px;
+    background: radial-gradient(circle, #ffe9b0 0 2.5px, rgb(255 190 90 / 0.4) 3.5px, transparent 5px) 0 0 / 22px 10px repeat-x;
+  }
+  .pd-bulbs.is-low {
+    top: auto;
+    bottom: 6px;
+  }
+  .pd-flash,
+  .pd-rays {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+  }
+  .pd-flash {
+    background: radial-gradient(circle at 50% 50%, rgb(255 236 190 / 0.85), rgb(255 209 102 / 0) 70%);
+  }
+  /* Turning rays behind the winner of the top prize. */
+  .pd-rays {
+    inset: auto;
+    top: 50%;
+    left: 50%;
+    width: 220vmax;
+    height: 220vmax;
+    margin: -110vmax 0 0 -110vmax;
+    background: repeating-conic-gradient(rgb(255 209 102 / 0.15) 0 9deg, transparent 9deg 18deg);
+    transition: opacity 0.6s;
+  }
+  .is-top-won .pd-rays {
+    opacity: 1;
+  }
+  .pd-top {
+    justify-self: center;
+    margin: 0 0 4px;
+    padding: 2px 16px;
+    font-size: 15px;
+    font-weight: 800;
+    line-height: 1.6;
+    color: var(--on-accent);
+    background: var(--accent);
+    border-radius: 999px;
+  }
+  .is-show .pd-show {
+    justify-content: space-evenly;
+    gap: 10px;
+  }
+  .is-show .pd-ready {
+    margin: 0 auto;
+    color: var(--text);
+  }
+
+  /* Names drifting past while the draw waits, and the winners under the QR code */
+  .pd-wall {
+    display: grid;
+    gap: 6px;
+    min-width: 0;
+    overflow: hidden;
+    font-size: 19px;
+    color: #f5c98d;
+    mask-image: linear-gradient(90deg, transparent, #000 10% 90%, transparent);
+  }
+  .pd-run {
+    display: flex;
+    flex: none;
+    width: max-content;
+    font-weight: 700;
+    line-height: 1.5;
+    white-space: nowrap;
+  }
+  /* The gap is part of each name, so half the line is exactly one copy. Same value as WALL_GAP_EM. */
+  .pd-run-name {
+    padding-right: 1.4em;
+  }
+  .pd-run-name.is-prize {
+    color: #ffd166;
+  }
+
+  /* While names roll, the rest of the screen steps back and only the names are left. */
+  .is-show .pd-picker,
+  .is-show .pd-controls {
+    transition: opacity 0.3s;
+  }
+  .is-show.is-rolling .pd-picker,
+  .is-show.is-rolling .pd-controls {
+    opacity: 0;
+  }
+  .is-show .pd-card {
+    --muted: #7a4a3c;
+    --text-2: #6b2a22;
+    --surface-2: #ffe9bf;
+    background: #fff8e6;
+    border: 2px solid #ffd166;
+  }
+  .is-show .pd-card.is-rolling {
+    background: #3f060d;
+    border-color: #c0705f;
+  }
+  .is-show .pd-card.is-rolling .pd-card-name {
+    color: #ffe2a0;
+  }
+  .is-show.is-top-won .pd-card {
+    background: #ffd166;
+  }
+  .is-show .pd-card .btn.is-armed {
+    background: #fff8e6;
+  }
+  .is-show .pd-stage-error {
+    color: #7a0f1b;
+    background: #fff0dc;
+  }
+  .is-show .seg input:checked + span {
+    color: var(--on-accent);
+    background: #fff3d6;
+  }
+  .is-show .pd-go[aria-disabled='true'] {
+    color: var(--text-2);
+    background: var(--surface-2);
+    border-color: var(--border-strong);
+    opacity: 1;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .pd-beam {
+      animation: pd-sweep 7s ease-in-out infinite alternate;
+    }
+    .pd-beam:nth-of-type(3) {
+      animation-duration: 9s;
+      animation-direction: alternate-reverse;
+    }
+    .pd-bulbs {
+      animation: pd-chase 1.1s steps(2) infinite;
+    }
+    .is-rolling .pd-beam {
+      --swing: 24deg;
+      animation-duration: 1.3s;
+    }
+    .is-won .pd-flash {
+      animation: pd-flash 0.9s ease-out;
+    }
+    .is-top-won .pd-rays {
+      animation: pd-turn 60s linear infinite;
+    }
+    .pd-run {
+      animation: pd-drift 50s linear infinite;
+    }
+    .pd-wall .pd-run:nth-child(even) {
+      animation-direction: reverse;
+    }
+    .is-show .pd-ready {
+      animation: pd-breathe 2.4s ease-in-out infinite;
+    }
+    .is-show.is-rolling .pd-card.is-rolling {
+      animation: pd-breathe 0.6s ease-in-out infinite;
+    }
+    .is-show.is-won .pd-card {
+      animation: pd-glow 1.8s ease-in-out infinite;
+    }
+    .is-show .pd-card.is-set {
+      animation: pd-pop-big 0.6s cubic-bezier(0.2, 1.5, 0.4, 1);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .is-show .pd-picker,
+    .is-show .pd-controls,
+    .pd-rays {
+      transition: none;
+    }
+  }
+  @keyframes pd-sweep {
+    from {
+      transform: rotate(calc(var(--rest) - var(--swing)));
+    }
+    to {
+      transform: rotate(calc(var(--rest) + var(--swing)));
+    }
+  }
+  @keyframes pd-chase {
+    to {
+      background-position-x: 22px;
+    }
+  }
+  @keyframes pd-flash {
+    from {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+    }
+  }
+  @keyframes pd-turn {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  @keyframes pd-drift {
+    to {
+      transform: translateX(-50%);
+    }
+  }
+  @keyframes pd-breathe {
+    50% {
+      transform: scale(1.04);
+    }
+  }
+  @keyframes pd-pop-big {
+    from {
+      transform: scale(0.55);
+    }
+    to {
+      transform: scale(1);
+    }
+  }
+  @keyframes pd-glow {
+    50% {
+      box-shadow: 0 0 0 6px rgb(255 209 102 / 0.28), 0 0 38px 8px rgb(255 209 102 / 0.55);
+    }
+  }
+
   /* ---------- Winner board and the tools under it ---------- */
   .pd-below {
     display: grid;
@@ -1428,8 +2208,94 @@ const s = pickStrings(i18n, locale);
     justify-content: center;
     gap: 8px;
   }
-  .pd-share .hint {
+  .pd-share .hint,
+  .pd-qr-error {
     margin: 0;
+  }
+
+  /* ---------- QR code for the big screen: black on a white card, the winners running along the bottom ---------- */
+  .pd-qr {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    align-content: center;
+    justify-content: center;
+    gap: 3vh 4vw;
+    padding: 3vh 4vw calc(var(--pd-ticker) + 3vh);
+    overflow: auto;
+    color: var(--text);
+    --pd-ticker: max(52px, 11vh);
+  }
+  .pd-qr-code {
+    display: block;
+    flex: none;
+    width: min(80vh, 90vw);
+    height: auto;
+    aspect-ratio: 1;
+    background: #ffffff;
+    border-radius: 1.6vh;
+    image-rendering: pixelated;
+  }
+  /* On a wide screen the words sit beside the code. */
+  @media (min-aspect-ratio: 1/1) {
+    .pd-qr-code {
+      width: min(80vh, 58vw);
+    }
+  }
+  .pd-qr-text {
+    display: grid;
+    flex: 1 1 240px;
+    justify-items: start;
+    gap: 2.4vh;
+    min-width: 0;
+    max-width: 36em;
+  }
+  .pd-qr-title {
+    margin: 0;
+    font-family: var(--display);
+    font-size: clamp(24px, min(7vh, 6vw), 88px);
+    font-weight: 800;
+    line-height: 1.25;
+    color: var(--accent);
+    /* Break after the comma, not in the middle of 「票號」. */
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+  .pd-qr-status {
+    margin: 0;
+    font-size: clamp(18px, min(4vh, 3.4vw), 48px);
+    font-weight: 700;
+    line-height: 1.45;
+    color: var(--text);
+    overflow-wrap: anywhere;
+  }
+  .btn.pd-qr-close {
+    min-height: max(44px, 6vh);
+    padding-inline: max(16px, 2.4vh);
+    font-size: max(16px, 2.4vh);
+    color: var(--text);
+    background: var(--surface-2);
+    border-color: var(--text-2);
+  }
+  .btn.pd-qr-close:hover {
+    background: var(--surface);
+  }
+  .pd-ticker {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: flex;
+    align-items: center;
+    height: var(--pd-ticker);
+    overflow: hidden;
+    font-size: calc(var(--pd-ticker) * 0.42);
+    color: #fff6e0;
+    background: #2c050a;
+    border-top: 2px solid var(--accent);
   }
   .pd-board-head {
     display: flex;
@@ -1615,6 +2481,37 @@ const s = pickStrings(i18n, locale);
   }
   .pd-stage.is-fullscreen .pd-ready {
     font-size: min(6vh, 8vw);
+  }
+  .pd-stage.is-fullscreen .pd-top {
+    font-size: max(15px, 2.8vh);
+  }
+  .pd-stage.is-fullscreen .pd-wall {
+    gap: 0.6vh;
+    font-size: min(4vh, 7vw);
+  }
+  /* A long prize name leaves less room: one row of names on each side then, never half a row. */
+  .pd-stage.is-show.is-fullscreen .pd-show {
+    container-type: size;
+  }
+  @container (max-height: 37vh) {
+    .pd-wall .pd-run:nth-child(2) {
+      display: none;
+    }
+  }
+  /* A phone on its side has no room for them at all. */
+  @container (max-height: 130px) {
+    .pd-wall {
+      display: none;
+    }
+  }
+  .pd-stage.is-fullscreen .pd-bulbs {
+    top: 0.8vh;
+    height: 14px;
+    background-size: 32px 14px;
+  }
+  .pd-stage.is-fullscreen .pd-bulbs.is-low {
+    top: auto;
+    bottom: 0.8vh;
   }
   .pd-stage.is-fullscreen .pd-names {
     --pd-gap: 1.6vh;

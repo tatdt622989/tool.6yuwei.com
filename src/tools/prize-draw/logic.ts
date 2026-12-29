@@ -2,7 +2,8 @@
 // redrawing winners, the exported results and how names are laid out on screen.
 // Randomness is injected for tests; in the browser it comes from crypto.getRandomValues().
 //
-// Link format: <page URL>#won=<base64url(UTF-8 JSON)>. It holds the prizes and their current winners, never
+// Link format: <page URL>#won=<base64url(UTF-8 JSON)>. It holds the prizes (or only those already drawn,
+// for the phone look-up) and their current winners, never
 // the rest of the participant list or who was absent. Everything after # stays in the browser.
 import { MAX_ENTRIES, randomIndex, type RandomSource } from '../random-picker/logic';
 import { cleanLine, fromBase64Url, toBase64Url } from '../scratch-card/logic';
@@ -107,6 +108,8 @@ export interface Session {
   batch: Batch;
   /** The prize the host has selected. */
   current: number;
+  /** Prizes in the order their first winner was drawn. Missing until something is drawn, and in draws saved before it was kept. */
+  drawn?: number[];
 }
 
 export const remainingOf = (prize: Prize): number => prize.quantity - prize.slots.length;
@@ -189,8 +192,9 @@ export function drawWinners(session: Session, prizeIndex: number, count: number,
   if (people.length === 0) return { session, slots: [] };
   const first = prize.slots.length;
   const slots = [...prize.slots, ...people.map((person): Slot => ({ person, absent: [] }))];
+  const order = drawnOrder(session);
   return {
-    session: withPrize(session, prizeIndex, { ...prize, slots }),
+    session: { ...withPrize(session, prizeIndex, { ...prize, slots }), drawn: first > 0 ? order : [...order, prizeIndex] },
     slots: people.map((_, i) => first + i),
   };
 }
@@ -235,6 +239,67 @@ export const cleanQuantity = (value: number): number =>
 export function addBonusPrize(session: Session, name: string, quantity: number): Session {
   const prize: Prize = { name: name.trim(), quantity: cleanQuantity(quantity), bonus: true, slots: [] };
   return { ...session, prizes: [...session.prizes, prize], current: session.prizes.length };
+}
+
+/* ---------- The show on the big screen ---------- */
+
+/** With more winners than this, a first prize is drawn at the usual pace: nobody sits through ten long waits. */
+export const TOP_PRIZE_MAX = 3;
+
+/** The prize the whole party is waiting for: the first on the list, with only a few winners. */
+export function isTopPrize(session: Session, prizeIndex: number): boolean {
+  const prize = session.prizes[prizeIndex];
+  return prizeIndex === 0 && !!prize && !prize.bonus && prize.quantity <= TOP_PRIZE_MAX;
+}
+
+export interface RollPlan {
+  /** How long the names roll before the first one stops, ms. */
+  base: number;
+  /** Time between one winner stopping and the next, ms. */
+  stagger: number;
+  /** How much longer each name stays up just before the stop than at the start, ms. */
+  slowdown: number;
+}
+
+/** The winners of a batch stop one after another, within this long in total. */
+const STAGGER_TOTAL_MS = 1800;
+const STAGGER_MAX_MS = 260;
+
+/** The pace of a draw. The top prize rolls longer, slows down further and stops its winners well apart. */
+export function rollPlan(winners: number, top = false): RollPlan {
+  if (top) return { base: winners === 1 ? 6000 : 4500, stagger: 1100, slowdown: 420 };
+  return {
+    base: winners === 1 ? 2400 : 1800,
+    stagger: Math.min(STAGGER_MAX_MS, STAGGER_TOTAL_MS / Math.max(1, winners)),
+    slowdown: 150,
+  };
+}
+
+/** Space after each name on the wall, em. The stylesheet uses the same value. */
+export const WALL_GAP_EM = 1.4;
+
+/**
+ * Names that drift across the screen while a draw is waiting to start, dealt over `rows` rows. Each row is
+ * at least `minEm` wide, so it can loop without a hole; a short list repeats, starting at a different name
+ * on every row. A long list shows a random part of it.
+ */
+export function wallRows(names: readonly string[], rows: number, minEm: number, random?: RandomSource): string[][] {
+  if (names.length === 0) return [];
+  const pool = sample(names, rows * Math.ceil(minEm / WALL_GAP_EM), random);
+  const wall: string[][] = [];
+  let next = 0;
+  for (let r = 0; r < rows; r++) {
+    // Once the names run out, start the row somewhere else than the row above did.
+    if (next >= pool.length) next = Math.floor((r * pool.length) / rows);
+    const row: string[] = [];
+    for (let width = 0; width < minEm; next++) {
+      const name = pool[next % pool.length];
+      row.push(name);
+      width += estimateEm(name) + WALL_GAP_EM;
+    }
+    wall.push(row);
+  }
+  return wall;
 }
 
 /* ---------- Results ---------- */
@@ -314,15 +379,53 @@ export function sharedResults(session: Session): SharedPrize[] {
   }));
 }
 
+/**
+ * Optional extras a link may carry, both ignored by older pages:
+ * `d` the prizes in the order they were drawn, `t` 1 when every entry on the list is a ticket number.
+ */
+export interface SnapshotExtra {
+  order?: readonly number[];
+  tickets?: boolean;
+}
+
 /** The fragment for some results, without the leading '#': 'won=eyJ2Ijox…'. */
-export function encodeResults(prizes: readonly SharedPrize[]): string {
-  const wire = { v: FORMAT_VERSION, p: prizes.map(({ name, left, winners }) => [name, left, ...winners]) };
+export function encodeResults(prizes: readonly SharedPrize[], extra: SnapshotExtra = {}): string {
+  const wire: { v: number; p: (string | number)[][]; d?: number[]; t?: 1 } = {
+    v: FORMAT_VERSION,
+    p: prizes.map(({ name, left, winners }) => [name, left, ...winners]),
+  };
+  if (extra.order) wire.d = [...extra.order];
+  if (extra.tickets) wire.t = 1;
   return FRAGMENT_KEY + toBase64Url(new TextEncoder().encode(JSON.stringify(wire)));
 }
 
-/** Page URL without query string or fragment + '#won=…', or null when the winners do not fit in a link. */
-export function shareUrl(pageUrl: string, session: Session): string | null {
-  const fragment = encodeResults(sharedResults(session));
+export interface ShareOptions {
+  /** Leave out the prizes nobody has won yet, so the link names only what has been drawn. Default false. */
+  drawnOnly?: boolean;
+  /** Add the draw order and the ticket flag that the phone look-up reads. Default true. */
+  extras?: boolean;
+}
+
+/**
+ * Page URL without query string or fragment + '#won=…', or null when the winners do not fit in a link
+ * (or, with `drawnOnly`, when nobody has won yet).
+ */
+export function shareUrl(pageUrl: string, session: Session, options: ShareOptions = {}): string | null {
+  const { drawnOnly = false, extras = true } = options;
+  let prizes = sharedResults(session);
+  let order = drawnOrder(session);
+  if (drawnOnly) {
+    const kept = prizes.flatMap((prize, i) => (prize.winners.length > 0 ? [i] : []));
+    if (kept.length === 0) return null;
+    // The draw order points into the full list; renumber it for the prizes that stay.
+    const position = new Map(kept.map((index, k) => [index, k]));
+    order = order.flatMap((index) => {
+      const k = position.get(index);
+      return k === undefined ? [] : [k];
+    });
+    prizes = kept.map((index) => prizes[index]);
+  }
+  const fragment = encodeResults(prizes, extras ? { order, tickets: isLookupTicketList(session.participants) } : {});
   if (fragment.length > SHARE_LIMITS.fragment) return null;
   const cut = pageUrl.search(/[?#]/);
   return `${cut < 0 ? pageUrl : pageUrl.slice(0, cut)}#${fragment}`;
@@ -349,6 +452,13 @@ function decodePrize(raw: unknown): SharedPrize | null {
  * at least one winner is 'invalid'; a fragment that is not a result is 'none'.
  */
 export function decodeResults(hash: string): DecodeResult {
+  const result = decodeWire(hash);
+  return result.status === 'ok' ? { status: 'ok', prizes: result.prizes } : result;
+}
+
+type WireResult = { status: 'none' } | { status: 'invalid' } | { status: 'ok'; prizes: SharedPrize[]; wire: Record<string, unknown> };
+
+function decodeWire(hash: string): WireResult {
   const raw = hash.startsWith('#') ? hash.slice(1) : hash;
   if (!raw.startsWith(FRAGMENT_KEY)) return { status: 'none' };
   const bytes = raw.length <= SHARE_LIMITS.fragment ? fromBase64Url(raw.slice(FRAGMENT_KEY.length)) : null;
@@ -367,7 +477,205 @@ export function decodeResults(hash: string): DecodeResult {
     if (!prize) return { status: 'invalid' };
     prizes.push(prize);
   }
-  return prizes.some((prize) => prize.winners.length > 0) ? { status: 'ok', prizes } : { status: 'invalid' };
+  return prizes.some((prize) => prize.winners.length > 0) ? { status: 'ok', prizes, wire } : { status: 'invalid' };
+}
+
+export type SnapshotResult =
+  | { status: 'none' }
+  | { status: 'invalid' }
+  | {
+      status: 'ok';
+      prizes: SharedPrize[];
+      /** Prize positions in the order they were drawn; null for links made before the order was recorded. */
+      order: number[] | null;
+      /** Every entry on the list was a ticket number (in older links: every winner), so look-ups compare numbers exactly. */
+      tickets: boolean;
+    };
+
+/**
+ * Like decodeResults, plus the extras: draw order and whether the list was ticket numbers. A bad extra is ignored.
+ * Links made before the extras have neither. When all their winners are numbers they are read as ticket numbers,
+ * so typing 7 does not find 17. Newer links always carry the draw order, and their own flag decides.
+ */
+export function decodeSnapshot(hash: string): SnapshotResult {
+  const result = decodeWire(hash);
+  if (result.status !== 'ok') return result;
+  const { prizes, wire } = result;
+  const d = wire.d;
+  const order =
+    Array.isArray(d) && isIndexList(d, prizes.length) && new Set(d).size === d.length ? (d as number[]) : null;
+  const older = d === undefined && wire.t === undefined;
+  return { status: 'ok', prizes, order, tickets: wire.t === 1 || (older && isTicketList(prizes.flatMap((prize) => prize.winners))) };
+}
+
+/* ---------- Ticket numbers and the phone look-up ---------- */
+
+/** Most tickets the range filler writes, the same as the longest participant list. */
+export const TICKET_MAX = MAX_ENTRIES;
+
+const DIGITS = /^[0-9]+$/;
+
+/**
+ * A ticket number as compared: full-width digits made plain, spaces around it and leading zeros dropped,
+ * so 「007」「 7 」「７」 are all 「7」. Null when the text is not a number.
+ */
+export function ticketKey(text: string): string | null {
+  const plain = text.normalize('NFKC').trim();
+  if (!DIGITS.test(plain)) return null;
+  return plain.replace(/^0+(?=[0-9])/, '');
+}
+
+/** True when every entry is a ticket number, the only case where look-ups match numbers exactly. */
+export const isTicketList = (entries: readonly string[]): boolean =>
+  entries.length > 0 && entries.every((entry) => ticketKey(entry) !== null);
+
+/**
+ * The first two entries of a ticket list that are the same ticket as the phone look-up compares them:
+ * 「7」 and 「007」, or 「7」 twice when duplicates are kept. The draw would hold them as two people while
+ * the look-up and the winner count see one ticket. Null when there is no such pair or the list has names.
+ */
+export function ticketClash(entries: readonly string[]): [string, string] | null {
+  if (!isTicketList(entries)) return null;
+  const seen = new Map<string, string>();
+  for (const entry of entries) {
+    const key = ticketKey(entry);
+    if (key === null) return null;
+    const first = seen.get(key);
+    if (first !== undefined) return [first.trim(), entry.trim()];
+    seen.set(key, entry);
+  }
+  return null;
+}
+
+/** The phone look-up may match numbers exactly: every entry is a ticket number and no ticket is on the list twice. */
+export const isLookupTicketList = (entries: readonly string[]): boolean => isTicketList(entries) && ticketClash(entries) === null;
+
+export type LookupShare =
+  | { ok: true; url: string }
+  /** 「7」 and 「007」 on the list: no link at all, so no guest's phone can match one ticket by part of another. */
+  | { ok: false; reason: 'clash'; pair: [string, string] }
+  /** Nobody has won yet, or the winners do not fit in a link. */
+  | { ok: false; reason: 'none' };
+
+/**
+ * The link that "Copy link", the chat button and the QR code all share on a page with the phone look-up:
+ * only the prizes already drawn. A list with the same ticket twice can be drawn, but gets no link.
+ */
+export function lookupShare(pageUrl: string, session: Session): LookupShare {
+  const pair = ticketClash(session.participants);
+  if (pair) return { ok: false, reason: 'clash', pair };
+  const url = shareUrl(pageUrl, session, { drawnOnly: true });
+  return url ? { ok: true, url } : { ok: false, reason: 'none' };
+}
+
+export type TicketRangeError = 'invalid' | 'order' | 'tooMany';
+
+export type TicketRange = { ok: true; tickets: string[] } | { ok: false; error: TicketRangeError; count: number };
+
+/** Ticket numbers from `from` to `to`, one per entry. Whole numbers from 0 up; at most TICKET_MAX of them. */
+export function ticketRange(from: number, to: number): TicketRange {
+  if (!Number.isSafeInteger(from) || !Number.isSafeInteger(to) || from < 0 || to < 0) return { ok: false, error: 'invalid', count: 0 };
+  if (from > to) return { ok: false, error: 'order', count: 0 };
+  const count = to - from + 1;
+  if (count > TICKET_MAX) return { ok: false, error: 'tooMany', count };
+  return { ok: true, tickets: Array.from({ length: count }, (_, i) => String(from + i)) };
+}
+
+/**
+ * The prizes that have winners, in the order their first winner was drawn. Prizes drawn before the order was
+ * kept come first, in the order the tool suggests: list prizes from the last up to the first, then bonus prizes.
+ */
+export function drawnOrder(session: Session): number[] {
+  const recorded = (session.drawn ?? []).filter((i) => (session.prizes[i]?.slots.length ?? 0) > 0);
+  const listed: number[] = [];
+  const bonus: number[] = [];
+  session.prizes.forEach((prize, i) => {
+    if (prize.slots.length > 0 && !recorded.includes(i)) (prize.bonus ? bonus : listed).push(i);
+  });
+  return [...listed.reverse(), ...bonus, ...recorded];
+}
+
+/** The short name of a prize for a one-line summary: 「三獎 禮券」 → 「三獎」. */
+export function prizeLabel(name: string): string {
+  const text = name.trim();
+  return text.split(/[\s:：]+/u)[0] || text;
+}
+
+/**
+ * Short names of the prizes that have winners in a link, in draw order: ['三獎', '二獎'].
+ * Two prizes that would share a short name keep their full names.
+ */
+export function snapshotLabels(prizes: readonly SharedPrize[], order: readonly number[] | null = null): string[] {
+  const counts = new Map<string, number>();
+  for (const prize of prizes) counts.set(prizeLabel(prize.name), (counts.get(prizeLabel(prize.name)) ?? 0) + 1);
+  return withWinners(prizes, order).map((i) => {
+    const label = prizeLabel(prizes[i].name);
+    return (counts.get(label) ?? 0) > 1 ? prizes[i].name : label;
+  });
+}
+
+/** Positions of the prizes that have winners, in draw order when known, else in list order. */
+const withWinners = (prizes: readonly SharedPrize[], order: readonly number[] | null): number[] =>
+  (order ?? prizes.map((_, i) => i)).filter((i) => (prizes[i]?.winners.length ?? 0) > 0);
+
+/** A prize in a link, as far as it had been drawn when the link was made. */
+export interface SnapshotPart {
+  /** Short name, as snapshotLabels gives it. */
+  label: string;
+  drawn: number;
+  total: number;
+  /** Every winner of the prize had been drawn. */
+  done: boolean;
+}
+
+/**
+ * The prizes with winners in a link, in draw order, with how many of their winners were out. A prize drawn
+ * one winner at a time can be shared halfway, and a guest must not read that as finished.
+ */
+export function snapshotParts(prizes: readonly SharedPrize[], order: readonly number[] | null = null): SnapshotPart[] {
+  const labels = snapshotLabels(prizes, order);
+  return withWinners(prizes, order).map((i, k) => {
+    const drawn = prizes[i].winners.length;
+    const total = drawn + prizes[i].left;
+    return { label: labels[k], drawn, total, done: drawn >= total };
+  });
+}
+
+/**
+ * Different winners in a link: someone who won two prizes counts once. On a ticket list 「007」 and 「7」
+ * are the same ticket. Two different people who share a name cannot be told apart here; use winnerCount.
+ */
+export function snapshotWinners(prizes: readonly SharedPrize[], tickets = false): number {
+  return new Set(prizes.flatMap((prize) => prize.winners.map((name) => (tickets ? ticketKey(name) : null) ?? name))).size;
+}
+
+/** Different people holding a prize right now; someone who won two prizes counts once. */
+export function winnerCount(session: Session): number {
+  return new Set(session.prizes.flatMap((prize) => prize.slots.map((slot) => slot.person))).size;
+}
+
+/**
+ * Longest look-up link shown as a QR code to scan from the floor, in UTF-8 bytes. 666 bytes is what a
+ * version 20 code (97 × 97 modules) holds in byte mode with level M error correction; longer links need
+ * denser codes that are hard to read off a projector.
+ * Source: https://www.qrcode.com/en/about/version.html (checked 2026-12-21)
+ */
+export const QR_MAX_BYTES = 666;
+
+/** Bytes of the full link as the QR code stores it (UTF-8), per https://encoding.spec.whatwg.org/ */
+export const urlBytes = (url: string): number => new TextEncoder().encode(url).length;
+
+export const fitsQr = (url: string): boolean => urlBytes(url) <= QR_MAX_BYTES;
+
+/**
+ * What a guest's look-up finds. On a ticket list numbers must match exactly, ignoring leading zeros and
+ * spaces (「007」 finds 7 but not 17); otherwise names match by part, as findWins does.
+ */
+export function lookupWins(prizes: readonly SharedPrize[], query: string, tickets: boolean): Win[] {
+  if (!tickets) return findWins(prizes, query);
+  const key = ticketKey(query);
+  if (key === null) return [];
+  return prizes.flatMap((prize) => prize.winners.filter((name) => ticketKey(name) === key).map((name) => ({ name, prize: prize.name })));
 }
 
 const searchKey = (text: string): string => text.normalize('NFKC').toLowerCase().replace(/\s+/g, '');
@@ -384,6 +692,16 @@ export function findWins(prizes: readonly SharedPrize[], query: string): Win[] {
   return prizes.flatMap((prize) =>
     prize.winners.filter((name) => searchKey(name).includes(key)).map((name) => ({ name, prize: prize.name })),
   );
+}
+
+/**
+ * The wins worth celebrating on a guest's phone: the whole name or ticket was typed, not just a part of it,
+ * so typing 「王」 does not congratulate everyone called 王.
+ */
+export function ownWins(prizes: readonly SharedPrize[], query: string, tickets: boolean): Win[] {
+  const key = searchKey(query);
+  const wins = lookupWins(prizes, query, tickets);
+  return tickets ? wins : wins.filter((win) => searchKey(win.name) === key);
 }
 
 /* ---------- Saved state ---------- */
@@ -440,6 +758,7 @@ export function normalizeSession(raw: unknown): Session | null {
   const session: Session = { participants, prizes, noRepeat, batch: isBatch(o.batch) ? o.batch : 'one', current: 0 };
   const current = o.current;
   session.current = isIndexList([current], prizes.length) ? (current as number) : Math.max(0, defaultPrize(session));
+  if (isIndexList(o.drawn, prizes.length) && new Set(o.drawn).size === o.drawn.length) session.drawn = o.drawn;
   return session;
 }
 

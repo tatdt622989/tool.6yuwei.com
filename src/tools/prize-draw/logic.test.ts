@@ -33,7 +33,31 @@ import {
   winnerNames,
   type RandomSource,
   type Session,
+  isTopPrize,
+  rollPlan,
+  wallRows,
+  WALL_GAP_EM,
+  ownWins,
 } from './logic';
+import {
+  decodeSnapshot,
+  drawnOrder,
+  fitsQr,
+  isTicketList,
+  lookupWins,
+  prizeLabel,
+  QR_MAX_BYTES,
+  snapshotLabels,
+  snapshotParts,
+  snapshotWinners,
+  TICKET_MAX,
+  ticketKey,
+  ticketRange,
+  urlBytes,
+  winnerCount,
+} from './logic';
+import { isLookupTicketList, ticketClash } from './logic';
+import { lookupShare } from './logic';
 
 /** Repeatable generator (mulberry32) so statistical tests cannot flake. */
 function seeded(seed: number): RandomSource {
@@ -638,5 +662,409 @@ describe('share link', () => {
     expect(findWins(prizes, '王').map((win) => win.prize)).toEqual(['頭獎', '普獎']);
     expect(findWins(prizes, '李大同')).toEqual([]);
     expect(findWins(prizes, '  ')).toEqual([]);
+  });
+});
+
+describe('ticket range', () => {
+  it('fills 1 to 300 as 300 entries in order', () => {
+    const range = ticketRange(1, 300);
+    if (!range.ok) throw new Error(range.error);
+    expect(range.tickets).toHaveLength(300);
+    expect(range.tickets[0]).toBe('1');
+    expect(range.tickets[299]).toBe('300');
+    expect(range.tickets).toEqual(Array.from({ length: 300 }, (_, i) => String(i + 1)));
+    expect(ticketRange(5, 5)).toEqual({ ok: true, tickets: ['5'] });
+  });
+
+  it('refuses a start after the end, more than 10,000 tickets, and anything that is not a whole number', () => {
+    expect(ticketRange(300, 1)).toEqual({ ok: false, error: 'order', count: 0 });
+    expect(TICKET_MAX).toBe(10_000);
+    expect(ticketRange(1, 10_001)).toEqual({ ok: false, error: 'tooMany', count: 10_001 });
+    const most = ticketRange(1, 10_000);
+    expect(most.ok && most.tickets.length).toBe(10_000);
+    for (const [from, to] of [[Number.NaN, 300], [1, Number.NaN], [1.5, 300], [-1, 300], [1, Infinity]]) {
+      expect(ticketRange(from, to), `${from}–${to}`).toEqual({ ok: false, error: 'invalid', count: 0 });
+    }
+  });
+});
+
+describe('phone look-up', () => {
+  const PAGE = 'https://tool.6yuwei.com/prize-draw/';
+  const hashOf = (url: string) => url.slice(url.indexOf('#'));
+  const TICKETS = Array.from({ length: 300 }, (_, i) => String(i + 1));
+  const encode = (data: unknown) => `#won=${Buffer.from(JSON.stringify(data)).toString('base64url')}`;
+
+  /** Tickets 1–300; 三獎 drawn first, then 二獎, the way the tool runs a draw. */
+  function party(): Session {
+    let session = startSession(TICKETS, parsePrizes('二獎 氣炸鍋 x5\n三獎 禮券 x20'), true);
+    expect(defaultPrize(session)).toBe(1);
+    session = drawWinners(session, 1, 20, seeded(21)).session;
+    return drawWinners(session, 0, 5, seeded(22)).session;
+  }
+
+  function snapshot(url: string) {
+    const result = decodeSnapshot(hashOf(url));
+    if (result.status !== 'ok') throw new Error(result.status);
+    return result;
+  }
+
+  it('after 三獎 and 二獎 the link fits a QR code and says what it can answer', () => {
+    const session = party();
+    const url = shareUrl(PAGE, session)!;
+    expect(fitsQr(url)).toBe(true);
+    const snap = snapshot(url);
+    expect(snap.tickets).toBe(true);
+    expect(snapshotLabels(snap.prizes, snap.order)).toEqual(['三獎', '二獎']);
+    expect(snapshotWinners(snap.prizes)).toBe(25);
+    const third = winnerNames(session, session.prizes[1])[0];
+    expect(lookupWins(snap.prizes, third, true)).toEqual([{ name: third, prize: '三獎 禮券' }]);
+    const loser = TICKETS.find((ticket) => !snap.prizes.some((prize) => prize.winners.includes(ticket)))!;
+    expect(lookupWins(snap.prizes, loser, true)).toEqual([]);
+  });
+
+  it('a later round gives a new link; the old one still does not know the new winner', () => {
+    const before = party();
+    const oldUrl = shareUrl(PAGE, before)!;
+    let session = addBonusPrize(before, '一獎 手機', 1);
+    session = drawWinners(session, 2, 1, seeded(23)).session;
+    const newUrl = shareUrl(PAGE, session)!;
+    expect(newUrl).not.toBe(oldUrl);
+    expect(fitsQr(newUrl)).toBe(true);
+    const latest = snapshot(newUrl);
+    expect(snapshotLabels(latest.prizes, latest.order)).toEqual(['三獎', '二獎', '一獎']);
+    expect(snapshotWinners(latest.prizes)).toBe(26);
+    const first = winnerNames(session, session.prizes[2])[0];
+    expect(lookupWins(latest.prizes, first, true)).toEqual([{ name: first, prize: '一獎 手機' }]);
+    const old = snapshot(oldUrl);
+    expect(lookupWins(old.prizes, first, true)).toEqual([]);
+    expect(snapshotLabels(old.prizes, old.order)).toEqual(['三獎', '二獎']);
+  });
+
+  it('matches ticket numbers exactly, ignoring leading zeros, spaces and full-width digits', () => {
+    const prizes = [{ name: '三獎 禮券', left: 0, winners: ['7', '17', '70'] }];
+    const seven = [{ name: '7', prize: '三獎 禮券' }];
+    expect(lookupWins(prizes, '007', true)).toEqual(seven);
+    expect(lookupWins(prizes, ' 7 ', true)).toEqual(seven);
+    expect(lookupWins(prizes, '７', true)).toEqual(seven);
+    expect(lookupWins(prizes, '1', true)).toEqual([]);
+    expect(lookupWins(prizes, 'abc', true)).toEqual([]);
+    expect(lookupWins(prizes, '  ', true)).toEqual([]);
+    expect(ticketKey('007')).toBe('7');
+    expect(ticketKey('000')).toBe('0');
+    expect(ticketKey(' 12 ')).toBe('12');
+    expect(ticketKey('A12')).toBeNull();
+    expect(ticketKey('')).toBeNull();
+  });
+
+  it('a list with any name on it is not a ticket list, and names still match as before', () => {
+    expect(isTicketList(['1', '002', ' 3 '])).toBe(true);
+    expect(isTicketList(['1', '王小明'])).toBe(false);
+    expect(isTicketList([])).toBe(false);
+    const session = drawWinners(startSession(['1', '王小明'], [{ name: '頭獎', quantity: 2 }], true), 0, 2, seeded(24)).session;
+    const snap = snapshot(shareUrl(PAGE, session)!);
+    expect(snap.tickets).toBe(false);
+    expect(lookupWins(snap.prizes, '王小明', snap.tickets)).toEqual([{ name: '王小明', prize: '頭獎' }]);
+    expect(lookupWins(snap.prizes, '小明', snap.tickets)).toEqual([{ name: '王小明', prize: '頭獎' }]);
+  });
+
+  it('orders prizes as drawn: list prizes from the last one up, then bonus prizes', () => {
+    let session = startSession(TICKETS, parsePrizes('一獎 手機 x1\n二獎 氣炸鍋 x2\n三獎 禮券 x3'), true);
+    expect(drawnOrder(session)).toEqual([]);
+    session = drawWinners(session, 2, 3, seeded(25)).session;
+    session = drawWinners(session, 1, 2, seeded(26)).session;
+    expect(drawnOrder(session)).toEqual([2, 1]);
+    session = drawWinners(addBonusPrize(session, '加碼 現金', 1), 3, 1, seeded(27)).session;
+    expect(drawnOrder(session)).toEqual([2, 1, 3]);
+  });
+
+  it('keeps the real order when the host picks the prizes, and through a saved draw, a redraw and the link', () => {
+    let session = startSession(TICKETS, parsePrizes('一獎 手機 x1\n二獎 氣炸鍋 x2\n三獎 禮券 x3'), true);
+    session = drawWinners(session, 1, 1, seeded(41)).session;
+    session = drawWinners(addBonusPrize(session, '加碼 現金', 1), 3, 1, seeded(42)).session;
+    session = drawWinners(session, 2, 3, seeded(43)).session;
+    // The rest of 二獎, and a redraw: neither moves a prize.
+    session = drawWinners(session, 1, 1, seeded(44)).session;
+    session = redrawSlot(session, 3, 0, seeded(45))!.session;
+    expect(drawnOrder(session)).toEqual([1, 3, 2]);
+    const saved = normalizeSession(JSON.parse(JSON.stringify(session)))!;
+    expect(drawnOrder(saved)).toEqual([1, 3, 2]);
+    // 一獎 has no winner yet and stays out of the link.
+    const snap = snapshot(shareUrl(PAGE, saved, { drawnOnly: true })!);
+    expect(snapshotLabels(snap.prizes, snap.order)).toEqual(['二獎', '加碼', '三獎']);
+    expect(drawnOrder(drawWinners(saved, 0, 1, seeded(46)).session)).toEqual([1, 3, 2, 0]);
+  });
+
+  it('goes on from a draw saved without the order, and drops an order that makes no sense', () => {
+    let session = startSession(TICKETS, parsePrizes('一獎 手機 x1\n二獎 氣炸鍋 x2\n三獎 禮券 x3\n四獎 毛巾 x1'), true);
+    session = drawWinners(session, 3, 1, seeded(47)).session;
+    session = drawWinners(session, 2, 3, seeded(48)).session;
+    const older = normalizeSession({ ...session, drawn: undefined })!;
+    expect(older.drawn).toBeUndefined();
+    expect(drawnOrder(drawWinners(older, 0, 1, seeded(49)).session)).toEqual([3, 2, 0]);
+    for (const drawn of [[2, 2], [9], 'x', [-1]]) expect(normalizeSession({ ...session, drawn })!.drawn).toBeUndefined();
+  });
+
+  it('labels prizes by their first word, and keeps full names when two would clash', () => {
+    expect(prizeLabel('三獎 禮券')).toBe('三獎');
+    expect(prizeLabel('頭獎：現金一萬')).toBe('頭獎');
+    expect(prizeLabel(' Switch ')).toBe('Switch');
+    const prizes = [
+      { name: '普獎 禮券', left: 0, winners: ['1'] },
+      { name: '普獎 保溫杯', left: 0, winners: ['2'] },
+      { name: '頭獎 機車', left: 1, winners: [] },
+    ];
+    expect(snapshotLabels(prizes, [1, 0])).toEqual(['普獎 保溫杯', '普獎 禮券']);
+    expect(snapshotLabels(prizes)).toEqual(['普獎 禮券', '普獎 保溫杯']);
+  });
+
+  it('opens older links without the extras, and ignores extras that do not make sense', () => {
+    const prizes = [{ name: '頭獎', left: 0, winners: ['7'] }];
+    expect(decodeSnapshot(encode({ v: 1, p: [['頭獎', 0, '7']] }))).toEqual({ status: 'ok', prizes, order: null, tickets: true });
+    expect(decodeSnapshot(encode({ v: 1, p: [['頭獎', 0, '7']], d: [3], t: 'yes' }))).toEqual({ status: 'ok', prizes, order: null, tickets: false });
+    expect(decodeSnapshot(encode({ v: 1, p: [['頭獎', 0, '7'], ['二獎', 0, '8']], d: [0, 0], t: 1 }))).toMatchObject({ order: null, tickets: true });
+    expect(decodeSnapshot('#faq')).toEqual({ status: 'none' });
+    expect(decodeSnapshot('#won=abcd')).toEqual({ status: 'invalid' });
+  });
+
+  it('draws a QR code only up to 666 bytes: about 60 three-digit tickets or 30 three-character names', () => {
+    expect(QR_MAX_BYTES).toBe(666);
+    expect(urlBytes('https://例.tw/')).toBe(15);
+    const range = ticketRange(100, 399);
+    if (!range.ok) throw new Error(range.error);
+    const tickets = (count: number) => {
+      let session = startSession(range.tickets, parsePrizes(`二獎 氣炸鍋 x10\n三獎 禮券 x${count - 10}`), true);
+      session = drawWinners(session, 1, count - 10, seeded(28)).session;
+      session = drawWinners(session, 0, 10, seeded(29)).session;
+      return shareUrl(PAGE, session)!;
+    };
+    expect(fitsQr(tickets(60))).toBe(true);
+    expect(fitsQr(tickets(70))).toBe(false);
+    const names = (count: number) => {
+      const people = Array.from({ length: count }, (_, i) => `王${String.fromCodePoint(0x4e00 + i)}明`);
+      return shareUrl(PAGE, drawWinners(startSession(people, [{ name: '普獎 禮券', quantity: count }], true), 0, count, seeded(30)).session)!;
+    };
+    expect(fitsQr(names(30))).toBe(true);
+    expect(fitsQr(names(40))).toBe(false);
+  });
+});
+
+describe('phone look-up: what a link promises', () => {
+  const PAGE = 'https://tool.6yuwei.com/prize-draw/';
+  const hashOf = (url: string) => url.slice(url.indexOf('#'));
+  const TICKETS = Array.from({ length: 300 }, (_, i) => String(i + 1));
+
+  function snapshot(url: string | null) {
+    const result = decodeSnapshot(hashOf(url!));
+    if (result.status !== 'ok') throw new Error(result.status);
+    return result;
+  }
+
+  it('with drawnOnly, prizes nobody has won stay out of the link, and the draw order is renumbered', () => {
+    let session = startSession(TICKETS, parsePrizes('一獎 手機 x1\n二獎 氣炸鍋 x5\n三獎 禮券 x20'), true);
+    expect(shareUrl(PAGE, session, { drawnOnly: true })).toBeNull();
+    session = drawWinners(session, 2, 20, seeded(31)).session;
+    const url = shareUrl(PAGE, session, { drawnOnly: true })!;
+    const text = Buffer.from(hashOf(url).slice('#won='.length), 'base64url').toString();
+    expect(text).not.toContain('手機');
+    expect(text).not.toContain('氣炸鍋');
+    expect(urlBytes(url)).toBeLessThan(urlBytes(shareUrl(PAGE, session)!));
+    expect(snapshot(url).prizes.map((prize) => prize.name)).toEqual(['三獎 禮券']);
+
+    session = drawWinners(session, 1, 5, seeded(32)).session;
+    const later = snapshot(shareUrl(PAGE, session, { drawnOnly: true }));
+    expect(later.prizes.map((prize) => prize.name)).toEqual(['二獎 氣炸鍋', '三獎 禮券']);
+    expect(later.order).toEqual([1, 0]);
+    expect(later.tickets).toBe(true);
+    expect(snapshotLabels(later.prizes, later.order)).toEqual(['三獎', '二獎']);
+    expect(snapshotWinners(later.prizes, later.tickets)).toBe(25);
+  });
+
+  it('an older link whose winners are all numbers compares whole numbers: 7 does not find 17', () => {
+    const session = drawWinners(startSession(['17', '8'], [{ name: '頭獎', quantity: 2 }], true), 0, 2, seeded(33)).session;
+    const url = shareUrl(PAGE, session, { extras: false })!;
+    expect(hashOf(url)).toBe(`#${encodeResults(sharedResults(session))}`);
+    const snap = snapshot(url);
+    expect(snap.order).toBeNull();
+    expect(snap.tickets).toBe(true);
+    expect(lookupWins(snap.prizes, '7', snap.tickets)).toEqual([]);
+    expect(lookupWins(snap.prizes, '017', snap.tickets)).toEqual([{ name: '17', prize: '頭獎' }]);
+  });
+
+  it('an older link with a name among the winners still matches by part', () => {
+    const session = drawWinners(startSession(['17', '王小明'], [{ name: '頭獎', quantity: 2 }], true), 0, 2, seeded(33)).session;
+    const snap = snapshot(shareUrl(PAGE, session, { extras: false }));
+    expect(snap.tickets).toBe(false);
+    expect(lookupWins(snap.prizes, '小明', snap.tickets)).toEqual([{ name: '王小明', prize: '頭獎' }]);
+  });
+
+  it('a newer link from a list with names keeps matching by part, even when only numbers have won', () => {
+    const session = startSession(['17', '王小明'], [{ name: '頭獎', quantity: 1 }], true);
+    const won = { ...session, prizes: [{ ...session.prizes[0], slots: [{ person: 0, absent: [] }] }] };
+    const snap = snapshot(shareUrl(PAGE, won, { drawnOnly: true }));
+    expect(snap.tickets).toBe(false);
+    expect(lookupWins(snap.prizes, '7', snap.tickets)).toEqual([{ name: '17', prize: '頭獎' }]);
+  });
+
+  it('a prize drawn one winner at a time is marked as partly drawn, not finished', () => {
+    let session = startSession(TICKETS, parsePrizes('二獎 氣炸鍋 x5\n三獎 禮券 x20'), true);
+    session = drawWinners(session, 1, 1, seeded(34)).session;
+    const half = snapshot(shareUrl(PAGE, session, { drawnOnly: true }));
+    expect(snapshotParts(half.prizes, half.order)).toEqual([{ label: '三獎', drawn: 1, total: 20, done: false }]);
+
+    session = drawWinners(session, 1, 19, seeded(35)).session;
+    session = drawWinners(session, 0, 2, seeded(36)).session;
+    const mixed = snapshot(shareUrl(PAGE, session, { drawnOnly: true }));
+    expect(snapshotParts(mixed.prizes, mixed.order)).toEqual([
+      { label: '三獎', drawn: 20, total: 20, done: true },
+      { label: '二獎', drawn: 2, total: 5, done: false },
+    ]);
+
+    session = drawWinners(session, 0, 3, seeded(37)).session;
+    const whole = snapshot(shareUrl(PAGE, session, { drawnOnly: true }));
+    expect(snapshotParts(whole.prizes, whole.order).every((part) => part.done)).toBe(true);
+    expect(winnerCount(session)).toBe(25);
+  });
+
+  it('someone who wins two prizes counts as one winner', () => {
+    let session = startSession(['王小明'], parsePrizes('二獎 氣炸鍋 x1\n三獎 禮券 x1'), false);
+    session = drawWinners(session, 1, 1, seeded(38)).session;
+    session = drawWinners(session, 0, 1, seeded(39)).session;
+    expect(progress(session).done).toBe(2);
+    expect(winnerCount(session)).toBe(1);
+    const snap = snapshot(shareUrl(PAGE, session, { drawnOnly: true }));
+    expect(snapshotWinners(snap.prizes, snap.tickets)).toBe(1);
+    expect(lookupWins(snap.prizes, '王小明', snap.tickets).map((win) => win.prize)).toEqual(['二獎 氣炸鍋', '三獎 禮券']);
+  });
+
+  it('counts 「007」 and 「7」 as one ticket only on a ticket list', () => {
+    const prizes = [
+      { name: '三獎', left: 0, winners: ['7'] },
+      { name: '二獎', left: 0, winners: ['007'] },
+    ];
+    expect(snapshotWinners(prizes, true)).toBe(1);
+    expect(snapshotWinners(prizes, false)).toBe(2);
+  });
+});
+
+describe('phone look-up: the same ticket written twice', () => {
+  const PAGE = 'https://tool.6yuwei.com/prize-draw/';
+
+  it('finds 「7」 and 「007」 on a ticket list, whatever the other entries are', () => {
+    expect(ticketClash(['7', '8', '007'])).toEqual(['7', '007']);
+    expect(ticketClash(['007', '7'])).toEqual(['007', '7']);
+    expect(ticketClash(['７', '7'])).toEqual(['７', '7']);
+    expect(ticketClash(['0', '000'])).toEqual(['0', '000']);
+    // Kept when duplicates are not removed: still one ticket on a guest's phone.
+    expect(ticketClash(['7', '7'])).toEqual(['7', '7']);
+  });
+
+  it('leaves alone a list of different tickets, and any list with a name on it', () => {
+    expect(ticketClash(Array.from({ length: 300 }, (_, i) => String(i + 1)))).toBeNull();
+    expect(ticketClash(['7', '17', '70', '0'])).toBeNull();
+    expect(ticketClash(['7', '王小明', '007'])).toBeNull();
+    expect(ticketClash([])).toBeNull();
+    expect(isLookupTicketList(['1', '002', '3'])).toBe(true);
+    expect(isLookupTicketList(['7', '007'])).toBe(false);
+    expect(isLookupTicketList(['7', '王小明'])).toBe(false);
+  });
+
+  it('a link from a list with 「7」 and 「007」 does not claim exact ticket matching', () => {
+    const session = drawWinners(startSession(['7', '007', '8'], [{ name: '頭獎', quantity: 2 }], true), 0, 2, seeded(40)).session;
+    const url = shareUrl(PAGE, session, { drawnOnly: true })!;
+    const snap = decodeSnapshot(url.slice(url.indexOf('#')));
+    expect(snap).toMatchObject({ status: 'ok', tickets: false });
+  });
+});
+
+describe('phone look-up: no link at all for a list with the same ticket twice', () => {
+  it('the draw itself still runs with 「7」 on the list twice', () => {
+    const people = ['7', '7', '8'];
+    const prizes = [{ name: '頭獎', quantity: 3 }];
+    expect(checkSetup(people.length, prizes, true)).toBeNull();
+    expect(drawWinners(startSession(people, prizes, true), 0, 3, seeded(50)).slots).toHaveLength(3);
+  });
+
+  const PAGE = 'https://tool.6yuwei.com/prize-draw/';
+  const onlyWinner = (people: string[], winner: string) => {
+    const session = startSession(people, [{ name: '頭獎', quantity: 1 }], true);
+    return { ...session, prizes: [{ ...session.prizes[0], slots: [{ person: people.indexOf(winner), absent: [] }] }] };
+  };
+
+  it('7, 007 and 17 with only 17 winning: no link to copy, send or show, so 7 cannot read as a win', () => {
+    const session = onlyWinner(['7', '007', '17'], '17');
+    expect(lookupShare(PAGE, session)).toEqual({ ok: false, reason: 'clash', pair: ['7', '007'] });
+  });
+
+  it('gives the same link as shareUrl with drawnOnly when the tickets are all different', () => {
+    const session = onlyWinner(['7', '17', '8'], '17');
+    const result = lookupShare(PAGE, session);
+    expect(result).toEqual({ ok: true, url: shareUrl(PAGE, session, { drawnOnly: true }) });
+    if (!result.ok) throw new Error('expected a link');
+    const snap = decodeSnapshot(result.url.slice(result.url.indexOf('#')));
+    if (snap.status !== 'ok') throw new Error('expected a snapshot');
+    expect(snap.tickets).toBe(true);
+    expect(lookupWins(snap.prizes, '7', snap.tickets)).toEqual([]);
+    expect(lookupWins(snap.prizes, '017', snap.tickets)).toEqual([{ name: '17', prize: '頭獎' }]);
+  });
+
+  it('a list with names keeps its link, matched by part as before', () => {
+    const session = onlyWinner(['7', '王小明', '007'], '王小明');
+    const result = lookupShare(PAGE, session);
+    expect(result.ok).toBe(true);
+  });
+
+  it('nothing drawn yet: no link, and not reported as a clash', () => {
+    const session = startSession(['1', '2'], [{ name: '頭獎', quantity: 1 }], true);
+    expect(lookupShare(PAGE, session)).toEqual({ ok: false, reason: 'none' });
+  });
+});
+
+describe('the show on the big screen', () => {
+  const session = startSession(['1', '2', '3', '4', '5'], parsePrizes('一獎 手機 x1\n二獎 氣炸鍋 x2'), true);
+
+  it('treats only the first prize on the list, with at most three winners, as the top prize', () => {
+    expect(isTopPrize(session, 0)).toBe(true);
+    expect(isTopPrize(session, 1)).toBe(false);
+    expect(isTopPrize(session, 9)).toBe(false);
+    expect(isTopPrize(startSession(['1'], [{ name: '頭獎', quantity: 3 }], true), 0)).toBe(true);
+    expect(isTopPrize(startSession(['1'], [{ name: '普獎', quantity: 4 }], true), 0)).toBe(false);
+    expect(isTopPrize(addBonusPrize(session, '加碼', 1), 2)).toBe(false);
+  });
+
+  it('keeps the usual pace for other prizes and holds the top prize longer', () => {
+    expect(rollPlan(1)).toEqual({ base: 2400, stagger: 260, slowdown: 150 });
+    expect(rollPlan(20)).toEqual({ base: 1800, stagger: 90, slowdown: 150 });
+    expect(rollPlan(1, true)).toEqual({ base: 6000, stagger: 1100, slowdown: 420 });
+    expect(rollPlan(3, true)).toEqual({ base: 4500, stagger: 1100, slowdown: 420 });
+  });
+
+  it('fills every row of drifting names, wide enough to loop, with people on the list only', () => {
+    const width = (row: string[]) => row.reduce((sum, name) => sum + estimateEm(name) + WALL_GAP_EM, 0);
+    const tickets = Array.from({ length: 300 }, (_, i) => String(i + 1));
+    const wall = wallRows(tickets, 4, 64, seeded(50));
+    expect(wall).toHaveLength(4);
+    for (const row of wall) expect(width(row)).toBeGreaterThanOrEqual(64);
+    // Plenty of tickets: nobody is on the wall twice.
+    expect(new Set(wall.flat()).size).toBe(wall.flat().length);
+    expect(wall.flat().every((name) => tickets.includes(name))).toBe(true);
+  });
+
+  it('repeats a short list, and shows nothing when nobody is left', () => {
+    const wall = wallRows(['王小明', '李小華'], 4, 64, seeded(51));
+    expect(wall).toHaveLength(4);
+    expect(new Set(wall.flat())).toEqual(new Set(['王小明', '李小華']));
+    expect(wallRows(['7'], 2, 10, seeded(52)).every((row) => row.length > 1)).toBe(true);
+    expect(wallRows([], 4, 64)).toEqual([]);
+  });
+
+  it('celebrates a whole name or ticket, not a part of one', () => {
+    const prizes = [{ name: '三獎 禮券', left: 0, winners: ['王小明', 'Amy Lin'] }];
+    expect(ownWins(prizes, '王', false)).toEqual([]);
+    expect(ownWins(prizes, ' 王小明 ', false)).toEqual([{ name: '王小明', prize: '三獎 禮券' }]);
+    expect(ownWins(prizes, 'amylin', false)).toEqual([{ name: 'Amy Lin', prize: '三獎 禮券' }]);
+    expect(ownWins(prizes, '', false)).toEqual([]);
+    const tickets = [{ name: '三獎 禮券', left: 0, winners: ['7', '17'] }];
+    expect(ownWins(tickets, '007', true)).toEqual([{ name: '7', prize: '三獎 禮券' }]);
+    expect(ownWins(tickets, '1', true)).toEqual([]);
   });
 });

@@ -1,9 +1,26 @@
 import { defineToolI18n } from '../../i18n/tool';
 import type { PluralForms } from '../../i18n/format';
 import type { SplitMode } from '../random-picker/logic';
-import type { SetupError } from './logic';
+import type { SetupError, TicketRangeError } from './logic';
 
 export interface Strings {
+  /** Fills the list with numbered tickets; only on pages that offer it. */
+  tickets?: {
+    fromLabel: string;
+    toLabel: string;
+    fill: string;
+  };
+  /** Big-screen QR code that guests scan to look up their win; only on pages that offer it. */
+  qr?: {
+    open: string;
+    close: string;
+    aria: string;
+  };
+  /** Banquet stage with lights, drifting names and a longer top prize; only on pages that offer it. */
+  show?: {
+    /** Tag above the name of the top prize. */
+    top: string;
+  };
   peopleLabel: string;
   peoplePlaceholder: string;
   sample: string;
@@ -106,6 +123,47 @@ export interface Strings {
     csvWon: string;
     csvAbsent: string;
     csvName: string;
+    /** Ticket range errors: {max} tickets at most, {count} in the range asked for. */
+    ticketErrors?: Record<TicketRangeError, string>;
+    /** The banquet stage; see `show` above. */
+    show?: {
+      topRolling: string;
+      /** A guest's phone after a win, meant to be held up: headline, the ticket ({name}) and what to do. */
+      winHead: string;
+      winTicket: string;
+      winShow: string;
+    };
+    /** The QR code on the big screen and the look-up on a guest's phone. */
+    lookup?: {
+      titleTickets: string;
+      titleNames: string;
+      /** {prizes} short prize names, {n} winners. */
+      status: string;
+      tooLong: string;
+      failed: string;
+      ticketLabel: string;
+      ticketPlaceholder: string;
+      /** {name} {prize} */
+      ticketFound: string;
+      /** {name} the ticket number as compared. */
+      ticketNotFound: string;
+      ticketInvalid: string;
+      /** {prizes} short names of the prizes in the link, every one fully drawn. */
+      snapshotNote: string;
+      /** {prizes} the prizes in the link when at least one was only partly drawn, each as partDone or partDrawn. */
+      snapshotNotePartial: string;
+      /** In the status line, a prize only partly drawn: {prize} {drawn} {total} */
+      partLabel: string;
+      /** In snapshotNotePartial: {prize} */
+      partDone: string;
+      /** In snapshotNotePartial: {prize} {drawn} {total} */
+      partDrawn: string;
+      labelSeparator: string;
+      /** Note under the list, the draw can still start: {a} and {b} are two entries that are the same ticket, as typed. */
+      ticketClash: string;
+      /** Same, for a draw already under way, instead of the look-up link and QR code: {a} {b} */
+      ticketClashQr: string;
+    };
   };
 }
 
@@ -145,6 +203,19 @@ export default defineToolI18n<Strings>({
     guestNote: '這份名單來自傳連結給你的人，領獎請以主辦人的公告為準。',
     makeOwn: '我也要辦抽獎',
     linkError: '這個連結不完整，看不到中獎名單。請對方再傳一次。',
+    tickets: {
+      fromLabel: '起號',
+      toLabel: '迄號',
+      fill: '填入票號',
+    },
+    qr: {
+      open: '投影手機查獎',
+      close: '關閉',
+      aria: '查獎連結的 QR Code',
+    },
+    show: {
+      top: '最大獎',
+    },
     client: {
       chat: 'line',
       shareMessage: '抽獎結果出來了！點開查你有沒有中獎：\n{url}',
@@ -202,6 +273,37 @@ export default defineToolI18n<Strings>({
       csvWon: '中獎',
       csvAbsent: '不在場（已重抽）',
       csvName: '抽獎結果.csv',
+      ticketErrors: {
+        invalid: '起號和迄號請填 0 以上的整數。',
+        order: '起號不能大於迄號。',
+        tooMany: '一次最多 {max} 張，這個範圍有 {count} 張。',
+      },
+      show: {
+        topRolling: '最大獎要揭曉了…',
+        winHead: '中獎了！',
+        winTicket: '票號 {name}',
+        winShow: '把手機舉高，讓大家看到你',
+      },
+      lookup: {
+        titleTickets: '手機掃碼，輸入票號查獎',
+        titleNames: '手機掃碼，輸入名字查獎',
+        status: '目前可查：{prizes}，共 {n} 位',
+        tooLong: '得獎人數太多，QR Code 不好掃，請改用『傳中獎名單到 LINE』',
+        failed: 'QR Code 沒有產生出來，請改用「複製連結」。',
+        ticketLabel: '輸入票號，查你有沒有中獎',
+        ticketPlaceholder: '例如 7',
+        ticketFound: '恭喜！票號 {name} 抽中「{prize}」',
+        ticketNotFound: '票號 {name} 沒有中獎。',
+        ticketInvalid: '票號只有數字，例如 7。',
+        snapshotNote: '這是{prizes}抽完時的結果，之後抽的獎項請重新掃碼',
+        snapshotNotePartial: '這是{prizes}時的結果，還沒抽的名額和之後的獎項請重新掃碼',
+        partLabel: '{prize}（已抽 {drawn}／{total} 位）',
+        partDone: '{prize}抽完',
+        partDrawn: '{prize}抽出 {drawn}／{total} 位',
+        labelSeparator: '、',
+        ticketClash: '名單裡的「{a}」和「{b}」是同一張票號，手機查獎會分不出是誰。可以照常抽獎，但不會有查獎連結和 QR Code。要讓來賓用手機查，請只留一個。',
+        ticketClashQr: '名單裡的「{a}」和「{b}」是同一張票號，手機查獎會分不出是誰，所以不產生查獎連結和 QR Code。請改用「複製結果」公布中獎名單。',
+      },
     },
   },
   en: {
