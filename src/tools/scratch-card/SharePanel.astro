@@ -52,6 +52,15 @@ const s = pickStrings(i18n, locale);
     flex-wrap: wrap;
     gap: 8px;
   }
+  /* Copied: dark green with white text, never green on the button's coral. */
+  .sc-share .btn.primary.is-done {
+    color: var(--on-accent);
+    background: color-mix(in oklab, var(--success) 82%, black);
+    border-color: transparent;
+  }
+  .sc-share .btn.primary .is-done {
+    color: inherit;
+  }
   .sc-share-actions .btn.is-disabled {
     opacity: 0.5;
     pointer-events: none;

@@ -47,7 +47,7 @@ const coverIcons: Partial<Record<(typeof COVERS)[number], string>> = { hearts: '
 
   <div class="field" id="sc-prizes-field" hidden>
     <label for="sc-prizes">{s.prizesLabel}</label>
-    <textarea id="sc-prizes" rows="5" maxlength={(LIMITS.prize + 1) * (LIMITS.prizes + 4)} placeholder={s.prizesPlaceholder}></textarea>
+    <textarea id="sc-prizes" rows="5" aria-describedby="sc-prizes-count" maxlength={LIMITS.prizesText} placeholder={s.prizesPlaceholder}></textarea>
     <span class="hint sc-count" id="sc-prizes-count"></span>
     <label class="sc-check"><input type="checkbox" id="sc-unique" /> {s.uniqueLabel}</label>
     <p class="sc-note"><Icon name="Dices" size={18} class="sc-note-icon" /><span id="sc-prize-note">{s.client.prizeNote}</span></p>
@@ -132,7 +132,8 @@ const coverIcons: Partial<Record<(typeof COVERS)[number], string>> = { hearts: '
     font-variant-numeric: tabular-nums;
   }
   .sc-count.is-warn {
-    color: var(--warning);
+    font-weight: 600;
+    color: color-mix(in oklab, var(--warning) 80%, black);
     justify-self: start;
   }
   .sc-check {

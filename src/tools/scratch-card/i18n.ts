@@ -106,6 +106,12 @@ export interface Strings {
     soldOut: string;
     /** {max} = ticket limit. */
     errorTickets: string;
+    /** "No repeats": every line has the number 0. */
+    errorNoTickets: string;
+    /** "No repeats" with one line left to draw, whatever its number of cards. */
+    errorOnePrize: string;
+    /** Results over the {max} character limit; {lines} = their line numbers, plural by how many there are. */
+    prizesLong: PluralForms;
     /** {n} tickets in all. */
     ticketsCount: PluralForms;
     /** Printed on the scratch layer. */
@@ -181,6 +187,9 @@ export default defineToolI18n<Strings>({
       offline: '連不上伺服器，卡片打不開。請檢查網路，再重新整理一次。',
       soldOut: '來晚了，這疊刮刮卡已經被刮完了！你也可以自己做一張。',
       errorTickets: '最多 {max} 張卡，請減少數量。',
+      errorNoTickets: '沒有可發出的卡片，數量至少要寫 1。',
+      errorOnePrize: '只有 1 個結果可以抽（x0 不算），請再加 1 個。',
+      prizesLong: { other: '每個結果最多 {max} 字，第 {lines} 行太長，請改短。' },
       ticketsCount: { other: '共 {n} 張卡' },
       presets: {
         confession: { label: '告白', title: '有句話想跟你說', message: '我喜歡你很久了，\n可以跟我交往嗎？' },
@@ -334,6 +343,12 @@ export default defineToolI18n<Strings>({
       offline: 'Could not reach the server to open this card. Check your connection and reload the page.',
       soldOut: 'Too late: every card in this stack has been scratched! You can make your own below.',
       errorTickets: 'A stack holds up to {max} cards. Please lower the numbers.',
+      errorNoTickets: 'There are no cards to give out. Change the numbers to 1 or more.',
+      errorOnePrize: 'There is only 1 result to draw (x0 lines don’t count). Add 1 more.',
+      prizesLong: {
+        one: 'Line {lines} is too long. Each result can have up to {max} characters.',
+        other: 'Lines {lines} are too long. Each result can have up to {max} characters.',
+      },
       ticketsCount: { one: '{n} card in all', other: '{n} cards in all' },
       presets: {
         confession: { label: 'Confession', title: 'I have something to tell you', message: 'I really like you.\nWill you go out with me?' },
@@ -411,6 +426,9 @@ export default defineToolI18n<Strings>({
       offline: 'サーバーにつながらず、カードを開けません。通信環境を確認して、再読み込みしてください。',
       soldOut: '残念、このカードの束はもう全部削られました！自分で作ることもできます。',
       errorTickets: 'カードは最大 {max} 枚です。枚数を減らしてください。',
+      errorNoTickets: '配れるカードがありません。枚数を1以上にしてください。',
+      errorOnePrize: '抽選できる結果が1つしかありません（x0の行は数えません）。もう1つ追加してください。',
+      prizesLong: { other: '1つの結果は{max}文字までです。{lines}行目を短くしてください。' },
       ticketsCount: { other: '全部で {n} 枚' },
       presets: {
         confession: { label: '告白', title: '伝えたいことがあります', message: 'ずっと好きでした。\n付き合ってください。' },
@@ -448,7 +466,7 @@ export default defineToolI18n<Strings>({
     messageLabel: 'Mensaje oculto',
     messagePlaceholder: 'Escribe lo que quieres esconder. Puedes usar saltos de línea.',
     prizesLabel: 'Resultados posibles (uno por línea)',
-    prizesPlaceholder: 'Premio mayor: tarjeta de regalo de $500\nCine para dos\nSigue participando',
+    prizesPlaceholder: 'Premio mayor: vale de $500\nCine para dos\nSigue participando',
     uniqueLabel: 'Sin repetir: cada tarjeta es para una sola persona',
     titleLabel: 'Título de la tarjeta (opcional)',
     titlePlaceholder: 'Una sorpresa para ti',
@@ -559,6 +577,12 @@ export default defineToolI18n<Strings>({
       offline: 'No se pudo conectar con el servidor para abrir esta tarjeta. Revisa tu conexión y vuelve a cargar la página.',
       soldOut: '¡Llegaste tarde: ya se rasparon todas las tarjetas de este montón! Abajo puedes hacer la tuya.',
       errorTickets: 'Un montón admite hasta {max} tarjetas. Baja las cantidades.',
+      errorNoTickets: 'No hay tarjetas para repartir. Pon 1 o más en las cantidades.',
+      errorOnePrize: 'Solo hay 1 resultado para sortear (las líneas con x0 no cuentan). Agrega 1 más.',
+      prizesLong: {
+        one: 'La línea {lines} es demasiado larga. Cada resultado admite hasta {max} caracteres.',
+        other: 'Las líneas {lines} son demasiado largas. Cada resultado admite hasta {max} caracteres.',
+      },
       ticketsCount: { one: '{n} tarjeta en total', other: '{n} tarjetas en total' },
       presets: {
         confession: { label: 'Declaración', title: 'Tengo algo que decirte', message: 'Me gustas mucho.\n¿Quieres salir conmigo?' },
@@ -567,7 +591,7 @@ export default defineToolI18n<Strings>({
         prize: {
           label: 'Raspa y gana',
           title: 'Tarjeta de la suerte',
-          prizes: ['Premio mayor: tarjeta de regalo de $500', 'Cine para dos', 'Un café gratis', 'Sigue participando', 'Sigue participando'],
+          prizes: ['Premio mayor: vale de $500', 'Cine para dos', 'Un café gratis', 'Sigue participando', 'Sigue participando'],
         },
         proposal: { label: 'Propuesta', title: 'Respira hondo primero', message: '¿Te quieres casar conmigo?' },
         news: { label: 'Gran noticia', title: 'Tengo una gran noticia', message: '¡Vamos a tener un bebé!' },

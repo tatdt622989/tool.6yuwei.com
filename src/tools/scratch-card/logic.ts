@@ -30,6 +30,8 @@ export const LIMITS = {
   from: 30,
   prize: 30,
   prizes: 10,
+  /** The whole prize list as typed. Roomy, so a pasted line that is too long is pointed out instead of cut. */
+  prizesText: 620,
   /** Tickets of a card without repeats, all lines together. */
   tickets: 500,
   /** Longest fragment accepted when decoding (characters after #). A full legit card is ~2,400. */
@@ -87,6 +89,33 @@ export const PRESET_STYLE: Record<PresetId, { mode: CardMode; cover: CoverId; th
   proposal: { mode: 'message', cover: 'stars', theme: 'night', icon: 'Gem' },
   news: { mode: 'message', cover: 'silver', theme: 'mint', icon: 'Megaphone' },
 };
+
+/** The words of a preset, from i18n.ts. */
+export interface PresetWords {
+  title: string;
+  message?: string;
+  prizes?: string[];
+}
+
+/**
+ * The draft with a preset applied: always its look and mode. A title, message or prize list is replaced only while it is
+ * blank or still the text of one of the presets, so words the maker wrote stay.
+ */
+export function applyPreset(draft: Draft, id: PresetId, words: Record<PresetId, PresetWords>): Draft {
+  const { mode, cover, theme } = PRESET_STYLE[id];
+  const samples = PRESET_IDS.map((key) => words[key]);
+  const listOf = (preset: PresetWords) => (preset.prizes ?? []).join('\n');
+  const pick = (own: string, next: string, ready: string[]) => (own.trim() === '' || ready.includes(own.trim()) ? next : own);
+  return {
+    ...draft,
+    mode,
+    cover,
+    theme,
+    title: pick(draft.title, words[id].title, samples.map((p) => p.title)),
+    message: mode === 'message' ? pick(draft.message, words[id].message ?? '', samples.map((p) => p.message ?? '')) : draft.message,
+    prizesText: mode === 'prize' ? pick(draft.prizesText, listOf(words[id]), samples.map(listOf)) : draft.prizesText,
+  };
+}
 
 /* ---------- Occasions: ready-made cards with a page of their own (en, es) ---------- */
 
@@ -208,27 +237,45 @@ export function cleanMessage(text: string, max: number = LIMITS.message, maxLine
   return sliceChars(kept.join('\n'), max);
 }
 
-/** One prize per line; blank lines skipped, each cut to the prize limit, at most LIMITS.prizes. */
-export function parsePrizes(text: string): string[] {
-  return text
-    .split(/\r\n|\r|\n/)
-    .map((line) => cleanLine(line, LIMITS.prize))
-    .filter(Boolean)
-    .slice(0, LIMITS.prizes);
+interface PrizeLine {
+  /** Row in the text box, from 1. */
+  row: number;
+  prize: string;
+  count: number;
 }
 
-/** "No repeats" lines: "Better luck next time x20" is 20 tickets; a line without a count is one. */
+/**
+ * The lines that name a prize, in full. Blank lines are skipped. With "no repeats" a count at the end of the line is read,
+ * and a line with none left (x0) is skipped too.
+ */
+function prizeLines(text: string, unique: boolean): PrizeLine[] {
+  return text
+    .split(/\r\n|\r|\n/)
+    .map((line, i) => {
+      const m = unique ? /^(.*\S)\s+[x×*](\d{1,3})\s*$/.exec(line) : null;
+      return { row: i + 1, prize: cleanLine(m ? m[1] : line, Infinity), count: m ? Number(m[2]) : 1 };
+    })
+    .filter(({ prize, count }) => prize !== '' && count > 0);
+}
+
+const usedLines = (text: string, unique: boolean): PrizeLine[] => prizeLines(text, unique).slice(0, LIMITS.prizes);
+
+/** One prize per line; blank lines skipped, at most LIMITS.prizes. Never cut: longPrizeRows says which are too long. */
+export function parsePrizes(text: string): string[] {
+  return usedLines(text, false).map(({ prize }) => prize);
+}
+
+/** "No repeats" lines: "Better luck next time x20" is 20 tickets, a line without a count is one, and x0 is left out. */
 export function parseTickets(text: string): { prizes: string[]; counts: number[] } {
-  const prizes: string[] = [];
-  const counts: number[] = [];
-  for (const line of text.split(/\r\n|\r|\n/)) {
-    const m = /^(.*\S)\s+[x×*](\d{1,3})\s*$/.exec(line);
-    const prize = cleanLine(m ? m[1] : line, LIMITS.prize);
-    if (!prize || prizes.length === LIMITS.prizes) continue;
-    prizes.push(prize);
-    counts.push(m ? Math.max(1, Number(m[2])) : 1);
-  }
-  return { prizes, counts };
+  const lines = usedLines(text, true);
+  return { prizes: lines.map(({ prize }) => prize), counts: lines.map(({ count }) => count) };
+}
+
+/** Rows of the text box (from 1) whose prize is over the limit. A count at the end does not add to the length. */
+export function longPrizeRows(text: string, unique: boolean): number[] {
+  return usedLines(text, unique)
+    .filter(({ prize }) => charCount(prize) > LIMITS.prize)
+    .map(({ row }) => row);
 }
 
 export const ticketCount = (counts: number[]): number => counts.reduce((a, b) => a + b, 0);
@@ -240,9 +287,8 @@ export function ticketPrize(card: Card, ticket: number): string {
 }
 
 /** Lines that will not fit on the card because of the prize limit. */
-export function overflowPrizes(text: string): number {
-  const all = text.split(/\r\n|\r|\n/).filter((line) => cleanLine(line, LIMITS.prize) !== '').length;
-  return Math.max(0, all - LIMITS.prizes);
+export function overflowPrizes(text: string, unique = false): number {
+  return Math.max(0, prizeLines(text, unique).length - LIMITS.prizes);
 }
 
 export function clampThreshold(value: unknown): number {
@@ -254,7 +300,7 @@ export function clampThreshold(value: unknown): number {
 
 /* ---------- Draft (maker form) ---------- */
 
-export type DraftError = 'empty' | 'prizes' | 'tickets' | null;
+export type DraftError = 'empty' | 'prizes' | 'long' | 'noTickets' | 'onePrize' | 'tickets' | null;
 
 /** Validates a draft read from localStorage, falling back field by field. */
 export function normalizeDraft(raw: unknown, fallback: Draft): Draft {
@@ -264,7 +310,7 @@ export function normalizeDraft(raw: unknown, fallback: Draft): Draft {
     mode: o.mode === 'prize' || o.mode === 'message' ? o.mode : fallback.mode,
     message: str(o.message, fallback.message, LIMITS.message * 2),
     unique: typeof o.unique === 'boolean' ? o.unique : fallback.unique,
-    prizesText: str(o.prizesText, fallback.prizesText, (LIMITS.prize + 1) * LIMITS.prizes * 2),
+    prizesText: str(o.prizesText, fallback.prizesText, LIMITS.prizesText),
     title: str(o.title, fallback.title, LIMITS.title),
     from: str(o.from, fallback.from, LIMITS.from),
     cover: isCover(o.cover) ? o.cover : fallback.cover,
@@ -289,7 +335,10 @@ export function cardFromDraft(draft: Draft): { card: Card; error: DraftError } {
   };
   let error: DraftError = null;
   if (draft.mode === 'message' && card.message === '') error = 'empty';
-  if (draft.mode === 'prize' && prizes.length < 2) error = 'prizes';
+  if (draft.mode === 'prize' && longPrizeRows(draft.prizesText, draft.unique).length) error = 'long';
+  else if (tickets && !prizes.length && draft.prizesText.trim() !== '') error = 'noTickets';
+  else if (tickets && prizes.length === 1) error = 'onePrize';
+  else if (draft.mode === 'prize' && prizes.length < 2) error = 'prizes';
   else if (tickets && ticketCount(tickets.counts) > LIMITS.tickets) error = 'tickets';
   return { card, error };
 }

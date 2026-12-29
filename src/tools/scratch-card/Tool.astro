@@ -76,11 +76,12 @@ const occasion = isOccasion(variant) ? variant : DEFAULT_OCCASION;
   import { track as trackEvent } from '../../lib/analytics';
   import { readDealt } from '../../lib/deal';
   import { readI18n } from '../../i18n/client';
-  import { plural, t } from '../../i18n/format';
+  import { formatList, plural, t } from '../../i18n/format';
   import { exceedsCapacity, type EcLevel } from '../qr-code-generator/logic';
   import { drawShared, isShortToken, openShort, saveShort } from '../custom-card-pack/shortLink';
   import type { Strings } from './i18n';
   import {
+    applyPreset,
     cardEvent,
     cardFromDraft,
     cardId,
@@ -97,6 +98,7 @@ const occasion = isOccasion(variant) ? variant : DEFAULT_OCCASION;
     hiddenText,
     isOccasion,
     LIMITS,
+    longPrizeRows,
     normalizeDraft,
     OCCASION_IDS,
     OCCASION_STYLE,
@@ -402,20 +404,11 @@ const occasion = isOccasion(variant) ? variant : DEFAULT_OCCASION;
   const thresholdOut = $('#sc-threshold-out', root);
   const resetBtn = $<HTMLButtonElement>('#sc-p-reset', root);
 
-  function presetDraft(id: PresetId, base?: Draft): Draft {
-    const style = PRESET_STYLE[id];
-    const text = s.presets[id];
-    return {
-      mode: style.mode,
-      message: style.mode === 'message' ? (text.message ?? '') : (base?.message ?? ''),
-      prizesText: style.mode === 'prize' ? (text.prizes ?? []).join('\n') : (base?.prizesText ?? ''),
-      unique: base?.unique ?? false,
-      title: text.title,
-      from: base?.from ?? '',
-      cover: style.cover,
-      theme: style.theme,
-      threshold: base?.threshold ?? THRESHOLD.default,
-    };
+  /** A preset on an empty form. */
+  function presetDraft(id: PresetId): Draft {
+    const { mode, cover, theme } = PRESET_STYLE[id];
+    const blank: Draft = { mode, cover, theme, message: '', prizesText: '', unique: false, title: '', from: '', threshold: THRESHOLD.default };
+    return applyPreset(blank, id, s.presets);
   }
 
   /** The ready-made card of a use, complete with title, message and name. */
@@ -469,9 +462,11 @@ const occasion = isOccasion(variant) ? variant : DEFAULT_OCCASION;
 
   function previewText(d: Draft): { text: string; placeholder: boolean } {
     if (d.mode === 'prize') {
-      const { prizes } = cardFromDraft(d).card;
+      const { card, error } = cardFromDraft(d);
+      const { prizes } = card;
+      if (error === 'noTickets' || error === 'onePrize') return { text: ticketProblem(d), placeholder: true };
       if (prizes.length < 2) return { text: s.previewNeedPrizes, placeholder: true };
-      if (!prizes.includes(previewPrize)) previewPrize = hiddenText({ ...cardFromDraft(d).card, prizes }, undefined, previewDealt);
+      if (!prizes.includes(previewPrize)) previewPrize = hiddenText(card, undefined, previewDealt);
       return { text: previewPrize, placeholder: false };
     }
     const { card, error } = cardFromDraft(d);
@@ -488,6 +483,20 @@ const occasion = isOccasion(variant) ? variant : DEFAULT_OCCASION;
     syncQuick();
   }
 
+  /** Which lines of the prize list are too long, or '' when all fit. */
+  function longPrizes(d: Draft): string {
+    const rows = longPrizeRows(d.prizesText, d.unique).map(String);
+    if (!rows.length) return '';
+    const lines = locale === 'zh-TW' ? rows.join('、') : formatList(rows, locale);
+    return plural(locale, rows.length, s.prizesLong, { lines, max: LIMITS.prize });
+  }
+
+  /** Why a "no repeats" stack cannot be handed out, or ''. The form, the preview and the share box say the same. */
+  function ticketProblem(d: Draft): string {
+    const { error } = cardFromDraft(d);
+    return error === 'noTickets' ? s.errorNoTickets : error === 'onePrize' ? s.errorOnePrize : '';
+  }
+
   function renderForm() {
     messageField.hidden = draft.mode !== 'message';
     prizesField.hidden = draft.mode !== 'prize';
@@ -496,13 +505,17 @@ const occasion = isOccasion(variant) ? variant : DEFAULT_OCCASION;
     prizeNote.textContent = draft.unique ? s.uniqueNote : s.prizeNote;
     privacyNote.textContent = tickets ? s.uniquePrivacy : s.privacyNote;
     const n = parsePrizes(draft.prizesText).length;
-    const extra = overflowPrizes(draft.prizesText);
-    prizesCount.textContent = extra
-      ? t(s.prizesOverflow, { n: extra, max: LIMITS.prizes })
-      : draft.unique
-        ? plural(locale, ticketCount(parseTickets(draft.prizesText).counts), s.ticketsCount, {})
-        : plural(locale, n, s.prizesCount, { max: LIMITS.prizes });
-    prizesCount.classList.toggle('is-warn', extra > 0);
+    const extra = overflowPrizes(draft.prizesText, draft.unique);
+    const problem = longPrizes(draft) || ticketProblem(draft);
+    prizesCount.textContent =
+      problem ||
+      (extra
+        ? t(s.prizesOverflow, { n: extra, max: LIMITS.prizes })
+        : draft.unique
+          ? plural(locale, ticketCount(parseTickets(draft.prizesText).counts), s.ticketsCount, {})
+          : plural(locale, n, s.prizesCount, { max: LIMITS.prizes }));
+    prizesCount.classList.toggle('is-warn', extra > 0 || problem !== '');
+    prizesInput.setAttribute('aria-invalid', String(problem !== ''));
     thresholdOut.textContent = String(draft.threshold);
   }
 
@@ -521,11 +534,13 @@ const occasion = isOccasion(variant) ? variant : DEFAULT_OCCASION;
       return;
     }
     saveDraft();
-    scheduleLink();
+    // A card that cannot be sent loses its link at once, not after the pause.
+    if (cardFromDraft(draft).error) updateLink();
+    else scheduleLink();
   }
 
-  function applyPreset(id: PresetId) {
-    draft = presetDraft(id, draft);
+  function choosePreset(id: PresetId) {
+    draft = applyPreset(draft, id, s.presets);
     previewPrize = '';
     writeForm(draft);
     renderForm();
@@ -579,6 +594,7 @@ const occasion = isOccasion(variant) ? variant : DEFAULT_OCCASION;
       const QRCode = await loadQr();
       if (run !== qrToken) return;
       await QRCode.toCanvas(qrCanvas, url, { errorCorrectionLevel: level, margin: 2, width: 320 });
+      if (run !== qrToken) return;
       qrCanvas.style.removeProperty('width');
       qrCanvas.style.removeProperty('height');
       qrBox.hidden = false;
@@ -622,7 +638,8 @@ const occasion = isOccasion(variant) ? variant : DEFAULT_OCCASION;
       shareError.hidden = false;
       return;
     } finally {
-      copyBtn.disabled = false;
+      // The words may have changed meanwhile into a card that cannot be sent.
+      copyBtn.disabled = !currentCard;
       if (sendBtn) sendBtn.disabled = false;
     }
     updateLink();
@@ -636,7 +653,14 @@ const occasion = isOccasion(variant) ? variant : DEFAULT_OCCASION;
       qrUrl = '';
       ++qrToken;
       linkInput.value = '';
-      shareError.textContent = error === 'empty' ? s.errorEmpty : error === 'tickets' ? t(s.errorTickets, { max: LIMITS.tickets }) : s.errorPrizes;
+      shareError.textContent = {
+        empty: s.errorEmpty,
+        prizes: s.errorPrizes,
+        long: longPrizes(draft),
+        noTickets: ticketProblem(draft),
+        onePrize: ticketProblem(draft),
+        tickets: t(s.errorTickets, { max: LIMITS.tickets }),
+      }[error];
       shareError.hidden = false;
       sayStatus(shareError.textContent, true);
       qrBox.hidden = true;
@@ -897,7 +921,7 @@ const occasion = isOccasion(variant) ? variant : DEFAULT_OCCASION;
       const id = btn.dataset.preset as PresetId;
       if (!(PRESET_IDS as readonly string[]).includes(id)) return;
       if (quick) location.assign(usePath(base, id));
-      else applyPreset(id);
+      else choosePreset(id);
     });
   }
   resetBtn.addEventListener('click', () => {

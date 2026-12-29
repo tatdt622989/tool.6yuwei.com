@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import i18n from './i18n';
 import {
+  applyPreset,
   cardFromDraft,
   cardId,
   charCount,
@@ -13,6 +15,7 @@ import {
   FRAGMENT_KEY,
   hiddenText,
   LIMITS,
+  longPrizeRows,
   normalizeDraft,
   overflowPrizes,
   parsePrizes,
@@ -24,6 +27,7 @@ import {
   shareUrl,
   shouldReveal,
   textWidth,
+  ticketCount,
   ticketPrize,
   THEMES,
   type Card,
@@ -355,6 +359,135 @@ describe('no repeats', () => {
     const c = card({ message: '', ...parseTickets(text) });
     expect(decodeCard(encodeCard(c))).toEqual({ status: 'ok', card: c });
     for (const counts of [[1], [1, 0, 1, 1], [1, 1, 1, 498]]) expect(decodeCard(encodeCard({ ...c, counts }))).toEqual({ status: 'invalid' });
+  });
+});
+
+describe('results that are too long', () => {
+  const LONG = 'Grand prize: $50 Amazon gift card for two\nSecond prize: a weekend at the lake house';
+  const prizeDraft = (prizesText: string, unique = false) => draft({ mode: 'prize', prizesText, unique });
+
+  it.each([false, true])('names the lines and gives no card to send (no repeats: %s)', (unique) => {
+    expect(longPrizeRows(LONG, unique)).toEqual([1, 2]);
+    const { card: c, error } = cardFromDraft(prizeDraft(LONG, unique));
+    expect(error).toBe('long');
+    expect(c.prizes).toEqual(LONG.split('\n')); // never cut
+  });
+
+  it('is fine again once both are shorter', () => {
+    const text = 'Grand prize: $50 gift card\nSecond prize: lake weekend';
+    expect(longPrizeRows(text, false)).toEqual([]);
+    const { card: c, error } = cardFromDraft(prizeDraft(text));
+    expect(error).toBeNull();
+    expect(decodeCard(encodeCard(c))).toMatchObject({ status: 'ok', card: { prizes: text.split('\n') } });
+  });
+
+  it.each([false, true])('takes 30 characters and refuses 31 (no repeats: %s)', (unique) => {
+    expect(cardFromDraft(prizeDraft(`${'a'.repeat(30)}\nb`, unique)).error).toBeNull();
+    expect(cardFromDraft(prizeDraft(`b\n${'a'.repeat(31)}`, unique)).error).toBe('long');
+    expect(longPrizeRows(`b\n${'a'.repeat(31)}`, unique)).toEqual([2]);
+    expect(longPrizeRows('𠮷'.repeat(30), unique)).toEqual([]);
+  });
+
+  it('counts rows as they are in the text box, blank ones too', () => {
+    expect(longPrizeRows(`a\n\n${'b'.repeat(31)}`, false)).toEqual([3]);
+  });
+
+  it('leaves the number of cards out of the length, but only with no repeats', () => {
+    const line = `${'a'.repeat(30)} x20`;
+    expect(longPrizeRows(line, true)).toEqual([]);
+    expect(longPrizeRows(line, false)).toEqual([1]);
+    expect(longPrizeRows(`${'a'.repeat(31)} x20`, true)).toEqual([1]);
+  });
+
+  it('ignores lines that are not on the card anyway', () => {
+    expect(longPrizeRows(`${'a'.repeat(31)} x0`, true)).toEqual([]);
+    expect(longPrizeRows(`${'p\n'.repeat(LIMITS.prizes)}${'a'.repeat(31)}`, false)).toEqual([]);
+  });
+
+  it('every ready-made list fits, in every language', () => {
+    for (const strings of Object.values(i18n)) {
+      expect(cardFromDraft(prizeDraft(strings.client.presets.prize.prizes!.join('\n'))).error).toBeNull();
+      expect(cardFromDraft(prizeDraft(strings.prizesPlaceholder)).error).toBeNull();
+    }
+  });
+});
+
+describe('no repeats with x0', () => {
+  const unique = (prizesText: string) => cardFromDraft(draft({ mode: 'prize', unique: true, prizesText }));
+
+  it('leaves the line out of the stack', () => {
+    const { card: c, error } = unique('Grand prize x2\nSecond prize x0\nThird');
+    expect(error).toBeNull();
+    expect(c).toMatchObject({ prizes: ['Grand prize', 'Third'], counts: [2, 1] });
+    expect(ticketCount(c.counts!)).toBe(3);
+    expect([0, 1, 2].map((n) => ticketPrize(c, n))).toEqual(['Grand prize', 'Grand prize', 'Third']);
+    expect(decodeCard(encodeCard(c))).toMatchObject({ status: 'ok' });
+  });
+
+  it('has nothing to give out when every line is x0', () => {
+    expect(unique('Grand prize x0\nSecond prize x0')).toMatchObject({ error: 'noTickets', card: { prizes: [], counts: [] } });
+    expect(unique('Grand prize x00\n').error).toBe('noTickets');
+    expect(unique(' \n').error).toBe('prizes');
+    const again = unique('Grand prize x2\nSecond prize x1');
+    expect(again.error).toBeNull();
+    expect(ticketCount(again.card.counts!)).toBe(3);
+  });
+
+  it('asks for one more result when x0 leaves only one', () => {
+    expect(unique('Grand prize x2\nSecond prize x0')).toMatchObject({ error: 'onePrize', card: { prizes: ['Grand prize'], counts: [2] } });
+    expect(unique('Grand prize x2').error).toBe('onePrize');
+    expect(unique('Grand prize x2\nSecond prize x0\nThird').error).toBeNull();
+    expect(unique(`${'a'.repeat(31)} x2\nSecond prize x0`).error).toBe('long');
+    // Without "no repeats" both lines are results as typed.
+    expect(cardFromDraft(draft({ mode: 'prize', prizesText: 'Grand prize x2\nSecond prize x0' })).error).toBeNull();
+  });
+
+  it('does not count x0 towards the 10 results', () => {
+    const text = `Gone x0\n${Array.from({ length: LIMITS.prizes }, (_, i) => `p${i} x1`).join('\n')}`;
+    expect(parseTickets(text).prizes).toHaveLength(LIMITS.prizes);
+    expect(parseTickets(text).prizes.at(-1)).toBe('p9');
+    expect(overflowPrizes(text, true)).toBe(0);
+    expect(overflowPrizes(text)).toBe(1);
+  });
+
+  it('is an ordinary line in a normal draw', () => {
+    expect(cardFromDraft(draft({ mode: 'prize', prizesText: 'Grand prize x0\nSecond prize x0' }))).toMatchObject({
+      error: null,
+      card: { prizes: ['Grand prize x0', 'Second prize x0'] },
+    });
+  });
+});
+
+describe('presets', () => {
+  const blank = draft({ message: '' });
+
+  it.each(['zh-TW', 'ja'] as const)('keeps words the maker wrote and changes the look (%s)', (locale) => {
+    const words = i18n[locale]!.client.presets;
+    const own = draft({ message: '我自己寫了很久的話', title: '給小晴', prizesText: '咖啡券\n電影票', from: '小明', unique: true, threshold: 70 });
+    const confession = applyPreset(own, 'confession', words);
+    expect(confession).toEqual({ ...own, cover: 'hearts', theme: 'blush' });
+    const prize = applyPreset(confession, 'prize', words);
+    expect(prize).toEqual({ ...own, mode: 'prize', cover: 'gold', theme: 'cream' });
+    expect(applyPreset(prize, 'news', words)).toEqual({ ...own, cover: 'silver', theme: 'mint' });
+  });
+
+  it('fills in blank words and replaces those of another preset', () => {
+    const words = i18n['zh-TW']!.client.presets;
+    let d = blank;
+    for (const id of PRESET_IDS) {
+      d = applyPreset(d, id, words);
+      expect(d).toMatchObject(PRESET_STYLE[id].mode === 'prize' ? { mode: 'prize' } : { mode: 'message', message: words[id].message });
+      expect(d.title).toBe(words[id].title);
+    }
+    expect(d.prizesText).toBe(words.prize.prizes!.join('\n'));
+  });
+
+  it('decides field by field', () => {
+    const words = i18n['zh-TW']!.client.presets;
+    const d = applyPreset({ ...applyPreset(blank, 'birthday', words), title: '給小晴' }, 'confession', words);
+    expect(d).toMatchObject({ title: '給小晴', message: words.confession.message });
+    const edited = applyPreset({ ...d, message: `${words.confession.message}！` }, 'news', words);
+    expect(edited.message).toBe(`${words.confession.message}！`);
   });
 });
 

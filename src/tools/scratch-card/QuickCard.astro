@@ -288,14 +288,10 @@ const [before, after] = s.client.fromLine.split('{name}');
     text-underline-offset: 0.2em;
   }
   /* Copied: dark green with white text, never green on the button's coral. */
-  .sc-send-bar .btn.primary.is-done,
-  .sc-more-body :global(.btn.primary.is-done) {
+  .sc-send-bar .btn.primary.is-done {
     color: var(--on-accent);
     background: color-mix(in oklab, var(--success) 82%, black);
     border-color: transparent;
-  }
-  .sc-more-body :global(.btn.primary.is-done .is-done) {
-    color: inherit;
   }
 
   .sc-more {
