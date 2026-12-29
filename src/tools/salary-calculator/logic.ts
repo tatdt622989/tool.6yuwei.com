@@ -67,7 +67,7 @@ export const INSURANCE_2026 = {
 
 
 /**
- * 2027（民國 116 年）勞健保、勞退費率與投保級距。查證日期 2026-10-29，分級表 2026-12-14 再查證。
+ * 2027（民國 116 年）勞健保、勞退費率與投保級距。查證日期 2026-10-29，分級表 2026-12-14 再查證，健保負擔金額表 2026-12-21 查證。
  *
  * 【官方已公告／依法確定】
  * - 最低工資 30,900 元／時薪 205 元：最低工資審議會 2026-09-24 決議，勞動部 2026-10-16 公告
@@ -88,19 +88,27 @@ export const INSURANCE_2026 = {
  *   平均眷口數 0.56 為 115 年數值，116 年數值尚未公告。
  * - 就業保險 1%、積欠工資墊償基金 0.025%、雇主勞退提繳 6%：法令未變動，沿用。
  *
- * 【依最低工資調整預估（正式分級表公告後更新）】
- * - 健保投保金額分級表：截至 2026-12-14，健保署負擔金額表頁面仍只有 115-01-01 版本，衛福部法規檢索系統
- *   也還沒有 116 年的修正令（115 年版是 114-12-12 才發布）。衛福部 2026-09-24 說明 116 年將第 1、2 級合併，
- *   由 58 級減為 57 級（聯合報／中央社 https://udn.com/news/story/7238/9776270），即第 1 級 30,900、
- *   其餘不變，最高 313,000。
- * 月薪 30,900 元以上的全時勞工，這項預估只影響第 1 級，其餘級距金額與 2026 年相同。
+ * 【健保署 116 年度負擔金額表（2026-12-16 刊登，2026-12-21 更新，2027-01-01 生效；查證日期 2026-12-21）】
+ * - 受僱者負擔金額表：https://www.nhi.gov.tw/ch/cp-20789-fd959-2576-1.html
+ *   第 1 級月投保金額 30,900 元，眷屬 0 人時本人每月負擔 479 元、投保單位 1,495 元、政府補助 249 元，
+ *   與本檔以費率 5.17%、平均眷口數 0.56 計算的結果相同。
+ * - 附件 PDF 仍標示「草案」（https://www.nhi.gov.tw/ch/dl-104908-f714c867a79b4e88a5848f9d0c4a8b77-1.pdf），
+ *   負擔比率本人 30%／投保單位 60%／政府 10%。因尚非定稿，estimated 維持 true，頁面不寫成「正式公告」。
+ * - 級距沿用衛福部 2026-09-24 的說明：116 年第 1、2 級合併，由 58 級減為 57 級
+ *   （聯合報／中央社 https://udn.com/news/story/7238/9776270），第 1 級 30,900、其餘與 2026 年相同，最高 313,000。
  */
 export const INSURANCE_2027 = {
   year: 2027,
   label: '2027 年（民國 116 年）',
   effective: '2027-01-01',
-  /** 健保投保金額分級表為依最低工資調整的預估值，正式公告後更新；勞保、職災、勞退分級表為官方公告值。 */
+  /** 健保署 116 年度負擔金額表的附件仍標示草案，尚非定稿；勞保、職災、勞退分級表為官方公告值。 */
   estimated: true,
+  /** 健保自付額與雇主負擔的來源，結果旁顯示。 */
+  healthSource: {
+    name: '健保署 116 年度負擔金額表',
+    published: '2026-12-16',
+    url: 'https://www.nhi.gov.tw/ch/cp-20789-fd959-2576-1.html',
+  },
   minWage: 30_900,
   minHourlyWage: 205,
   laborOrdinaryRateBp: 1200,
@@ -141,12 +149,41 @@ export const INSURANCE_2027 = {
   ],
 } as const;
 
+export interface HealthSource {
+  /** 例如「健保署 116 年度負擔金額表」。 */
+  name: string;
+  /** 刊登日期 YYYY-MM-DD。 */
+  published: string;
+  url: string;
+}
+
+/** 健保投保金額是否為該年度分級表上的級距。自訂的表外金額不會出現在官方負擔金額表上。 */
+export function isHealthGrade(t: Pick<InsuranceTable, 'healthGrades'>, healthInsured: number): boolean {
+  return t.healthGrades.includes(healthInsured);
+}
+
+/**
+ * 結果旁的健保來源標示，例如「依健保署 116 年度負擔金額表（2026-12-16 刊登）」。
+ * 沒有來源，或給了投保金額但不在該年度級距內（例如自訂 29,500 用在 2027 年）時回傳空字串，避免對表外金額標示官方來源。
+ */
+export function healthSourceLabel(
+  t: Pick<InsuranceTable, 'healthSource' | 'healthGrades'>,
+  healthInsured?: number,
+): string {
+  const s = t.healthSource;
+  if (!s) return '';
+  if (healthInsured !== undefined && !isHealthGrade(t, healthInsured)) return '';
+  return `依${s.name}（${s.published} 刊登）`;
+}
+
 /** 兩個年度共用的資料結構。 */
 export interface InsuranceTable {
   year: number;
   label: string;
   effective: string;
   estimated: boolean;
+  /** 健保負擔金額的查證來源；沒有時不在結果旁標示。 */
+  healthSource?: HealthSource;
   minWage: number;
   minHourlyWage: number;
   laborOrdinaryRateBp: number;
@@ -233,6 +270,8 @@ export interface SalaryResult {
   laborInsured: number;
   occupationalInsured: number;
   healthInsured: number;
+  /** 健保投保金額是否為該年度分級表上的級距（自訂表外金額為 false）。 */
+  healthOnGrade: boolean;
   pensionWage: number;
   employee: {
     laborOrdinary: number;
@@ -324,6 +363,7 @@ export function calculateSalary(input: SalaryInput): SalaryResult | null {
     laborInsured,
     occupationalInsured,
     healthInsured,
+    healthOnGrade: isHealthGrade(t, healthInsured),
     pensionWage,
     employee: {
       laborOrdinary: empOrdinary,

@@ -3,9 +3,11 @@ import {
   calculateSalary,
   defaultInsuranceYear,
   gradeFor,
+  healthSourceLabel,
   INSURANCE_2026,
   INSURANCE_2027,
   insuranceTable,
+  isHealthGrade,
   laborInsuredFor,
   roundDiv,
   validateSalary,
@@ -221,6 +223,48 @@ describe('2027（民國 116 年）', () => {
     const r = calc27({ salary: 60_000 });
     expect(r.laborInsured).toBe(45_800);
     expect(r.employee.labor).toBe(1099 + 92);
+  });
+  it('健保署 116 年度負擔金額表（2026-12-16 刊登）：30,900、0 眷屬、不自提 → 本人 479、投保單位 1,495', () => {
+    const r = calc27({ salary: 30_900, dependents: 0, selfPensionPct: 0 });
+    expect(r.healthInsured).toBe(30_900);
+    expect(r.employee.health).toBe(479);
+    expect(r.employer.health).toBe(1495);
+    expect(r.employee.pension).toBe(0);
+    expect(r.employee.labor + r.employee.health).toBe(1283);
+    expect(t.healthSource).toEqual({
+      name: '健保署 116 年度負擔金額表',
+      published: '2026-12-16',
+      url: 'https://www.nhi.gov.tw/ch/cp-20789-fd959-2576-1.html',
+    });
+    expect(healthSourceLabel(t)).toBe('依健保署 116 年度負擔金額表（2026-12-16 刊登）');
+    expect(healthSourceLabel(t)).not.toContain('預估');
+  });
+  it('2026 has no 116 source label, and its numbers are unchanged', () => {
+    expect(insuranceTable(2026).healthSource).toBeUndefined();
+    expect(healthSourceLabel(insuranceTable(2026))).toBe('');
+    expect(calc({ salary: 29_500 }).employee.health).toBe(458);
+    expect(calc({ salary: 29_500 }).employer.health).toBe(1428);
+  });
+  it('自訂健保投保金額不在 116 年度級距（29,500）時不標示官方來源', () => {
+    const r = calc27({ salary: 30_900, healthInsuredOverride: 29_500 });
+    expect(r.healthInsured).toBe(29_500);
+    expect(r.healthOnGrade).toBe(false);
+    expect(r.employee.health).toBe(458);
+    expect(r.employer.health).toBe(1428);
+    expect(isHealthGrade(t, 29_500)).toBe(false);
+    expect(healthSourceLabel(t, 29_500)).toBe('');
+    expect(healthSourceLabel(t, 30_000)).toBe('');
+  });
+  it('表列級距（含自訂成表上金額）才標示 116 年度負擔金額表', () => {
+    expect(calc27({ salary: 30_900 }).healthOnGrade).toBe(true);
+    expect(calc27({ salary: 400_000 }).healthOnGrade).toBe(true);
+    const r = calc27({ salary: 30_000, healthInsuredOverride: 30_900 });
+    expect(r.healthOnGrade).toBe(true);
+    expect(healthSourceLabel(t, r.healthInsured)).toBe('依健保署 116 年度負擔金額表（2026-12-16 刊登）');
+    expect(healthSourceLabel(t, 313_000)).toBe('依健保署 116 年度負擔金額表（2026-12-16 刊登）');
+    expect(isHealthGrade(t, 30_300)).toBe(false);
+    expect(isHealthGrade(INSURANCE_2026, 29_500)).toBe(true);
+    expect(healthSourceLabel(INSURANCE_2026, 29_500)).toBe('');
   });
   it('part-time grades include 29,500 below the 2027 minimum wage', () => {
     expect(laborInsuredFor(29_000, true, 2027)).toBe(29_500);

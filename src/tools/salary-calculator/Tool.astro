@@ -81,7 +81,10 @@
 
     <div class="stats">
       <div class="stat"><span class="stat-value" id="sc-labor">—</span><span class="stat-label">勞保自付（含就保）</span></div>
-      <div class="stat"><span class="stat-value" id="sc-health">—</span><span class="stat-label">健保自付</span></div>
+      <div class="stat">
+        <span class="stat-value" id="sc-health">—</span><span class="stat-label">健保自付</span>
+        <span class="sc-src" id="sc-health-src" hidden></span>
+      </div>
       <div class="stat"><span class="stat-value" id="sc-self">—</span><span class="stat-label">勞退自提</span></div>
       <div class="stat"><span class="stat-value" id="sc-year">—</span><span class="stat-label">一年實領（12 個月）</span></div>
     </div>
@@ -107,6 +110,9 @@
   </div>
 
   <p class="hint" id="sc-foot">依 2026 年（民國 115 年）勞保、健保、勞退投保級距與費率計算：勞保 11.5% + 就保 1%（自付 20%）、健保 5.17%（自付 30%）、雇主勞退提繳 6%。結果僅供參考，實際扣款以公司薪資單與勞保局、健保署公告為準。所有計算在你的瀏覽器內完成，薪資資料不會上傳。</p>
+  <p class="hint" id="sc-sources">
+    查證紀錄：<a href="https://www.nhi.gov.tw/ch/cp-20789-fd959-2576-1.html" rel="noopener" target="_blank">健保署 116 年度受僱者負擔金額表</a>（2026-12-16 刊登），2027 年健保自付額與雇主負擔依此表計算。
+  </p>
 </div>
 
 <script>
@@ -116,6 +122,7 @@
     bpToPct,
     calculateSalary,
     defaultInsuranceYear,
+    healthSourceLabel,
     insuranceTable,
     validateSalary,
     type InsuranceYear,
@@ -193,13 +200,26 @@
     };
   }
 
-  function row(label: string, grade: string, employee: number | null, employer: number | null): HTMLTableRowElement {
+  function row(
+    label: string,
+    grade: string,
+    employee: number | null,
+    employer: number | null,
+    note?: { id: string; text: string },
+  ): HTMLTableRowElement {
     const tr = document.createElement('tr');
     const cells = [label, grade, employee === null ? '—' : money(employee), employer === null ? '—' : money(employer)];
     cells.forEach((text, i) => {
       const td = document.createElement('td');
       td.textContent = text;
       if (i > 0) td.className = 'num';
+      if (i === 0 && note && note.text) {
+        const small = document.createElement('span');
+        small.className = 'sc-src';
+        small.id = note.id;
+        small.textContent = note.text;
+        td.append(small);
+      }
       tr.append(td);
     });
     return tr;
@@ -224,21 +244,34 @@
     const laborPct = bpToPct(t.laborOrdinaryRateBp);
     const healthPct = bpToPct(t.healthRateBp);
     const yearName = `${t.year} 年`;
+    const problem = validateSalary(input);
+    const r = problem ? null : calculateSalary(input);
+    // 自訂的健保投保金額不在當年度級距內時，不標示官方負擔金額表，改說明是依費率試算。
+    const offTable = r !== null && !r.healthOnGrade && t.healthSource !== undefined;
+    const healthSrc = r ? healthSourceLabel(t, r.healthInsured) : healthSourceLabel(t);
+    const offTableNote = offTable && r
+      ? `自訂 ${formatInteger(r.healthInsured)} 元不在 ${t.label}健保投保金額級距內，依費率 ${healthPct}% 試算，不是負擔金額表上的金額`
+      : '';
     estimate.hidden = !t.estimated;
     estimate.textContent = t.estimated
-      ? `2027 年最低工資 ${formatInteger(t.minWage)} 元、勞保費率 ${laborPct}%（另就保 1%），以及勞保、職災、勞退的投保級距都已正式公告；健保費率 ${healthPct}% 衛福部表示不調整，健保投保金額分級表還沒公告，先依最低工資調整預估，正式公告後更新。`
+      ? `2027 年最低工資 ${formatInteger(t.minWage)} 元、勞保費率 ${laborPct}%（另就保 1%），以及勞保、職災、勞退的投保級距都已正式公告；健保費率 ${healthPct}%，` +
+        (offTable
+          ? '你自訂的健保投保金額不在當年度級距內，健保自付額與雇主負擔依費率試算，實際以官方為準。'
+          : `健保自付額與雇主負擔${healthSrc}計算，實際以官方為準。`)
       : '';
+    const healthNote = healthSrc || offTableNote;
+    const healthSrcEl = $('#sc-health-src', root);
+    healthSrcEl.textContent = healthNote;
+    healthSrcEl.hidden = healthNote === '';
     $('#sc-other-hint', root).textContent =
       t.year === 2026
         ? '所得稅預扣、福利金等。2026 年月薪 90,501 元起才需查表扣繳，未填免稅額申報表者每月 40,000 元起扣 5%。'
         : '所得稅預扣、福利金等。2027 年月薪同樣是 90,501 元起才需查表扣繳。';
     $('#sc-foot', root).textContent =
       `依 ${t.label}勞保、健保、勞退投保級距與費率計算：勞保 ${laborPct}% + 就保 1%（自付 20%）、健保 ${healthPct}%（自付 30%）、雇主勞退提繳 6%。` +
-      (t.estimated ? '2027 年健保投保金額分級表尚未公告，為依最低工資調整的預估，正式公告後更新。' : '') +
+      (healthSrc ? `健保${healthSrc}。` : '') +
       '結果僅供參考，實際扣款以公司薪資單與勞保局、健保署公告為準。所有計算在你的瀏覽器內完成，薪資資料不會上傳。';
 
-    const problem = validateSalary(input);
-    const r = problem ? null : calculateSalary(input);
     if (!r) {
       error.textContent = problem ?? '無法計算，請檢查輸入。';
       error.hidden = false;
@@ -274,7 +307,10 @@
       row(`勞保（普通事故 ${laborPct}%）`, formatInteger(r.laborInsured), e.laborOrdinary, er.laborOrdinary),
       row('就業保險（1%）', input.employmentInsurance ? formatInteger(r.laborInsured) : '不適用', e.employment, er.employment),
       row(`職災保險（${input.occupationalRatePct}%）`, formatInteger(r.occupationalInsured), null, er.occupational),
-      row(`健保（${healthPct}%，本人＋${depCount} 眷屬）`, formatInteger(r.healthInsured), e.health, er.health),
+      row(`健保（${healthPct}%，本人＋${depCount} 眷屬）`, formatInteger(r.healthInsured), e.health, er.health, {
+        id: 'sc-health-er-src',
+        text: healthNote,
+      }),
       row(`勞退（雇主 6%，自提 ${input.selfPensionPct}%）`, formatInteger(r.pensionWage), e.pension, er.pension),
       row('工資墊償基金（0.025%）', formatInteger(r.laborInsured), null, er.wageArrears),
       ...(e.other > 0 ? [row('其他扣款', '—', e.other, null)] : []),
@@ -309,6 +345,17 @@
     cursor: pointer;
     font-weight: 600;
     color: var(--text-2);
+  }
+  .sc-src,
+  #sc-table :global(.sc-src) {
+    display: block;
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--muted);
+    text-wrap: pretty;
+  }
+  .sc-src[hidden] {
+    display: none;
   }
   #sc-table :global(.sc-total td) {
     font-weight: 700;
