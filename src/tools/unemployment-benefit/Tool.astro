@@ -1,4 +1,21 @@
+---
+import { REGIMES } from './logic';
+
+const law = (article: number) => `https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=N0050021&flno=${article}`;
+const { old: before, new: after } = REGIMES;
+---
+
 <div class="tool" data-tool="unemployment-benefit">
+  <div class="field">
+    <span class="label">適用制度</span>
+    <div class="seg" role="radiogroup" aria-label="適用制度">
+      <label><input type="radio" name="ub-regime" value="old" autocomplete="off" /><span>舊制（到 2026 年底）</span></label>
+      <label><input type="radio" name="ub-regime" value="new" autocomplete="off" checked /><span>新制（2027 年起）</span></label>
+      <label><input type="radio" name="ub-regime" value="cross" autocomplete="off" /><span>跨年待確認</span></label>
+    </div>
+    <span class="hint">先依今天的台灣日期選好。離職、求職登記或再就業的日期跨越 2027 年 1 月 1 日，請選「跨年待確認」。</span>
+  </div>
+
   <div class="field">
     <span class="label">離職前 6 個月的月投保薪資</span>
     <div class="seg" role="radiogroup" aria-label="投保薪資輸入方式">
@@ -67,11 +84,33 @@
     <div class="result" aria-live="polite">
       <div class="result-value" id="ub-monthly">—</div>
       <div class="result-label" id="ub-monthly-label">每月可領失業給付</div>
+      <div class="result-label" id="ub-applied"></div>
+    </div>
+
+    <div class="stats" id="ub-single">
+      <div class="stat"><span class="stat-value" id="ub-wait">—</span><span class="stat-label">等待期</span></div>
+      <div class="stat"><span class="stat-value" id="ub-start">—</span><span class="stat-label">求職登記後起算（不是入帳日）</span></div>
+    </div>
+
+    <div class="ub-cross" id="ub-cross" hidden>
+      <p class="notice" id="ub-pending"><strong>適用哪一制待確認。</strong>請洽就業服務中心或勞保局，下面先列出兩制的差別。</p>
+      <div class="table-wrap">
+        <table class="table" id="ub-compare">
+          <thead>
+            <tr><th scope="col">項目</th><th scope="col">舊制</th><th scope="col">新制</th></tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row">等待期</th><td id="ub-wait-old">{before.waitingDays} 日</td><td id="ub-wait-new">{after.waitingDays} 日</td></tr>
+            <tr><th scope="row">登記後起算</th><td id="ub-start-old">第 {before.startDay} 日</td><td id="ub-start-new">第 {after.startDay} 日</td></tr>
+            <tr><th scope="row">提早就業獎助</th><td id="ub-early-old">—</td><td id="ub-early-new">—</td></tr>
+          </tbody>
+        </table>
+      </div>
     </div>
 
     <div class="stats">
       <div class="stat"><span class="stat-value" id="ub-rate">—</span><span class="stat-label">給付比例</span></div>
-      <div class="stat"><span class="stat-value" id="ub-months">—</span><span class="stat-label">可領期間</span></div>
+      <div class="stat"><span class="stat-value" id="ub-months">—</span><span class="stat-label">最長可領期間</span></div>
       <div class="stat"><span class="stat-value" id="ub-total">—</span><span class="stat-label">最多可領總額</span></div>
       <div class="stat"><span class="stat-value" id="ub-avgout">—</span><span class="stat-label">平均月投保薪資</span></div>
     </div>
@@ -89,12 +128,14 @@
       <div class="field">
         <label for="ub-found">領了幾個月失業給付後找到新工作</label>
         <input id="ub-found" type="text" inputmode="decimal" autocomplete="off" value="2" />
-        <span class="hint">新工作參加就業保險滿 3 個月後，可一次領剩餘失業給付的 50%。</span>
+        <span class="hint" id="ub-early-hint"></span>
       </div>
       <div class="stats">
         <div class="stat"><span class="stat-value" id="ub-remain">—</span><span class="stat-label">尚未請領月數</span></div>
-        <div class="stat"><span class="stat-value" id="ub-early">—</span><span class="stat-label">提早就業獎助津貼</span></div>
+        <div class="stat"><span class="stat-value" id="ub-early">—</span><span class="stat-label" id="ub-early-label">提早就業獎助津貼</span></div>
+        <div class="stat" id="ub-early-second" hidden><span class="stat-value" id="ub-early-2">—</span><span class="stat-label">新制獎助津貼（{after.earlyAllowancePct}%）</span></div>
       </div>
+      <p class="hint" id="ub-early-formula"></p>
     </div>
 
     <div class="ub-box">
@@ -120,7 +161,17 @@
     </div>
   </div>
 
-  <p class="hint">依就業保險法第 11、16 至 18 條、第 19 條之 1 與勞保局公告計算：失業給付為離職前 6 個月平均月投保薪資 60%，每位受扶養眷屬加 10%（最多 20%），最長 6 個月，45 歲以上或身障者 9 個月，自求職登記第 15 日起算。結果僅供參考，實際金額以勞保局核定為準。所有計算在你的瀏覽器內完成，資料不會上傳。</p>
+  <p class="hint">結果僅供參考，實際金額以勞保局核定為準。資料不會上傳。</p>
+  <p class="hint" id="ub-sources">
+    新制從 2027 年 1 月 1 日施行。2026 年 12 月 28 日查證：就業保險法<a href={law(11)} target="_blank" rel="noopener">第 11 條</a>、<a
+      href={law(18)}
+      target="_blank"
+      rel="noopener">第 18 條</a
+    >、<a href={law(20)} target="_blank" rel="noopener">第 20 條</a>、<a href={law(25)} target="_blank" rel="noopener">第 25 條</a
+    >，<a href="https://law.moj.gov.tw/LawClass/LawHistory.aspx?pcode=N0050021" target="_blank" rel="noopener"
+      >行政院院臺勞字第 1151033278 號令（法規沿革）</a
+    >。
+  </p>
 </div>
 
 <script>
@@ -129,14 +180,19 @@
   import {
     adjustForWorkIncome,
     calculateUnemployment,
+    defaultRegime,
     earlyEmploymentAllowance,
-    ELIGIBILITY_LABELS,
     ELIGIBILITY_SHORT,
+    eligibilityLabels,
     missingEligibility,
+    REGIMES,
+    startText,
     UNEMPLOYMENT_RULES,
     validateUnemployment,
     type EligibilityAnswers,
     type History,
+    type Regime,
+    type Scenario,
     type UnemploymentInput,
     type WageYear,
   } from './logic';
@@ -157,6 +213,7 @@
   }
 
   const root = $('[data-tool="unemployment-benefit"]');
+  const regimes = $$<HTMLInputElement>('input[name="ub-regime"]', root);
   const modes = $$<HTMLInputElement>('input[name="ub-mode"]', root);
   const avg = $<HTMLInputElement>('#ub-avg', root);
   const six = $$<HTMLInputElement>('.ub-six input', root);
@@ -183,15 +240,20 @@
 
   const prefs = loadPref<Partial<Prefs>>('unemployment-benefit', {});
 
-  const eligKeys = Object.keys(ELIGIBILITY_LABELS) as (keyof EligibilityAnswers)[];
-  const eligBoxes = eligKeys.map((key) => {
+  // 制度不記憶：每次開啟都依今天的台灣日期決定。
+  const today = defaultRegime();
+  for (const r of regimes) r.checked = r.value === today;
+
+  const eligKeys = Object.keys(ELIGIBILITY_SHORT) as (keyof EligibilityAnswers)[];
+  const eligTexts = eligKeys.map(() => document.createElement('span'));
+  const eligBoxes = eligKeys.map((key, i) => {
     const label = document.createElement('label');
     label.className = 'check';
     const box = document.createElement('input');
     box.type = 'checkbox';
     box.dataset.key = key;
     box.checked = prefs.elig?.[key] ?? false;
-    label.append(box, document.createTextNode(` ${ELIGIBILITY_LABELS[key]}`));
+    label.append(box, eligTexts[i]);
     checks.append(label);
     return box;
   });
@@ -209,6 +271,7 @@
   if (prefs.year && year.querySelector(`option[value="${prefs.year}"]`)) year.value = prefs.year;
 
   function render() {
+    const scenario = checked(regimes, today) as Scenario;
     const mode = checked(modes, 'single');
     const history = checked(hists, 'first') as History;
     const answers = Object.fromEntries(eligBoxes.map((b) => [b.dataset.key, b.checked])) as unknown as EligibilityAnswers;
@@ -256,6 +319,19 @@
     if (mode === 'six') set('#ub-six-avg', `平均 ${formatNumber(r.averageInsured, 2)} 元`);
     set('#ub-monthly', money(r.monthly));
     set('#ub-monthly-label', `每月可領失業給付（平均月投保薪資 × ${r.ratePct}%）`);
+    set(
+      '#ub-applied',
+      scenario === 'cross' ? '新制、舊制每月金額相同' : scenario === 'new' ? '套用新制，2027 年 1 月 1 日起施行' : '套用舊制，適用到 2026 年底',
+    );
+    $('#ub-single', root).hidden = scenario === 'cross';
+    $('#ub-cross', root).hidden = scenario !== 'cross';
+    if (scenario !== 'cross') {
+      set('#ub-wait', `${REGIMES[scenario].waitingDays} 日`);
+      set('#ub-start', `第 ${REGIMES[scenario].startDay} 日`);
+    }
+    const labels = eligibilityLabels(scenario);
+    eligKeys.forEach((key, i) => (eligTexts[i].textContent = labels[key]));
+
     set('#ub-rate', `${r.ratePct}%`);
     set('#ub-months', months(r.availableMonths));
     set('#ub-total', money(r.total));
@@ -263,10 +339,12 @@
 
     const notes: string[] = [];
     if (r.cappedSalaries) notes.push(`就業保險月投保薪資最高 ${formatInteger(UNEMPLOYMENT_RULES.maxInsuredSalary)} 元，超過的月份以上限計算。`);
+    if (r.cappedSalaries && scenario !== 'old') notes.push('2027 年起上限擬調到 50,600 元，這是草案待公告，還沒算進來。');
     if (history === 'reapply') notes.push(`上次領滿給付期間，2 年內再次請領只能領原期間的一半（${months(r.entitlementMonths)} 的 1/2）。`);
     if (history === 'partial' && r.availableMonths === 0) notes.push('上次已領滿給付期間，本次無剩餘月數可領。');
     if (r.entitlementMonths === 9 && history === 'first') notes.push('離職退保時已滿 45 歲或領有身心障礙證明，最長可領 9 個月。');
-    notes.push('失業給付自求職登記第 15 日起算，每月須回就業服務站辦理失業再認定；請領期間本人與隨同投保眷屬的健保自付保費，由就業保險基金全額補助。');
+    notes.push(`失業給付從${startText(scenario)}起算，這天不是入帳日。`);
+    notes.push('每月須回就業服務站辦理失業再認定；請領期間本人與隨同投保眷屬的健保自付保費，由就業保險基金全額補助。');
     note.textContent = notes.join(' ');
     note.hidden = false;
 
@@ -279,14 +357,37 @@
       elig.className = 'notice';
     }
 
+    const shown: Regime[] = scenario === 'cross' ? ['old', 'new'] : [scenario];
+    const pct = shown.map((k) => `${REGIMES[k].earlyAllowancePct}%`);
+    set(
+      '#ub-early-hint',
+      `再就業並參加就業保險滿 3 個月才能申請，一次發給還沒領的失業給付的 ${scenario === 'cross' ? `${pct[0]}（舊制）或 ${pct[1]}（新制）` : pct[0]}。`,
+    );
+    set('#ub-early-label', scenario === 'new' ? `新制獎助津貼（${pct[0]}）` : `舊制獎助津貼（${pct[0]}）`);
+    $('#ub-early-second', root).hidden = scenario !== 'cross';
     const received = found.value.trim() === '' ? 0 : parseNumber(found.value);
     if (Number.isFinite(received) && received >= 0) {
-      const e = earlyEmploymentAllowance(r.monthly, r.availableMonths, received);
-      set('#ub-remain', months(e.remainingMonths));
-      set('#ub-early', money(e.allowance));
+      const early = shown.map((k) => earlyEmploymentAllowance(r.monthly, r.availableMonths, received, k));
+      set('#ub-remain', months(early[0].remainingMonths));
+      set('#ub-early', money(early[0].allowance));
+      set(
+        '#ub-early-formula',
+        early
+          .map((e, i) => `${scenario === 'cross' ? (i === 0 ? '舊制：' : '新制：') : ''}${money(r.monthly)} × ${months(e.remainingMonths)} × ${pct[i]}＝${money(e.allowance)}`)
+          .join('\n'),
+      );
+      if (scenario === 'cross') {
+        set('#ub-early-old', money(early[0].allowance));
+        set('#ub-early-new', money(early[1].allowance));
+        set('#ub-early-2', money(early[1].allowance));
+      }
     } else {
       set('#ub-remain', '—');
       set('#ub-early', '—');
+      set('#ub-early-old', '—');
+      set('#ub-early-new', '—');
+      set('#ub-early-2', '—');
+      set('#ub-early-formula', '領了幾個月請輸入 0 或正數。');
     }
 
     const workIncome = income.value.trim() === '' ? 0 : parseNumber(income.value);
@@ -300,6 +401,8 @@
       else if (w.deduction === 0)
         text = `工作收入加失業給付 ${formatInteger(workIncome + r.monthly)} 元${workIncome + r.monthly < w.minWage ? `低於最低工資 ${formatInteger(w.minWage)} 元` : `未超過平均月投保薪資 80%（${formatInteger(w.cap)} 元）`}，不扣除。`;
       else text = `工作收入加失業給付 ${formatInteger(workIncome + r.monthly)} 元，超過平均月投保薪資 80%（${formatInteger(w.cap)} 元）的部分自失業給付扣除。`;
+      // 第 17 條 2027-01-01 起「超過」改為「達」最低工資，這裡的扣除計算還沒改。
+      if (year.value === '2027' && workIncome === w.minWage) text = '2027 年起，當月工作收入達到最低工資就不能領失業給付，上面的金額請以就業服務站認定為準。';
       set('#ub-income-note', `${text} 領取期間有工作收入，須在辦理失業再認定時主動申報。`);
     } else {
       set('#ub-adj', '—');
@@ -320,6 +423,23 @@
   }
   #ub-output[hidden] {
     display: none;
+  }
+  .ub-cross {
+    display: grid;
+    gap: 12px;
+  }
+  .ub-cross .notice {
+    color: var(--text);
+  }
+  #ub-compare tbody tr:last-child > * {
+    border-bottom: 0;
+  }
+  #ub-compare td {
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  #ub-early-formula {
+    white-space: pre-line;
   }
   .ub-six {
     display: grid;

@@ -3,8 +3,14 @@
  *
  * 來源：
  * - 就業保險法第 11 條（請領條件）、第 16 條（給付標準與期間、再次請領）、第 17 條（失業期間工作收入扣除）、
- *   第 18 條（提早就業獎助津貼）、第 19 條之 1（扶養眷屬加給）、第 20 條（自求職登記第 15 日起算）。
+ *   第 18 條（提早就業獎助津貼）、第 19 條之 1（扶養眷屬加給）、第 20 條（起算日）、第 25 條（失業認定）。
  *   https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=N0050021
+ * - 新制（2026-12-28 查證）：2026-12-02 修正公布，2027-01-01 施行。第 11、25 條等待期 14 日改 7 日，
+ *   第 20 條自求職登記第 15 日改第 8 日起算，第 18 條提早就業獎助津貼 50% 改 60%。
+ *   施行日依行政院 2026-12-16 院臺勞字第 1151033278 號令 https://law.moj.gov.tw/LawClass/LawHistory.aspx?pcode=N0050021
+ *   新舊對照：勞動部修法 Q&A（2026-11-18）
+ *   https://www.mol.gov.tw/media/pvoj102c/%E5%B0%B1%E6%A5%AD%E4%BF%9D%E9%9A%AA%E6%B3%95%E9%83%A8%E5%88%86%E6%A2%9D%E6%96%87%E4%BF%AE%E6%AD%A3%E6%96%B0%E5%88%B6q-a.pdf?mediaDL=true
+ *   條文與 Q&A 都沒有寫離職、求職登記、再就業跨越施行日時適用哪一制，所以跨年情境只並列兩制，不推定。
  * - 勞保局「給付標準及期間」（2023-01-17 更新）https://www.bli.gov.tw/0005071.html
  *   失業給付按離職辦理本保險退保之當月起前 6 個月平均月投保薪資 60% 按月發給，最長 6 個月；
  *   離職退保時已年滿 45 歲或領有身心障礙證明者最長 9 個月。
@@ -21,6 +27,9 @@
  * - 就業保險投保薪資依勞工保險投保薪資分級表，2026 年最高 45,800 元（勞動部 114.11.21 令）。
  *   2027 年最低工資 30,900 元（勞動部 2026-10-16 公告）；116 年勞保投保薪資分級表勞動部 115-11-17 公告
  *   （勞動保2字第1150092891號），第 1 級 30,900 元，最高仍是 45,800 元，所以上限沿用 INSURANCE_2026 的最高級距。
+ * - 就業保險另訂分級表、最高 50,600 元仍是預告草案（勞動部 2026-12-03 勞動保1字第1150157821號），
+ *   2026-12-28 查全國法規資料庫只有草案、沒有發布令，不套入計算。
+ *   https://gazette.nat.gov.tw/EG_FileManager/eguploadpub/eg032224/ch08/type3/gov82/num19/Eg.pdf
  *
  * 金額以元為單位四捨五入（勞保局未公告尾數處理方式，差額不超過 1 元）。
  */
@@ -34,11 +43,36 @@ export const UNEMPLOYMENT_RULES = {
   extendedMonths: 9,
   extendedAge: 45,
   maxInsuredSalary: INSURANCE_2026.laborGrades[INSURANCE_2026.laborGrades.length - 1],
-  earlyAllowancePct: 50,
   /** 失業期間工作收入＋給付超過平均月投保薪資此比例的部分要扣除。 */
   workIncomeCapPct: 80,
   minWage: { 2026: 29_500, 2027: 30_900 },
 } as const;
+
+export type Regime = 'old' | 'new';
+/** cross：案件跨越施行日，適用哪一制待確認，兩制並列。 */
+export type Scenario = Regime | 'cross';
+
+export interface RegimeRules {
+  /** 求職登記後的等待日數。 */
+  waitingDays: number;
+  /** 自求職登記第幾日起算（不是入帳日）。 */
+  startDay: number;
+  /** 提早就業獎助津貼占尚未請領金額的比率。 */
+  earlyAllowancePct: number;
+}
+
+export const REGIMES: Record<Regime, RegimeRules> = {
+  old: { waitingDays: 14, startDay: 15, earlyAllowancePct: 50 },
+  new: { waitingDays: 7, startDay: 8, earlyAllowancePct: 60 },
+};
+
+/** 新制施行：台灣時間 2027-01-01 零時。 */
+const NEW_REGIME_START = Date.parse('2027-01-01T00:00:00+08:00');
+
+/** 依台灣日期決定預設制度，與使用者裝置的時區無關。 */
+export function defaultRegime(now: Date = new Date()): Regime {
+  return now.getTime() >= NEW_REGIME_START ? 'new' : 'old';
+}
 
 export type WageYear = keyof typeof UNEMPLOYMENT_RULES.minWage;
 
@@ -138,18 +172,28 @@ export function calculateUnemployment(input: UnemploymentInput): UnemploymentRes
   };
 }
 
+/** 提早就業獎助津貼＝尚未請領之失業給付金額 × 舊制 50% 或新制 60%。 */
+export function earlyAllowance(unclaimed: number, regime: Regime): number {
+  return Math.round((unclaimed * REGIMES[regime].earlyAllowancePct) / 100);
+}
+
 /**
  * 提早就業獎助津貼：失業給付期間屆滿前再就業並參加就業保險滿 3 個月，
- * 按尚未請領之失業給付金額（最後 1 次月領金額 × 剩餘月數）50% 一次發給。
+ * 按尚未請領之失業給付金額（最後 1 次月領金額 × 剩餘月數）一次發給。
  */
-export function earlyEmploymentAllowance(monthly: number, available: number, receivedMonths: number): {
+export function earlyEmploymentAllowance(
+  monthly: number,
+  available: number,
+  receivedMonths: number,
+  regime: Regime,
+): {
   remainingMonths: number;
   allowance: number;
 } {
   const remainingMonths = Math.max(0, available - Math.max(0, receivedMonths));
   return {
     remainingMonths,
-    allowance: Math.round((monthly * remainingMonths * UNEMPLOYMENT_RULES.earlyAllowancePct) / 100),
+    allowance: earlyAllowance(monthly * remainingMonths, regime),
   };
 }
 
@@ -191,12 +235,24 @@ export interface EligibilityAnswers {
   noOldAgeBenefit: boolean;
 }
 
-export const ELIGIBILITY_LABELS: Record<keyof EligibilityAnswers, string> = {
+const waitingText = (scenario: Scenario) =>
+  scenario === 'cross'
+    ? `${REGIMES.old.waitingDays} 日（舊制）或 ${REGIMES.new.waitingDays} 日（新制）`
+    : `${REGIMES[scenario].waitingDays} 日`;
+
+export const eligibilityLabels = (scenario: Scenario): Record<keyof EligibilityAnswers, string> => ({
   involuntary: '非自願離職（資遣、關廠歇業、依勞基法第 14 條終止契約，或定期契約屆滿逾 1 個月未就業且前 1 年內契約合計滿 6 個月）',
   insuredOneYear: '離職退保當日前 3 年內，就業保險年資合計滿 1 年',
-  registered: '具工作能力與意願，向就業服務站辦理求職登記，14 日內無法推介就業或安排職訓',
+  registered: `具工作能力與意願，向就業服務站辦理求職登記，登記後 ${waitingText(scenario)}內無法推介就業或安排職訓`,
   noOldAgeBenefit: '未領取勞保老年給付或公教人員保險養老給付',
-};
+});
+
+/** 失業給付從哪一天起算。 */
+export function startText(scenario: Scenario): string {
+  return scenario === 'cross'
+    ? `求職登記第 ${REGIMES.old.startDay} 日（舊制）或第 ${REGIMES.new.startDay} 日（新制）`
+    : `求職登記第 ${REGIMES[scenario].startDay} 日`;
+}
 
 export const ELIGIBILITY_SHORT: Record<keyof EligibilityAnswers, string> = {
   involuntary: '非自願離職',
@@ -206,5 +262,5 @@ export const ELIGIBILITY_SHORT: Record<keyof EligibilityAnswers, string> = {
 };
 
 export function missingEligibility(answers: EligibilityAnswers): (keyof EligibilityAnswers)[] {
-  return (Object.keys(ELIGIBILITY_LABELS) as (keyof EligibilityAnswers)[]).filter((k) => !answers[k]);
+  return (Object.keys(ELIGIBILITY_SHORT) as (keyof EligibilityAnswers)[]).filter((k) => !answers[k]);
 }

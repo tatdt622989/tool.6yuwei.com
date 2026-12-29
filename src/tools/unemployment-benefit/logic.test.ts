@@ -5,9 +5,14 @@ import {
   averageInsured,
   benefitRatePct,
   calculateUnemployment,
+  defaultRegime,
+  earlyAllowance,
   earlyEmploymentAllowance,
+  eligibilityLabels,
   entitlementMonths,
   missingEligibility,
+  REGIMES,
+  startText,
   UNEMPLOYMENT_RULES,
   validateUnemployment,
   type UnemploymentInput,
@@ -116,17 +121,49 @@ describe('calculateUnemployment', () => {
 
 describe('earlyEmploymentAllowance', () => {
   it('領 2 個月後再就業：剩餘 4 個月 × 50%', () => {
-    expect(earlyEmploymentAllowance(27_480, 6, 2)).toEqual({ remainingMonths: 4, allowance: 54_960 });
+    expect(earlyEmploymentAllowance(27_480, 6, 2, 'old')).toEqual({ remainingMonths: 4, allowance: 54_960 });
   });
   it('還沒開始領就找到工作：全部 6 個月的一半', () => {
-    expect(earlyEmploymentAllowance(20_000, 6, 0).allowance).toBe(60_000);
+    expect(earlyEmploymentAllowance(20_000, 6, 0, 'old').allowance).toBe(60_000);
   });
   it('已領滿則為 0', () => {
-    expect(earlyEmploymentAllowance(20_000, 6, 6)).toEqual({ remainingMonths: 0, allowance: 0 });
-    expect(earlyEmploymentAllowance(20_000, 6, 7).allowance).toBe(0);
+    expect(earlyEmploymentAllowance(20_000, 6, 6, 'old')).toEqual({ remainingMonths: 0, allowance: 0 });
+    expect(earlyEmploymentAllowance(20_000, 6, 7, 'old').allowance).toBe(0);
   });
   it('再請領 4.5 個月、已領 2 個月：2.5 個月', () => {
-    expect(earlyEmploymentAllowance(20_000, 4.5, 2).allowance).toBe(25_000);
+    expect(earlyEmploymentAllowance(20_000, 4.5, 2, 'old').allowance).toBe(25_000);
+  });
+});
+
+describe('新舊制（2027-01-01 施行）', () => {
+  it('舊制等待 14 日、第 15 日起算；新制等待 7 日、第 8 日起算', () => {
+    expect(REGIMES.old).toEqual({ waitingDays: 14, startDay: 15, earlyAllowancePct: 50 });
+    expect(REGIMES.new).toEqual({ waitingDays: 7, startDay: 8, earlyAllowancePct: 60 });
+  });
+  it('依台灣日期切換，不看裝置時區', () => {
+    expect(defaultRegime(new Date('2026-12-31T15:59:59.999Z'))).toBe('old');
+    expect(defaultRegime(new Date('2026-12-31T16:00:00Z'))).toBe('new');
+    expect(defaultRegime(new Date('2026-12-28T12:00:00+08:00'))).toBe('old');
+    expect(defaultRegime(new Date('2027-06-01T00:00:00+08:00'))).toBe('new');
+  });
+  it('尚未請領 100,000 元：舊制 50,000 元、新制 60,000 元', () => {
+    expect(earlyAllowance(100_000, 'old')).toBe(50_000);
+    expect(earlyAllowance(100_000, 'new')).toBe(60_000);
+    expect(earlyAllowance(0, 'new')).toBe(0);
+  });
+  it('45,800 元、30 歲、首次申請、已領 2 個月：舊制 54,960 元、新制 65,952 元', () => {
+    const r = calculateUnemployment({ ...base, age: 30 })!;
+    expect([r.monthly, r.availableMonths]).toEqual([27_480, 6]);
+    expect(earlyEmploymentAllowance(r.monthly, r.availableMonths, 2, 'old')).toEqual({ remainingMonths: 4, allowance: 54_960 });
+    expect(earlyEmploymentAllowance(r.monthly, r.availableMonths, 2, 'new')).toEqual({ remainingMonths: 4, allowance: 65_952 });
+  });
+  it('資格條件與起算日的文字跟著制度變，跨年時兩制都寫', () => {
+    expect(eligibilityLabels('old').registered).toContain('登記後 14 日內');
+    expect(eligibilityLabels('new').registered).toContain('登記後 7 日內');
+    expect(eligibilityLabels('cross').registered).toContain('登記後 14 日（舊制）或 7 日（新制）內');
+    expect(startText('old')).toBe('求職登記第 15 日');
+    expect(startText('new')).toBe('求職登記第 8 日');
+    expect(startText('cross')).toBe('求職登記第 15 日（舊制）或第 8 日（新制）');
   });
 });
 
