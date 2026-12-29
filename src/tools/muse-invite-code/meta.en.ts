@@ -55,7 +55,7 @@ export default defineTool({
     },
     {
       q: 'How many people can use one code?',
-      a: 'Reports differ, so go by the invite screen in the app (checked 2026-12-24). Muse’s own post says you can invite up to 20 friends, while others say one code works 30 times.',
+      a: 'Muse’s own post says each person can invite up to 20 friends. For your own code, check the Invite friends screen in the app.',
     },
     {
       q: 'What is made public when I share my code?',
@@ -68,5 +68,5 @@ export default defineTool({
   ],
   related: ['qr-code-generator', 'fancy-text', 'url-encoder'],
   priority: 60,
-  updated: '2026-12-24',
+  updated: '2026-12-30',
 });

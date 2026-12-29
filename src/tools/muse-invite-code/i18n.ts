@@ -9,7 +9,7 @@
 // - Names of the redeem entry other than "Redeem invite code": https://maihao.ai/en/blog/muse-invite-code and
 //   https://www.threads.com/@meta.ai/post/DeN3PwWghOj/
 // - No official page was found for redeeming on the web, for how long "too many attempts" lasts, or for redeeming
-//   after the 48 hours. These stay "unknown" or "reports differ" until there is one.
+//   after the 48 hours. The page leaves these out: it says only what is known.
 import { defineToolI18n } from '../../i18n/tool';
 import type { Reason } from './logic';
 
@@ -114,13 +114,12 @@ export default defineToolI18n<Strings>({
           label: '註冊超過 48 小時',
           verdict: '已經過了兌換期限，換其他碼也不能解決。',
           step: '打開 App 的「設定」，看兌換的欄位還在不在。不在了，就不用再找別的碼。',
-          note: '過期還能不能補領？說法不一，以 App 邀請頁為準（2026-12-24 查證）。',
         },
         blocked: {
           label: '試太多次被擋',
           verdict: '先停下來，換別的碼也不要再試。',
           step: '照 App 顯示的冷卻提示等，提示消失後再試一次。',
-          note: '要等多久：未知，查不到官方說明（2026-12-24 查證）。48 小時的期限可能還在算，先記下你的註冊時間。',
+          note: '48 小時的期限可能還在算，先記下你的註冊時間。',
         },
       },
       places: [
@@ -128,7 +127,6 @@ export default defineToolI18n<Strings>({
           name: '手機 App',
           text: 'Settings → Redeem invite code。名稱和位置會因版本、語言而不同：有的要先點 General（一般），有的叫 Redeem token、Redeem referral code 或「兌換推介代碼」。',
         },
-        { name: '網頁版', text: '未知。查不到官方公布的網頁版入口（2026-12-24 查證），請以 App 為準。' },
       ],
       notHere: '邀請面板是分享自己的碼，不是輸入處。',
     },
@@ -194,19 +192,18 @@ export default defineToolI18n<Strings>({
         where: {
           label: 'I can’t find where to enter it',
           verdict: 'You enter it in Settings in Muse.',
-          step: 'Look in the places above. If it isn’t there, it may be one of these:',
+          step: 'Look in the place above. If it isn’t there, it may be one of these:',
         },
         expired: {
           label: 'I signed up more than 48 hours ago',
           verdict: 'The time to redeem has passed, so a different code won’t fix this.',
           step: 'Open Settings in the app and see if the redeem option is still there. If it’s gone, you can stop looking for codes.',
-          note: 'Can you still claim it late? Reports differ, so go by the invite screen in the app (checked 2026-12-24).',
         },
         blocked: {
           label: 'Too many attempts',
           verdict: 'Stop trying for now, even with other codes.',
           step: 'Wait as long as the message in the app tells you to, then try once more after it goes away.',
-          note: 'How long it lasts: unknown. We found no official answer (checked 2026-12-24). Your 48 hours may still be running, so write down when you signed up.',
+          note: 'Your 48 hours may still be running, so write down when you signed up.',
         },
       },
       places: [
@@ -214,7 +211,6 @@ export default defineToolI18n<Strings>({
           name: 'Mobile app',
           text: 'Settings → Redeem invite code. It varies by version and language: it may be under General, or be called Redeem token or Redeem referral code.',
         },
-        { name: 'Web', text: 'Unknown. We found no official instructions for redeeming on the web (checked 2026-12-24), so go by the app.' },
       ],
       notHere: 'The invite screen is for sharing your own code. It isn’t where you enter one.',
     },
@@ -286,13 +282,12 @@ export default defineToolI18n<Strings>({
           label: '登録から 48 時間を過ぎた',
           verdict: '引き換えの期限を過ぎているので、別のコードに替えても解決しません。',
           step: 'アプリの［設定］を開いて、入力欄がまだあるか確認してください。なければ、ほかのコードを探す必要はありません。',
-          note: '期限後でも受け取れる？ 情報が分かれているので、アプリの招待画面の表示に従ってください（2026-12-24 確認）。',
         },
         blocked: {
           label: '何度も試して制限された',
           verdict: 'いったん止めてください。別のコードでも試さないでください。',
           step: 'アプリの表示に従って待ち、表示が消えてからもう一度だけ試してください。',
-          note: '待ち時間は不明です。公式の説明は見つかりませんでした（2026-12-24 確認）。待つ間も 48 時間の期限は進んでいるかもしれないので、登録した時刻を控えておいてください。',
+          note: '待つ間も 48 時間の期限は進んでいるかもしれないので、登録した時刻を控えておいてください。',
         },
       },
       places: [
@@ -300,7 +295,6 @@ export default defineToolI18n<Strings>({
           name: 'スマホアプリ',
           text: 'Settings → Redeem invite code。バージョンや言語によって、General（一般）の中にあったり、Redeem token や Redeem referral code という名前だったりします。',
         },
-        { name: 'Web 版', text: '不明です。Web 版での入力場所について、公式の案内は見つかりませんでした（2026-12-24 確認）。アプリの表示に従ってください。' },
       ],
       notHere: '招待画面は自分のコードをシェアするところで、入力する場所ではありません。',
     },
@@ -366,19 +360,18 @@ export default defineToolI18n<Strings>({
         where: {
           label: 'No encuentro dónde ingresarlo',
           verdict: 'Se ingresa en la Configuración de Muse.',
-          step: 'Busca en los lugares de arriba. Si no aparece, puede ser una de estas dos cosas:',
+          step: 'Busca en el lugar de arriba. Si no aparece, puede ser una de estas dos cosas:',
         },
         expired: {
           label: 'Me registré hace más de 48 horas',
           verdict: 'Ya pasó el plazo para canjear, así que probar con otro código no lo resuelve.',
           step: 'Abre la Configuración de la app y mira si todavía está la opción de canjear. Si ya no está, no hace falta que busques más códigos.',
-          note: '¿Se puede canjear después del plazo? Las fuentes no coinciden: guíate por la pantalla de invitación de la app (consultado el 2026-12-24).',
         },
         blocked: {
           label: 'Me bloqueó por demasiados intentos',
           verdict: 'No sigas intentando por ahora, tampoco con otros códigos.',
           step: 'Espera lo que indique la app y, cuando desaparezca el aviso, prueba una vez más.',
-          note: 'No se sabe cuánto dura: no encontramos información oficial (consultado el 2026-12-24). El plazo de 48 horas puede seguir corriendo, así que anota cuándo te registraste.',
+          note: 'El plazo de 48 horas puede seguir corriendo, así que anota cuándo te registraste.',
         },
       },
       places: [
@@ -386,7 +379,6 @@ export default defineToolI18n<Strings>({
           name: 'App del celular',
           text: 'Settings → Redeem invite code (Configuración → Canjear código de invitación). Cambia según la versión y el idioma: puede estar dentro de General o llamarse Redeem token o Redeem referral code.',
         },
-        { name: 'Versión web', text: 'No se sabe. No encontramos instrucciones oficiales para canjear en la web (consultado el 2026-12-24), así que guíate por la app.' },
       ],
       notHere: 'La pantalla para invitar amigos es para compartir tu propio código, no para ingresar uno.',
     },

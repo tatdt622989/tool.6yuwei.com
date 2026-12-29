@@ -55,7 +55,7 @@ export default defineTool({
     },
     {
       q: '¿Cuántas personas pueden usar un código?',
-      a: 'Las fuentes no coinciden: guíate por la pantalla de invitación de la app (consultado el 2026-12-24). Muse publicó que puedes invitar hasta a 20 amigos, y otros dicen que un código sirve 30 veces.',
+      a: 'Muse publicó que cada persona puede invitar hasta a 20 amigos. Para ver tu propio código, abre la pantalla para invitar amigos de la app.',
     },
     {
       q: '¿Qué se publica cuando comparto mi código?',
@@ -68,5 +68,5 @@ export default defineTool({
   ],
   related: ['gift-exchange', 'scratch-card', 'random-picker'],
   priority: 60,
-  updated: '2026-12-24',
+  updated: '2026-12-30',
 });

@@ -56,7 +56,7 @@ export default defineTool({
     },
     {
       q: '一組邀請碼可以給幾個人用？',
-      a: '說法不一，以 App 邀請頁為準（2026-12-24 查證）。Muse 官方貼文說每人可以邀 20 位朋友，也有人說一組碼能用 30 次。',
+      a: 'Muse 官方貼文說每人最多可以邀 20 位朋友。你的碼還能邀幾位，看 App 的「邀請朋友」畫面。',
     },
     {
       q: '分享邀請碼會公開什麼？',
@@ -69,5 +69,5 @@ export default defineTool({
   ],
   related: ['qr-code-generator', 'fancy-text', 'url-encoder'],
   priority: 60,
-  updated: '2026-12-24',
+  updated: '2026-12-30',
 });

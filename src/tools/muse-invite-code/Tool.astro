@@ -7,8 +7,6 @@ import { REASONS, SEE_ALSO, anotherCodeHelps } from './logic';
 type Props = ToolProps;
 const { locale = 'zh-TW' } = Astro.props;
 const s = pickStrings(i18n, locale);
-/** Splits out the dates, so that a line never breaks inside one. */
-const withDates = (text: string) => text.split(/(\d{4}-\d{2}-\d{2})/);
 ---
 
 <div class="tool ml" data-tool="muse-invite-code" {...i18nAttrs(locale, s.client)}>
@@ -89,7 +87,7 @@ const withDates = (text: string) => text.split(/(\d{4}-\d{2}-\d{2})/);
                       {s.fix.places.map((place) => (
                         <div>
                           <dt>{place.name}</dt>
-                          <dd>{withDates(place.text).map((part, i) => (i % 2 ? <span class="ml-fix-date">{part}</span> : part))}</dd>
+                          <dd>{place.text}</dd>
                         </div>
                       ))}
                     </dl>
@@ -110,11 +108,7 @@ const withDates = (text: string) => text.split(/(\d{4}-\d{2}-\d{2})/);
                 ) : (
                   <p class="ml-fix-step"><strong class="ml-fix-label">{s.fix.next}</strong>{fix.step}</p>
                 )}
-                {fix.note && (
-                  <p class="ml-fix-note">
-                    {withDates(fix.note).map((part, i) => (i % 2 ? <span class="ml-fix-date">{part}</span> : part))}
-                  </p>
-                )}
+                {fix.note && <p class="ml-fix-note">{fix.note}</p>}
                 {SEE_ALSO[reason]?.map((other) => (
                   <button class="ml-fix-reason" type="button" data-pick={other}>{s.fix.reasons[other].label}</button>
                 ))}
@@ -558,9 +552,6 @@ const withDates = (text: string) => text.split(/(\d{4}-\d{2}-\d{2})/);
   .ml-fix .ml-fix-note {
     font-size: 14px;
     color: var(--text-2);
-  }
-  .ml-fix-date {
-    white-space: nowrap;
   }
   .ml-fix-places {
     display: grid;

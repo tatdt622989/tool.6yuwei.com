@@ -165,13 +165,11 @@ describe('the code copied last', () => {
 });
 
 describe('what the page says', () => {
-  const CHECKED = '2026-12-24';
   const pages: {
     locale: 'zh-TW' | 'en' | 'ja' | 'es';
     meta: ToolMeta;
     help: string;
     query: string;
-    conflict: string;
     noUse: RegExp;
     unknown: RegExp;
     oldLimit: RegExp;
@@ -181,9 +179,8 @@ describe('what the page says', () => {
       meta: metaZh,
       help: '換不了？',
       query: 'Muse 邀請碼不能用',
-      conflict: '說法不一，以 App 邀請頁為準（2026-12-24 查證）',
       noUse: /換其他碼也不能解決/,
-      unknown: /未知/,
+      unknown: /未知|查不到|說法不一|查證/,
       oldLimit: /最多 30|使用上限/,
     },
     {
@@ -191,9 +188,8 @@ describe('what the page says', () => {
       meta: metaEn,
       help: 'Not working?',
       query: 'Muse invite code not working',
-      conflict: 'Reports differ, so go by the invite screen in the app (checked 2026-12-24)',
       noUse: /a different code won’t fix this/,
-      unknown: /unknown/i,
+      unknown: /unknown|reports differ|we found no|\(checked/i,
       oldLimit: /up to 30|most Muse allows/i,
     },
     {
@@ -201,9 +197,8 @@ describe('what the page says', () => {
       meta: metaJa,
       help: '使えない？',
       query: 'Muse 招待コード 使えない',
-      conflict: '情報が分かれているので、アプリの招待画面の表示に従ってください（2026-12-24 確認）',
       noUse: /別のコードに替えても解決しません/,
-      unknown: /不明/,
+      unknown: /不明|見つかりませんでした|情報が分かれている|確認）/,
       oldLimit: /最大 30|Muse の上限/,
     },
     {
@@ -211,14 +206,13 @@ describe('what the page says', () => {
       meta: metaEs,
       help: '¿No funciona?',
       query: 'código de invitación Muse no funciona',
-      conflict: 'Las fuentes no coinciden: guíate por la pantalla de invitación de la app (consultado el 2026-12-24)',
       noUse: /probar con otro( código)? no lo resuelve/,
-      unknown: /no se sabe/i,
+      unknown: /no se sabe|no encontramos|no coinciden|consultado el/i,
       oldLimit: /hasta 30|máximo que permite Muse/i,
     },
   ];
 
-  describe.each(pages)('$locale', ({ locale, meta, help, query, conflict, noUse, unknown, oldLimit }) => {
+  describe.each(pages)('$locale', ({ locale, meta, help, query, noUse, unknown, oldLimit }) => {
     const s = i18n[locale]!;
     const { reasons, places } = s.fix;
 
@@ -239,29 +233,22 @@ describe('what the page says', () => {
       expect(reasons.expired.label).toContain('48');
     });
 
-    it('separates the app from the web, and calls the web entry unknown', () => {
-      expect(places).toHaveLength(2);
+    it('says where the entry is in the app', () => {
+      expect(places).toHaveLength(1);
       expect(places[0].text).toContain('Settings → Redeem invite code');
-      expect(places[1].text).toMatch(unknown);
-      expect(places[1].text).toContain(CHECKED);
-      expect(places[1].text).not.toMatch(/→|muse\.ai/);
+    });
+
+    it('leaves out what is not known, and never says when something was checked', () => {
+      const text = JSON.stringify([s, { ...meta, updated: '' }]);
+      expect(text).not.toMatch(unknown);
+      expect(text).not.toMatch(/20\d\d-\d\d-\d\d/);
+      expect(text).not.toMatch(oldLimit);
     });
 
     it('gives no length for the cooldown', () => {
       const text = Object.values(reasons.blocked).join(' ');
-      expect(text).toMatch(unknown);
-      expect(text).toContain(CHECKED);
-      // The 48 hours to redeem are the only number, besides the date
-      expect(text.replace(CHECKED, '').match(/\d+/g)).toEqual(['48']);
-    });
-
-    it('calls the limit and late redeeming unsettled, in the same words and with the same date', () => {
-      expect(reasons.expired.note).toContain(conflict);
-      expect(meta.faq.filter((item) => item.a.includes(conflict))).toHaveLength(1);
-      expect(conflict).toContain(CHECKED);
-      expect(JSON.stringify([s, meta])).not.toMatch(oldLimit);
-      const dates = JSON.stringify([s, meta.faq]).match(/20\d\d-\d\d-\d\d/g)!;
-      expect(new Set(dates)).toEqual(new Set([CHECKED]));
+      // The 48 hours to redeem are the only number
+      expect(text.match(/\d+/g)).toEqual(['48']);
     });
 
     it('answers what people search for, with a link to the codes on the same page', () => {
