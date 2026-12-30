@@ -65,6 +65,7 @@
 
 // bingo sends bingo_live for a game played on phones (method = open: QR code made | begin: first call | finish: the prizes are
 // gone | join: a phone got its card | win: that phone won | host_again: a guest went on to host a game). No code is sent.
+// bingo_theme: a topic was picked for theme bingo (item_id = A animals | F food | C countries | W English words | S N J E songs).
 
 // youtuber-higher-lower sends versus_open (someone opened a friend's challenge link; method = open | expired | broken),
 // versus_start (method = daily | challenge | streak), versus_end (a round is over; method = the same) and share

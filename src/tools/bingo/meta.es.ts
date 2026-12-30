@@ -5,7 +5,7 @@ export default defineTool({
   name: 'Tómbola de bingo online',
   seoTitle: 'Tómbola de bingo online gratis: cartones en el celular o para imprimir',
   description:
-    'Tómbola de bingo online gratis para 75 o 90 bolas o el rango que quieras. Tus invitados escanean un código QR y juegan en su celular, o imprimes cartones numerados. Sin registro.',
+    'Tómbola de bingo online gratis con números o con temas: animales, comida, países y canciones. Tus invitados escanean un código QR y juegan en su celular, o imprimes cartones numerados. Sin registro.',
   category: 'party',
   icon: 'Grid3x3',
   keywords: [
@@ -21,23 +21,36 @@ export default defineTool({
     'bingo navideño',
     'bingo en el celular',
     'bingo con código qr',
+    'bingo temático',
+    'bingo de animales',
+    'bingo en inglés',
+    'bingo musical',
   ],
-  intro: 'Canta los números del bingo uno por uno y sin repetir, en tu celular o en un proyector. Con un código QR, cada quien juega en su propio celular.',
+  intro: 'Canta los números del bingo uno por uno y sin repetir, o juega con animales, comida, países o canciones. Con un código QR, cada quien juega en su propio celular.',
   howTo: [
+    'Elige “Bingo de números”, o elige “Bingo temático” y un tema, por ejemplo Animales o Canciones.',
     'Para jugar con celulares, presiona “Que todos jueguen con su celular”, elige las líneas y los premios, y muestra el código QR en la pantalla grande.',
-    'Si solo quieres la tómbola, en “Rango de números” elige 1–25, 1–50, 1–75 o 1–90, o elige “Personalizado” y escribe el número más alto.',
-    'Presiona “Siguiente número”; “Deshacer el último” corrige un error. Usa “Pantalla completa” para proyectarlo.',
+    'Si solo quieres la tómbola de números, en “Rango de números” elige 1–25, 1–50, 1–75 o 1–90, o elige “Personalizado” y escribe el número más alto.',
+    'Presiona “Sacar el siguiente”; “Deshacer el último” corrige un error. Usa “Pantalla completa” para proyectarlo.',
     'Para los cartones, abre “Crear e imprimir cartones de bingo”, elige cuántos y las casillas, y luego créalos e imprímelos.',
     'Cuando alguien grite bingo, abre “¿Alguien gritó bingo? Revisa su cartón” y escribe el número de la esquina de su cartón.',
   ],
   sections: [
     {
+      heading: 'Cómo se juega el bingo temático',
+      body: [
+        'Se juega igual que el de números, pero en las casillas hay animales, comida, países, palabras en inglés o canciones. Cada tema tiene 75 opciones y cada cartón lleva 24 de ellas más la casilla libre. Cada quien busca en su cartón lo que va saliendo.',
+        'Con niños pequeños elige Animales o Comida: cada casilla tiene un dibujo y pueden jugar aunque todavía no lean. Para la clase de inglés elige Palabras en inglés y activa “Cantar en voz alta” para que escuchen la palabra y la busquen.',
+        'En una fiesta elige Canciones: canten todos una frase de la canción que salga y luego saca la siguiente.',
+      ],
+    },
+    {
       heading: 'Cómo organizar un bingo con los celulares de todos',
       body: [
-        'Cada celular que escanea el código QR recibe un cartón distinto. No hay que instalar nada ni escribir un nombre. Cuando estén todos, presiona “Cerrar la entrada y empezar”. Cada número sale en la pantalla grande y en todos los celulares, y cada quien lo toca en su cartón.',
+        'Cada celular que escanea el código QR recibe un cartón distinto. No hay que instalar nada ni escribir un nombre. Cuando estén todos, presiona “Cerrar la entrada y empezar”. Todo lo que sale se ve en la pantalla grande y en los celulares, y cada quien lo toca en su cartón.',
         'Gana quien completa la línea con el número que salió antes, no quien grita primero. Si alguien olvida tocar un número, también cuenta, y el celular y la pantalla grande avisan. Si varias personas ganan a la vez y no alcanzan los premios, la pantalla grande sortea al ganador, o puedes agregar premios para todos.',
         'Con “Dejar entrar a los que llegan tarde” repartes cartones después de empezar. Para quien no trae celular, imprime cartones de papel antes del primer número y revísalos en el mismo juego.',
-        'Una persona podría sacar otro cartón en una ventana privada, así que antes de empezar compara “Cartones” en la pantalla grande con la gente que hay. Si sobran cartones sin un celular conectado, usa “Retirar cartones sin conexión”. Los cartones en el celular son solo para el bingo de 75.',
+        'Una persona podría sacar otro cartón en una ventana privada, así que antes de empezar compara “Cartones” en la pantalla grande con la gente que hay. Si sobran cartones sin un celular conectado, usa “Retirar cartones sin conexión”. El bingo de números en el celular siempre es del 1 al 75.',
       ],
     },
     {
@@ -106,5 +119,5 @@ export default defineTool({
   related: ['random-picker', 'spin-wheel', 'gift-exchange'],
   noAdsWithHash: ['#play=', '#host='],
   priority: 82,
-  updated: '2026-12-28',
+  updated: '2026-12-30',
 });

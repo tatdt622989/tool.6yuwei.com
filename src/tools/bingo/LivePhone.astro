@@ -21,7 +21,10 @@ const { s } = Astro.props;
   <p class="bp-net" id="bp-net" role="status" hidden></p>
   <div class="bp-now" id="bp-now" hidden>
     <div class="bp-ball"><span class="bp-letter" id="bp-letter"></span><span class="bp-num" id="bp-num"></span></div>
-    <div class="bp-recent" id="bp-recent" aria-label={s.phoneRecent}></div>
+    <div class="bp-news">
+      <strong class="bp-word" id="bp-word"></strong>
+      <div class="bp-recent" id="bp-recent" aria-label={s.phoneRecent}></div>
+    </div>
   </div>
   <div class="bp-say" aria-live="polite">
     <p class="bp-title" id="bp-title"></p>
@@ -109,6 +112,20 @@ const { s } = Astro.props;
   .bp-num {
     font-size: 38px;
     letter-spacing: -0.03em;
+  }
+  .bp-news {
+    display: grid;
+    gap: 6px;
+    min-width: 0;
+  }
+  .bp-word {
+    font-family: var(--display);
+    font-size: 26px;
+    font-weight: 800;
+    line-height: 1.2;
+  }
+  .bp-word:empty {
+    display: none;
   }
   .bp-recent {
     display: flex;
@@ -248,6 +265,43 @@ const { s } = Astro.props;
   }
   .bp-cell.is-no {
     animation: bp-no 0.3s;
+  }
+  /* Topics: a picture and a word in each square, and no column letters. */
+  .has-topic .bp-letters {
+    display: none;
+  }
+  .has-topic .bp-recent {
+    max-height: 74px;
+    overflow: hidden;
+  }
+  .bp-cell.is-word {
+    align-content: center;
+    gap: 0.6cqw;
+    overflow: hidden;
+  }
+  .bp-cell .bg-square-emoji {
+    font-size: 8cqw;
+    line-height: 1.1;
+  }
+  .bp-cell .bg-square-word {
+    max-width: 96%;
+    font-size: calc(19.6cqw * var(--fit));
+    font-weight: 700;
+    line-height: 1.12;
+    text-align: center;
+    text-wrap: balance;
+  }
+  .bp-cell.is-word.is-called::before {
+    inset: 3%;
+    border-radius: 14%;
+  }
+  .bp-cell.is-word.is-marked {
+    color: #fff;
+    background: var(--accent-hover);
+  }
+  .bp-cell.is-word.is-line {
+    color: #fff;
+    background: #0b7a57;
   }
   .bp-host {
     min-height: 50px;

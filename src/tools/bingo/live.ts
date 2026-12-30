@@ -1,6 +1,7 @@
 // The live bingo game: guests get a card by QR code, a small server deals the cards, draws the numbers and decides who won.
 // This file holds what the big screen (host.ts) and the phone (phone.ts) share. Everything up to "Browser" is pure.
 import { callLabel, countLines, FREE, LETTERED_MAX, LETTERS, type Card } from './logic';
+import { isTheme, type ThemeId } from './themes';
 
 /** The server is its own small project, not part of this repo. Point it at a local copy when testing. */
 export const LIVE_API = ((import.meta.env.PUBLIC_LIVE_API as string | undefined) || 'https://live.6yuwei.com').replace(/\/+$/, '');
@@ -64,26 +65,36 @@ export function isStale(got: Pick<Board, 'v' | 'e'>, shown: Pick<Board, 'v' | 'e
 
 /* ---------- Links and codes ---------- */
 
-const CODE = /^[A-HJKMNP-Z2-9]{6}$/;
+const CODE = /^([A-HJKMNP-Z2-9]{6})([A-Z])?$/;
+
+export interface GameCode {
+  /** What the server knows the game by. */
+  code: string;
+  /** The topic. The server never hears of it: it travels as a seventh letter, so guests who type the code get it too. */
+  theme: ThemeId | null;
+}
+export const fullCode = (code: string, theme: ThemeId | null = null): string => code + (theme ?? '');
 
 /** A code as typed by a guest, or null. Codes never use the characters that look alike (0 O 1 I L). */
-export function readCode(text: string): string | null {
-  const code = text.normalize('NFKC').toUpperCase().replace(/[\s-]/g, '');
-  return CODE.test(code) ? code : null;
+export function readCode(text: string): GameCode | null {
+  const match = CODE.exec(text.normalize('NFKC').toUpperCase().replace(/[\s-]/g, ''));
+  if (!match) return null;
+  const theme = match[2] ?? null;
+  return theme === null || isTheme(theme) ? { code: match[1], theme } : null;
 }
 
 /** #play=CODE is a guest's link, #host=CODE is the host's own page after a reload. */
-export function readHash(hash: string): { role: 'play' | 'host'; code: string } | null {
-  const match = /^#(play|host)=([A-Za-z0-9]{6})$/.exec(hash);
-  const code = match && readCode(match[2]);
-  return match && code ? { role: match[1] as 'play' | 'host', code } : null;
+export function readHash(hash: string): ({ role: 'play' | 'host' } & GameCode) | null {
+  const match = /^#(play|host)=([A-Za-z0-9]{6,7})$/.exec(hash);
+  const game = match && readCode(match[2]);
+  return match && game ? { role: match[1] as 'play' | 'host', ...game } : null;
 }
 
 /** The link in the QR code. The query makes LINE open the phone's own browser, which keeps the card between visits. */
-export function playUrl(page: string, code: string): string {
+export function playUrl(page: string, code: string, theme: ThemeId | null = null): string {
   const url = new URL(page);
   url.search = '?openExternalBrowser=1';
-  url.hash = `play=${code}`;
+  url.hash = `play=${fullCode(code, theme)}`;
   return url.toString();
 }
 

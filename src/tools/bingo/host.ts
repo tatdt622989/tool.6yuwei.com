@@ -7,11 +7,16 @@ import { track } from '../../lib/analytics';
 import { $, copyText, flashButton, loadPref, loadTabState, savePref, saveTabState } from '../../lib/client';
 import { formatInteger } from '../../lib/format';
 import { LETTERED_MAX, type Card } from './logic';
-import { FULL_CARD, isStale, LiveError, MAX_LIVE_CARDS, openLine, playUrl, post, readCode, shortAddress, toRows, type Board, type Win } from './live';
+import { FULL_CARD, fullCode, isStale, LiveError, MAX_LIVE_CARDS, openLine, playUrl, post, readCode, shortAddress, toRows, type Board, type Win } from './live';
 import type { LiveClient } from './live-i18n';
+import type { ThemeId } from './themes';
 import { FROM_CARD } from './phone';
 
 export interface Stage {
+  /** The topic picked above the stage, for a new game. */
+  topic: () => ThemeId | null;
+  /** The topic of the live game that is about to take the stage. */
+  use: (theme: ThemeId | null) => void;
   /** The live game takes the stage with these calls, or gives it back (null). */
   show: (drawn: number[] | null) => void;
   /** Rolls the ball, then shows the newest call. */
@@ -34,6 +39,7 @@ interface Session {
   code: string;
   key: string;
   at: number;
+  theme?: ThemeId | null;
 }
 interface Checked {
   id: number;
@@ -203,11 +209,13 @@ export function setupHost(root: HTMLElement, resume: string | null, s: LiveClien
     try {
       const from = loadTabState(FROM_CARD) ? 'card' : undefined;
       const again = loadPref(HOSTED, false);
+      // Before the wait: the picker stays open while the server answers.
+      const theme = stage.topic();
       const made = await post<{ code: string; key: string }>('/bingo', { lines, prizes, from, again });
       saveTabState(FROM_CARD, null);
       savePref(HOSTED, true);
       track('bingo_live', { method: 'open' });
-      enter({ ...made, at: Date.now() });
+      enter({ ...made, theme, at: Date.now() });
     } catch (problem) {
       fail(problem instanceof LiveError && problem.status === 429 ? s.errorBusy : s.errorOpen);
     } finally {
@@ -219,7 +227,7 @@ export function setupHost(root: HTMLElement, resume: string | null, s: LiveClien
   function enter(to: Session) {
     session = to;
     saveSessions((list) => [{ ...to, at: Date.now() }, ...list.filter((one) => one.code !== to.code)]);
-    history.replaceState(null, '', `${location.pathname}#host=${to.code}`);
+    history.replaceState(null, '', `${location.pathname}#host=${fullCode(to.code, to.theme)}`);
     // No ads on a page that is being projected, not even around the stage.
     document.documentElement.classList.add('ads-off');
     root.dataset.live = '1';
@@ -228,7 +236,8 @@ export function setupHost(root: HTMLElement, resume: string | null, s: LiveClien
     fail('');
     listKey = overKey = closedOver = '';
     $('#bl-site', root).textContent = shortAddress(location.href);
-    $('#bl-code', root).textContent = to.code;
+    $('#bl-code', root).textContent = fullCode(to.code, to.theme);
+    stage.use(to.theme ?? null);
     stage.show([]);
     stageEl.dataset.live = 'play';
     void showQr();
@@ -278,7 +287,7 @@ export function setupHost(root: HTMLElement, resume: string | null, s: LiveClien
     try {
       const loaded = (await import('qrcode')) as unknown as { default?: typeof import('qrcode') } & typeof import('qrcode');
       // Margin 4 is the quiet zone the standard asks for; phones read it from across a room.
-      const svg = await (loaded.default ?? loaded).toString(playUrl(location.href, code), { type: 'svg', margin: 4, errorCorrectionLevel: 'M' });
+      const svg = await (loaded.default ?? loaded).toString(playUrl(location.href, code, session?.theme), { type: 'svg', margin: 4, errorCorrectionLevel: 'M' });
       if (session?.code !== code) return;
       qr.innerHTML = svg;
       qr.classList.add('has-code');
@@ -500,7 +509,7 @@ export function setupHost(root: HTMLElement, resume: string | null, s: LiveClien
   $('#bl-less', root).addEventListener('click', () => board && void send({ do: 'rules', prizes: board.prizes - 1 }));
   const copyBtn = $<HTMLButtonElement>('#bl-copy', root);
   copyBtn.addEventListener('click', async () => {
-    if (session && (await copyText(playUrl(location.href, session.code), { track: false }))) flashButton(copyBtn);
+    if (session && (await copyText(playUrl(location.href, session.code, session.theme), { track: false }))) flashButton(copyBtn);
   });
   twice(
     $<HTMLButtonElement>('#bl-end', root),
@@ -580,13 +589,13 @@ export function setupHost(root: HTMLElement, resume: string | null, s: LiveClien
   });
   codeForm.addEventListener('submit', (event) => {
     event.preventDefault();
-    const code = readCode(codeInput.value);
-    if (!code) {
+    const game = readCode(codeInput.value);
+    if (!game) {
       fail(s.badCode);
       return;
     }
     // A fresh load, so the waiting screen opens without ads.
-    history.replaceState(null, '', `${location.pathname}#play=${code}`);
+    history.replaceState(null, '', `${location.pathname}#play=${fullCode(game.code, game.theme)}`);
     location.reload();
   });
 
@@ -596,7 +605,7 @@ export function setupHost(root: HTMLElement, resume: string | null, s: LiveClien
     resumeBox.replaceChildren(
       ...open.map((one) => {
         const row = make('div', 'notice bl-resume');
-        row.append(make('span', '', t(s.resumeText, { code: one.code })), button(resumeBox.dataset.go ?? '', () => enter(one), 'btn small'));
+        row.append(make('span', '', t(s.resumeText, { code: fullCode(one.code, one.theme) })), button(resumeBox.dataset.go ?? '', () => enter(one), 'btn small'));
         return row;
       }),
     );

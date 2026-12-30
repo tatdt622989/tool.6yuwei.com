@@ -5,7 +5,7 @@ export default defineTool({
   name: 'Bingo Caller',
   seoTitle: 'Bingo Caller: Free Number Caller with Phone and Printable Cards',
   description:
-    'Free online bingo caller for 75-ball, 90-ball or any range. Guests scan a QR code to play on their phones, or you print numbered bingo cards. No sign-up.',
+    'Free online bingo caller for numbers or themes: animals, food, countries and songs. Guests scan a QR code to play on their phones, or you print numbered bingo cards. No sign-up.',
   category: 'party',
   icon: 'Grid3x3',
   keywords: [
@@ -21,24 +21,37 @@ export default defineTool({
     'free bingo caller',
     'bingo on phone',
     'bingo with qr code',
+    'theme bingo',
+    'picture bingo',
+    'animal bingo',
+    'music bingo',
   ],
   intro:
-    'Call bingo numbers one at a time with no repeats, on your phone or a big screen. Guests can scan a QR code and play on their own phones.',
+    'Call bingo numbers one at a time with no repeats, or play with animals, food, countries or songs. Guests can scan a QR code and play on their own phones.',
   howTo: [
+    'Choose “Number bingo”, or choose “Theme bingo” and pick a theme such as Animals or Songs.',
     'To let guests play on their phones, press “Let everyone play on their phone”, choose the lines and prizes, and show the QR code on the big screen.',
-    'If you only need a caller, go to “Number range” and pick 1–25, 1–50, 1–75 or 1–90, or choose “Custom” and enter the highest number.',
-    'Press “Call next number”; “Undo last call” takes back a mistaken press. Press “Full screen” when you are presenting.',
+    'If you only need a number caller, go to “Number range” and pick 1–25, 1–50, 1–75 or 1–90, or choose “Custom” and enter the highest number.',
+    'Press “Call next”; “Undo last call” takes back a mistaken press. Press “Full screen” when you are presenting.',
     'For cards, open “Make and print bingo cards”, set the number of cards and the grid, then generate and print them.',
     'When someone shouts bingo, open “Someone shouted bingo? Check their card” and enter the number from the corner of their card.',
   ],
   sections: [
     {
+      heading: 'How to play theme bingo',
+      body: [
+        'It works like number bingo, but the squares hold animals, food, countries or song titles. Each theme has 75 entries, and every card has 24 of them plus the free space, so players look for whatever is called.',
+        'For young children pick Animals or Food. Every square has a picture, so they can play before they can read.',
+        'For a party pick Songs. Everyone sings a line of the song that comes up, then you call the next one.',
+      ],
+    },
+    {
       heading: 'How to host bingo on everyone’s phones',
       body: [
-        'Each phone that scans the QR code gets its own card. There is no app to install and no name to enter. When everyone is in, press “Close entry and start calling”. Each number appears on the big screen and on every phone, and players tap it themselves.',
+        'Each phone that scans the QR code gets its own card. There is no app to install and no name to enter. When everyone is in, press “Close entry and start calling”. Each call appears on the big screen and on every phone, and players tap it themselves.',
         'The winner is whoever completes a line on the earliest call, not whoever shouts first. A missed tap still counts, and both the phone and the big screen announce the win. If more people finish on the same call than there are prizes left, the big screen draws the winner, or you can add prizes so everyone wins.',
         'Press “Let latecomers in” for people who arrive after the start. For guests without a phone, print paper cards before the first call and check them in the same game.',
-        'Someone could get a second card in a private window, so compare “Cards out” on the big screen with the number of people in the room before you start. Extra cards with no phone connected can be removed with “Take back unused cards”. Phone cards are for the 75-ball game only.',
+        'Someone could get a second card in a private window, so compare “Cards out” on the big screen with the number of people in the room before you start. Extra cards with no phone connected can be removed with “Take back unused cards”. Number bingo on phones always uses 1 to 75.',
       ],
     },
     {
@@ -93,7 +106,7 @@ export default defineTool({
     },
     {
       q: 'Will it call the numbers out loud?',
-      a: 'Turn on “Read aloud” and your device’s built-in voice reads each call, with the letter in the 75-ball game.',
+      a: 'Turn on “Read aloud” and your device’s built-in voice reads each number or word, with the letter in the 75-ball game.',
     },
     {
       q: 'Can I save the bingo cards as a PDF?',
@@ -107,5 +120,5 @@ export default defineTool({
   related: ['prize-draw', 'random-picker', 'spin-wheel', 'gift-exchange', 'random-number', 'ichiban-kuji'],
   noAdsWithHash: ['#play=', '#host='],
   priority: 82,
-  updated: '2026-12-28',
+  updated: '2026-12-30',
 });

@@ -10,6 +10,7 @@ import { confetti } from '../birthday-candles/confetti';
 import { FREE, LETTERED_MAX, columnLetter } from './logic';
 import { FULL_CARD, lineCells, liveLabel, makeToken, openLine, phoneState, post, untapped, type PhoneState, type PhoneView } from './live';
 import type { LiveClient } from './live-i18n';
+import { fillSquare, itemLabel, themeIcon, themeItem, type ThemeId } from './themes';
 
 interface Seat {
   code: string;
@@ -33,8 +34,9 @@ function readSeats(): Seat[] {
   return Array.isArray(seats) ? seats.filter((seat) => seat && typeof seat.code === 'string' && typeof seat.m === 'string' && Array.isArray(seat.marks)) : [];
 }
 
-export function startPhone(root: HTMLElement, code: string, s: LiveClient, freeText: string, locale: Locale): void {
+export function startPhone(root: HTMLElement, code: string, theme: ThemeId | null, s: LiveClient, freeText: string, locale: Locale): void {
   const n = (value: number) => formatInteger(value, locale);
+  const label = (value: number) => (theme ? itemLabel(themeItem(theme, value, locale)) : liveLabel(value));
   const box = $('#bp', root);
   const idEl = $('#bp-id', root);
   const leftEl = $('#bp-left', root);
@@ -43,6 +45,7 @@ export function startPhone(root: HTMLElement, code: string, s: LiveClient, freeT
   const ball = $('.bp-ball', now);
   const letter = $('#bp-letter', root);
   const num = $('#bp-num', root);
+  const word = $('#bp-word', root);
   const recent = $('#bp-recent', root);
   const title = $('#bp-title', root);
   const how = $('#bp-how', root);
@@ -68,6 +71,7 @@ export function startPhone(root: HTMLElement, code: string, s: LiveClient, freeT
 
   const saveSeat = () => savePref(SEATS, [seat, ...readSeats().filter((x) => x.code !== code)].slice(0, KEEP_SEATS));
   saveSeat();
+  box.classList.toggle('has-topic', theme !== null);
   const syncScreen = keepScreenOn(() => !ended && view !== null && view.left > 0);
   const buzz = (pattern: number | number[]) => {
     try {
@@ -82,7 +86,8 @@ export function startPhone(root: HTMLElement, code: string, s: LiveClient, freeT
       ...card.map((value, i) => {
         const cell = document.createElement(value === FREE ? 'span' : 'button');
         cell.className = value === FREE ? 'bp-cell is-free is-marked' : 'bp-cell';
-        cell.textContent = value === FREE ? freeText : String(value);
+        if (theme && value !== FREE) fillSquare(cell, themeItem(theme, value, locale));
+        else cell.textContent = value === FREE ? freeText : String(value);
         cell.dataset.i = String(i);
         if (cell instanceof HTMLButtonElement) {
           cell.type = 'button';
@@ -99,7 +104,7 @@ export function startPhone(root: HTMLElement, code: string, s: LiveClient, freeT
       cell.classList.remove('is-no');
       void cell.offsetWidth;
       cell.classList.add('is-no');
-      how.textContent = t(s.phone.notYet, { call: liveLabel(value) });
+      how.textContent = t(s.phone.notYet, { call: label(value) });
       window.clearTimeout(note);
       note = window.setTimeout(render, 1800);
       return;
@@ -166,13 +171,15 @@ export function startPhone(root: HTMLElement, code: string, s: LiveClient, freeT
     const last = drawn.at(-1);
     now.hidden = last === undefined;
     if (last !== undefined) {
-      letter.textContent = columnLetter(last, LETTERED_MAX);
-      num.textContent = String(last);
+      const item = theme && themeItem(theme, last, locale);
+      letter.textContent = item ? '' : columnLetter(last, LETTERED_MAX);
+      num.textContent = item ? item.emoji || themeIcon(theme!) : String(last);
+      word.textContent = item ? item.text : '';
       recent.replaceChildren(
         ...drawn
           .slice(-(RECENT + 1), -1)
           .reverse()
-          .map((value) => Object.assign(document.createElement('span'), { className: 'bp-chip', textContent: liveLabel(value) })),
+          .map((value) => Object.assign(document.createElement('span'), { className: 'bp-chip', textContent: label(value) })),
       );
       if (shownBall && drawn.length > shownBall) {
         ball.classList.remove('is-new');
@@ -200,7 +207,7 @@ export function startPhone(root: HTMLElement, code: string, s: LiveClient, freeT
         cell.classList.toggle('is-called', out);
         cell.classList.toggle('is-marked', marked);
         cell.setAttribute('aria-pressed', String(marked));
-        cell.setAttribute('aria-label', out ? `${liveLabel(value)}, ${s.phone.called}` : liveLabel(value));
+        cell.setAttribute('aria-label', out ? `${label(value)}, ${s.phone.called}` : label(value));
       }
     }
     tip.hidden = !card || (state !== 'ready' && !seat.swapped);
@@ -237,7 +244,7 @@ export function startPhone(root: HTMLElement, code: string, s: LiveClient, freeT
 
   hostBtn.addEventListener('click', () => {
     track('bingo_live', { method: 'host_again' });
-    saveTabState(FROM_CARD, true);
+    saveTabState(FROM_CARD, theme ?? true);
     history.replaceState(null, '', location.pathname);
     location.reload();
   });

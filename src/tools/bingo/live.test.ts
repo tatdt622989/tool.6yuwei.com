@@ -19,23 +19,23 @@ describe('the big screen', () => {
 
 describe('codes and links', () => {
   it('reads what a guest types, however it is spaced or cased', () => {
-    expect(readCode('abc234')).toBe('ABC234');
-    expect(readCode(' abc 234 ')).toBe('ABC234');
-    expect(readCode('ABC-234')).toBe('ABC234');
-    expect(readCode('ＡＢＣ２３４')).toBe('ABC234');
+    expect(readCode('abc234')?.code).toBe('ABC234');
+    expect(readCode(' abc 234 ')?.code).toBe('ABC234');
+    expect(readCode('ABC-234')?.code).toBe('ABC234');
+    expect(readCode('ＡＢＣ２３４')?.code).toBe('ABC234');
   });
   it('refuses wrong lengths and characters that codes never use', () => {
     for (const text of ['', 'ABC23', 'ABC2345', 'ABC10O', 'ABCI23', 'ABCL23', '賓果賓果賓果']) expect(readCode(text)).toBeNull();
   });
   it('tells a guest link from the host page', () => {
-    expect(readHash('#play=ABC234')).toEqual({ role: 'play', code: 'ABC234' });
-    expect(readHash('#host=ABC234')).toEqual({ role: 'host', code: 'ABC234' });
+    expect(readHash('#play=ABC234')).toEqual({ role: 'play', code: 'ABC234', theme: null });
+    expect(readHash('#host=ABC234')).toEqual({ role: 'host', code: 'ABC234', theme: null });
     for (const hash of ['', '#', '#play=', '#play=ABC2', '#play=ABC234x', '#other=ABC234', '#play=ABC10O']) expect(readHash(hash)).toBeNull();
   });
   it('makes a link that keeps the language and drops everything else', () => {
     const url = playUrl('https://tool.6yuwei.com/ja/bingo/?utm_source=x#host=ABC234', 'ABC234');
     expect(url).toBe('https://tool.6yuwei.com/ja/bingo/?openExternalBrowser=1#play=ABC234');
-    expect(readHash(new URL(url).hash)).toEqual({ role: 'play', code: 'ABC234' });
+    expect(readHash(new URL(url).hash)).toEqual({ role: 'play', code: 'ABC234', theme: null });
     expect(shortAddress('https://tool.6yuwei.com/ja/bingo/?a=1#host=ABC234')).toBe('tool.6yuwei.com/ja/bingo');
   });
 });

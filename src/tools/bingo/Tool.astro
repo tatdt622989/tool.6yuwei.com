@@ -8,6 +8,7 @@ import LivePhone from './LivePhone.astro';
 import LiveStage from './LiveStage.astro';
 import LiveStart from './LiveStart.astro';
 import { CARD_SIZES, DEFAULT_MAX, MAX_CARDS, MAX_MAX, MIN_MAX, PRESETS } from './logic';
+import { themeIcon, themesFor } from './themes';
 import i18n from './i18n';
 
 type Props = ToolProps;
@@ -18,6 +19,28 @@ const PER_PAGE = [1, 2, 4, 6];
 
 <div class="tool" data-tool="bingo" {...i18nAttrs(locale, s.client)}>
   <LivePhone s={s.live} />
+  <div class="bg-topic bg-local">
+    <div class="seg" role="radiogroup" aria-label={s.modeLabel}>
+      <label><input type="radio" name="bg-mode" value="numbers" checked /><span>{s.modeNumbers}</span></label>
+      <label><input type="radio" name="bg-mode" value="theme" /><span>{s.modeTheme}</span></label>
+    </div>
+    <div class="bg-themes" id="bg-themes" hidden>
+      <div class="bg-theme-list" role="radiogroup" aria-label={s.themeLabel}>
+        {
+          themesFor(locale).map((id) => (
+            <label class="bg-theme">
+              <input type="radio" name="bg-theme" value={id} />
+              <span>
+                <b aria-hidden="true">{themeIcon(id)}</b>
+                {s.themes[id]}
+              </span>
+            </label>
+          ))
+        }
+      </div>
+      <p class="hint" id="bg-theme-how">{s.client.themeHow}</p>
+    </div>
+  </div>
   <LiveStart s={s.live} />
   <section class="bg-stage" id="bg-stage" data-state="idle">
     <StageCredit slug="bingo" locale={locale} />
@@ -44,6 +67,7 @@ const PER_PAGE = [1, 2, 4, 6];
           <span class="bg-letter" id="bg-letter"></span>
           <span class="bg-num" id="bg-num">?</span>
         </div>
+        <p class="bg-word" id="bg-word" aria-hidden="true" hidden></p>
         <p class="bg-status" id="bg-status" aria-live="polite">{s.client.statusIdle}</p>
         <div class="bg-recent" id="bg-recent" aria-label={s.recentLabel}></div>
         <div class="bg-actions">
@@ -60,7 +84,7 @@ const PER_PAGE = [1, 2, 4, 6];
   </section>
   <LivePanel s={s.live} checkLabel={s.checkLabel} checkButton={s.checkButton} />
 
-  <div class="field bg-local">
+  <div class="field bg-local" id="bg-range">
     <span class="label" id="bg-range-label">{s.rangeLabel}</span>
     <div class="row">
       <div class="seg" role="radiogroup" aria-labelledby="bg-range-label">
@@ -159,7 +183,8 @@ const PER_PAGE = [1, 2, 4, 6];
 </div>
 
 <script>
-  import { $, copyText, flashButton, loadPref, savePref } from '../../lib/client';
+  import { track } from '../../lib/analytics';
+  import { $, copyText, flashButton, loadPref, loadTabState, savePref } from '../../lib/client';
   import { readI18n } from '../../i18n/client';
   import { plural, t } from '../../i18n/format';
   import { formatInteger } from '../../lib/format';
@@ -191,11 +216,14 @@ const PER_PAGE = [1, 2, 4, 6];
   } from './logic';
   import { setupHost, type Host } from './host';
   import { readHash } from './live';
-  import { startPhone } from './phone';
+  import { FROM_CARD, startPhone } from './phone';
   import { BingoSounds } from './sound';
+  import { fillSquare, isSongs, isTheme, itemLabel, textWidth, themeIcon, themeItem, themeVoice, type ThemeId } from './themes';
 
   interface Game {
+    /** The number range. A topic always plays with 75, and this waits for the next game with numbers. */
     max: number;
+    theme: ThemeId | null;
     drawn: number[];
     sound: boolean;
     voice: boolean;
@@ -208,7 +236,9 @@ const PER_PAGE = [1, 2, 4, 6];
     perPage: number;
     count: number;
     cards: Card[];
+    theme?: ThemeId | null;
   }
+  type CardLook = Pick<CardSet, 'max' | 'title' | 'theme'>;
 
   const GAME_KEY = 'bingo';
   const CARDS_KEY = 'bingo:cards';
@@ -229,6 +259,7 @@ const PER_PAGE = [1, 2, 4, 6];
   const ball = $('#bg-ball', root);
   const letterEl = $('#bg-letter', root);
   const numEl = $('#bg-num', root);
+  const wordEl = $('#bg-word', root);
   const status = $('#bg-status', root);
   const recent = $('#bg-recent', root);
   const board = $('#bg-board', root);
@@ -241,6 +272,10 @@ const PER_PAGE = [1, 2, 4, 6];
   const customBox = $('#bg-custom', root);
   const maxInput = $<HTMLInputElement>('#bg-max', root);
   const rangeHint = $('#bg-range-hint', root);
+  const themeBox = $('#bg-themes', root);
+  const themeHow = $('#bg-theme-how', root);
+  const modeRadios = Array.from(root.querySelectorAll<HTMLInputElement>('input[name="bg-mode"]'));
+  const themeRadios = Array.from(root.querySelectorAll<HTMLInputElement>('input[name="bg-theme"]'));
   const rangeRadios = Array.from(root.querySelectorAll<HTMLInputElement>('input[name="bg-range"]'));
 
   function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string) {
@@ -252,32 +287,46 @@ const PER_PAGE = [1, 2, 4, 6];
 
   /* ---------- Game state ---------- */
   const stored = loadPref<Partial<Game>>(GAME_KEY, {});
+  /** Another language of this page may have stored a song list that is not offered here. */
+  const offered = (id: unknown): id is ThemeId => isTheme(id) && themeRadios.some((radio) => radio.value === id);
   const game: Game = {
     max: clampMax(stored.max ?? DEFAULT_MAX),
+    theme: isTheme(stored.theme) && (offered(stored.theme) || stored.drawn?.length) ? stored.theme : null,
     drawn: [],
     sound: stored.sound !== false,
     voice: stored.voice === true,
   };
-  game.drawn = sanitizeDrawn(stored.drawn, game.max);
+  const localMax = () => (game.theme ? LETTERED_MAX : game.max);
+  game.drawn = sanitizeDrawn(stored.drawn, localMax());
+  // A guest who goes on to host starts with the topic they just played.
+  const played = loadTabState(FROM_CARD);
+  if (offered(played) && !game.drawn.length) game.theme = played;
   const sounds = new BingoSounds(game.sound);
   let busy = false;
-  let boardMax = 0;
+  let boardKey = '';
   let stopConfetti = () => {};
   /** The live game while it has the stage; its calls come from the server, and the local game waits untouched. */
   let host: Host | null = null;
   let live: number[] | null = null;
+  let liveTheme: ThemeId | null = null;
   const calls = () => live ?? game.drawn;
-  const range = () => (live ? LETTERED_MAX : game.max);
+  const range = () => (live ? LETTERED_MAX : localMax());
+  const topic = () => (live ? liveTheme : game.theme);
+  const label = (value: number) => {
+    const id = topic();
+    return id ? itemLabel(themeItem(id, value, locale)) : callLabel(value, range());
+  };
 
   const saveGame = () => savePref(GAME_KEY, game);
-  const lettered = () => range() === LETTERED_MAX;
+  const lettered = () => !topic() && range() === LETTERED_MAX;
 
   function buildBoard() {
     const max = range();
-    boardMax = max;
+    const words = topic() !== null;
     const cols = boardColumns(max);
     const rows = Math.ceil(max / cols);
     board.replaceChildren();
+    board.classList.toggle('is-words', words);
     board.classList.toggle('is-lettered', lettered());
     // Wide boards keep one row per letter; narrow ones (phones) fall back to rows of ten so the numbers stay readable.
     board.style.setProperty('--bg-cols-wide', String(cols + (lettered() ? 1 : 0)));
@@ -289,14 +338,38 @@ const PER_PAGE = [1, 2, 4, 6];
         head.setAttribute('aria-hidden', 'true');
         board.append(head);
       }
-      const cell = el('span', 'bg-cell', n(i));
+      const cell = el('span', 'bg-cell', words ? label(i) : n(i));
       cell.dataset.n = String(i);
       cell.setAttribute('role', 'listitem');
       board.append(cell);
     }
+    fitBoard();
   }
 
+  /** Full screen: the largest words with which all 75 still fit beside the ball. */
+  function fitBoard() {
+    board.style.removeProperty('--bg-chip');
+    const room = board.parentElement!;
+    if (!board.classList.contains('is-words') || !stage.classList.contains('is-fullscreen') || !room.clientHeight) return;
+    let size = Math.round(window.innerHeight * 0.034);
+    do board.style.setProperty('--bg-chip', `${size}px`);
+    while (board.offsetHeight > room.clientHeight && --size > 9);
+  }
+  new ResizeObserver(fitBoard).observe(board.parentElement!);
+
   function showBall(value: number | null) {
+    const id = topic();
+    wordEl.hidden = !id;
+    ball.classList.toggle('is-picture', id !== null);
+    if (id) {
+      const item = value === null ? null : themeItem(id, value, locale);
+      letterEl.textContent = '';
+      numEl.textContent = item?.emoji || themeIcon(id);
+      wordEl.textContent = item?.text ?? '';
+      wordEl.classList.toggle('is-long', textWidth(wordEl.textContent) > 8);
+      ball.classList.remove('has-letter');
+      return;
+    }
     letterEl.textContent = value === null ? '' : columnLetter(value, range());
     numEl.textContent = value === null ? '?' : n(value);
     ball.classList.toggle('has-letter', value !== null && lettered());
@@ -305,13 +378,18 @@ const PER_PAGE = [1, 2, 4, 6];
   function render() {
     const drawn = calls();
     const max = range();
-    if (boardMax !== max) buildBoard();
+    const key = `${topic()}:${max}`;
+    if (boardKey !== key) {
+      boardKey = key;
+      buildBoard();
+    }
     const current = drawn.length ? drawn[drawn.length - 1] : null;
     const done = drawn.length >= max;
     const called = new Set(drawn);
 
     showBall(current);
     stage.dataset.state = done ? 'done' : current === null ? 'idle' : 'shown';
+    stage.classList.toggle('has-topic', topic() !== null);
     progress.textContent = !live
       ? t(s.progress, { n: n(drawn.length), max: n(max) })
       : drawn.length
@@ -321,13 +399,13 @@ const PER_PAGE = [1, 2, 4, 6];
       ? s.statusDone
       : current === null
         ? s.statusIdle
-        : t(s.statusCalled, { call: callLabel(current, max) });
+        : t(s.statusCalled, { call: label(current) });
 
     recent.replaceChildren(
       ...drawn
         .slice(-(RECENT + 1), -1)
         .reverse()
-        .map((value) => el('span', 'bg-chip', callLabel(value, max))),
+        .map((value) => el('span', 'bg-chip', label(value))),
     );
 
     for (const cell of board.querySelectorAll<HTMLElement>('[data-n]')) {
@@ -344,6 +422,8 @@ const PER_PAGE = [1, 2, 4, 6];
     for (const radio of rangeRadios) radio.disabled = started;
     maxInput.disabled = started;
     rangeHint.textContent = started ? s.rangeLocked : s.rangeHint;
+    for (const radio of [...modeRadios, ...themeRadios]) radio.disabled = started || busy;
+    themeHow.textContent = started ? s.themeLocked : game.theme && isSongs(game.theme) ? s.songsHow : s.themeHow;
     showRangeMismatch();
   }
 
@@ -351,9 +431,11 @@ const PER_PAGE = [1, 2, 4, 6];
   function speak(value: number) {
     if (!game.voice || !('speechSynthesis' in window)) return;
     try {
-      const letter = columnLetter(value, range());
-      const utterance = new SpeechSynthesisUtterance(letter ? `${letter}, ${value}` : String(value));
-      utterance.lang = s.voiceLang;
+      const id = topic();
+      const letter = id ? '' : columnLetter(value, range());
+      const text = id ? themeItem(id, value, locale).text : letter ? `${letter}, ${value}` : String(value);
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = (id && themeVoice(id)) || s.voiceLang;
       speechSynthesis.cancel();
       speechSynthesis.speak(utterance);
     } catch {
@@ -413,8 +495,8 @@ const PER_PAGE = [1, 2, 4, 6];
       return;
     }
     if (busy) return;
-    const pool = remainingNumbers(game.max, game.drawn);
-    const value = drawNext(game.max, game.drawn);
+    const pool = remainingNumbers(localMax(), game.drawn);
+    const value = drawNext(localMax(), game.drawn);
     if (value === null) return;
     cancelReset();
     // Saved before the animation, so closing the page mid-roll cannot change the result.
@@ -474,8 +556,38 @@ const PER_PAGE = [1, 2, 4, 6];
   resetCancel.addEventListener('click', cancelReset);
 
   copyBtn.addEventListener('click', async () => {
-    if (game.drawn.length && (await copyText(formatHistory(game.drawn, game.max)))) flashButton(copyBtn);
+    if (!game.drawn.length) return;
+    const { theme } = game;
+    const text = theme ? game.drawn.map((value) => themeItem(theme, value, locale).text).join(', ') : formatHistory(game.drawn, game.max);
+    if (await copyText(text)) flashButton(copyBtn);
   });
+
+  /* ---------- Numbers or a topic ---------- */
+  function syncTopic() {
+    for (const radio of modeRadios) radio.checked = (radio.value === 'theme') === (game.theme !== null);
+    for (const radio of themeRadios) radio.checked = radio.value === game.theme;
+    themeBox.hidden = game.theme === null;
+    $('#bg-range', root).hidden = game.theme !== null;
+  }
+  function setTheme(id: ThemeId | null) {
+    if (busy || game.drawn.length > 0) return;
+    game.theme = id;
+    saveGame();
+    syncTopic();
+    render();
+    if (id) track('bingo_theme', { item_id: id });
+  }
+  let lastTheme = game.theme;
+  for (const radio of modeRadios) {
+    radio.addEventListener('change', () => radio.checked && setTheme(radio.value === 'theme' ? (lastTheme ?? (themeRadios[0].value as ThemeId)) : null));
+  }
+  for (const radio of themeRadios) {
+    radio.addEventListener('change', () => {
+      if (!radio.checked || !isTheme(radio.value)) return;
+      lastTheme = radio.value;
+      setTheme(lastTheme);
+    });
+  }
 
   /* ---------- Range ---------- */
   function syncRangeControls() {
@@ -569,6 +681,7 @@ const PER_PAGE = [1, 2, 4, 6];
     const on = document.fullscreenElement === stage;
     fsLabel.textContent = on ? s.exitFullscreen : s.fullscreen;
     stage.classList.toggle('is-fullscreen', on);
+    fitBoard();
     void keepAwake(on || live !== null);
     // Nothing to draw yet (guests are still joining): at least leave this button, or the space bar would close full screen.
     if (on && drawBtn.disabled) fsBtn.blur();
@@ -598,7 +711,7 @@ const PER_PAGE = [1, 2, 4, 6];
   if (cardSet && !Array.isArray(cardSet.cards)) cardSet = null;
 
   /** One card as DOM; `called` marks the squares that are already out. */
-  function cardEl(card: Card, id: number, set: Pick<CardSet, 'max' | 'title'>, called?: Set<number>) {
+  function cardEl(card: Card, id: number, set: CardLook, called?: Set<number>) {
     const size = card.length;
     const node = el('div', 'bg-card');
     node.style.setProperty('--bg-n', String(size));
@@ -606,7 +719,7 @@ const PER_PAGE = [1, 2, 4, 6];
     head.append(el('span', 'bg-card-title', set.title || s.defaultCardTitle), el('span', 'bg-card-id', t(s.cardNo, { n: n(id) })));
     const wrap = el('div', 'bg-card-wrap');
     const grid = el('div', 'bg-card-grid');
-    if (set.max === LETTERED_MAX && size === LETTERS.length) {
+    if (!set.theme && set.max === LETTERED_MAX && size === LETTERS.length) {
       for (const letter of LETTERS) grid.append(el('span', 'bg-card-cell bg-card-letter', letter));
       node.classList.add('has-letters');
     }
@@ -614,6 +727,7 @@ const PER_PAGE = [1, 2, 4, 6];
       for (const value of row) {
         const cell = el('span', 'bg-card-cell', value === FREE ? s.free : n(value));
         if (value === FREE) cell.classList.add('is-free');
+        else if (set.theme) fillSquare(cell, themeItem(set.theme, value, locale));
         if (called && (value === FREE || called.has(value))) cell.classList.add('is-hit');
         grid.append(cell);
       }
@@ -625,8 +739,9 @@ const PER_PAGE = [1, 2, 4, 6];
 
   /** Cards made for another range may hold numbers that can no longer come up. */
   function showRangeMismatch() {
-    const mismatch = cardSet && cardSet.cards.length > 0 && cardSet.max !== game.max;
-    const text = mismatch ? t(s.rangeMismatch, { max: n(cardSet!.max), range: n(game.max) }) : '';
+    const otherTopic = (cardSet?.theme ?? null) !== game.theme;
+    const mismatch = cardSet && cardSet.cards.length > 0 && (otherTopic || cardSet.max !== localMax());
+    const text = !mismatch ? '' : otherTopic ? s.themeMismatch : t(s.rangeMismatch, { max: n(cardSet!.max), range: n(game.max) });
     cardRange.textContent = checkRange.textContent = text;
     cardRange.hidden = !mismatch;
     checkRange.hidden = !mismatch || checkResult.hidden;
@@ -648,7 +763,7 @@ const PER_PAGE = [1, 2, 4, 6];
 
   generateBtn.addEventListener('click', () => {
     const size = Number(checked('bg-size')) as CardSize;
-    const options = { max: game.max, size, freeCenter: freeBox.checked };
+    const options = { max: localMax(), size, freeCenter: freeBox.checked };
     cardError.hidden = true;
     if (!cardFits(options)) {
       cardError.textContent = t(s.errorCardFit, { max: n(game.max), size, need: n(cardNumbers(options)) });
@@ -664,6 +779,7 @@ const PER_PAGE = [1, 2, 4, 6];
       perPage: Number(checked('bg-per')),
       count,
       cards: generateCards(count, options),
+      theme: game.theme,
     };
     savePref(CARDS_KEY, cardSet);
     showCardSet();
@@ -678,7 +794,7 @@ const PER_PAGE = [1, 2, 4, 6];
     sheet = null;
     document.documentElement.classList.remove('bg-printing');
   }
-  function printSheet(cards: { id: number; card: Card }[], set: Pick<CardSet, 'max' | 'title'>, perPage: number) {
+  function printSheet(cards: { id: number; card: Card }[], set: CardLook, perPage: number) {
     clearSheet();
     sheet = el('div', 'bg-sheet');
     sheet.dataset.per = String(perPage);
@@ -755,6 +871,7 @@ const PER_PAGE = [1, 2, 4, 6];
     setChecked('bg-size', String(cardSet.size));
     setChecked('bg-per', String(cardSet.perPage));
   }
+  syncTopic();
   syncRangeControls();
   syncSound();
   syncVoice();
@@ -764,10 +881,12 @@ const PER_PAGE = [1, 2, 4, 6];
   /* ---------- Live game ---------- */
   const link = readHash(location.hash);
   if (link?.role === 'play') {
-    startPhone(root, link.code, s.live, s.free, locale);
+    startPhone(root, link.code, link.theme, s.live, s.free, locale);
   } else {
-    const paper = { max: LETTERED_MAX, title: '' };
+    const paper = () => ({ max: LETTERED_MAX, title: '', theme: liveTheme });
     host = setupHost(root, link?.code ?? null, s.live, locale, () => reducedMotion.matches, {
+      topic: () => game.theme,
+      use: (theme) => void (liveTheme = theme),
       show(drawn) {
         live = drawn;
         stopConfetti();
@@ -784,8 +903,8 @@ const PER_PAGE = [1, 2, 4, 6];
         party();
       },
       tick: () => sounds.play('tick'),
-      cardEl: (card, id, called) => cardEl(card, id, paper, called),
-      print: (cards) => printSheet(cards, paper, 4),
+      cardEl: (card, id, called) => cardEl(card, id, paper(), called),
+      print: (cards) => printSheet(cards, paper(), 4),
     });
     render();
     // A guest link opened in this tab: load it as one, without ads until the game begins.
@@ -901,6 +1020,35 @@ const PER_PAGE = [1, 2, 4, 6];
       transform: scale(1);
     }
   }
+  /* A topic shows a picture on the ball and the word below it, so the line that repeats the word is only for screen readers. */
+  .bg-ball.is-picture {
+    --bg-ball: clamp(130px, 38vw, 180px);
+  }
+  .bg-word {
+    display: grid;
+    align-content: center;
+    margin: 0;
+    min-height: 1.2em;
+    font-family: var(--display);
+    font-size: clamp(32px, 9vw, 46px);
+    font-weight: 800;
+    line-height: 1.2;
+    text-align: center;
+    text-wrap: balance;
+  }
+  .bg-word.is-long {
+    font-size: clamp(24px, 6.4vw, 32px);
+  }
+  .bg-stage[data-state='idle'] .bg-word {
+    display: none;
+  }
+  .bg-stage.has-topic:is([data-state='shown'], [data-state='rolling']) .bg-status {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
   .bg-status {
     margin: 0;
     min-height: 1.5em;
@@ -981,6 +1129,19 @@ const PER_PAGE = [1, 2, 4, 6];
     color: var(--on-accent);
     background: var(--accent);
   }
+  .bg-board.is-words {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.4em;
+    font-size: var(--bg-chip, 13px);
+  }
+  .bg-board.is-words :global(.bg-cell) {
+    aspect-ratio: auto;
+    padding: 0.3em 0.6em;
+    line-height: 1.35;
+    border-radius: 999px;
+  }
   @container (max-width: 520px) {
     .bg-board {
       --bg-cols: 10;
@@ -1042,6 +1203,18 @@ const PER_PAGE = [1, 2, 4, 6];
   .bg-stage.is-fullscreen .bg-ball {
     --bg-ball: min(30vh, 60vw);
   }
+  .bg-stage.is-fullscreen .bg-ball.is-picture {
+    --bg-ball: min(24vh, 50vw);
+  }
+  .bg-stage.is-fullscreen .bg-word {
+    font-size: min(9vh, 9vw);
+  }
+  .bg-stage.is-fullscreen .bg-word.is-long {
+    font-size: min(6vh, 6.5vw);
+  }
+  .bg-stage.is-fullscreen .bg-board.is-words {
+    width: 100%;
+  }
   .bg-stage.is-fullscreen .bg-status {
     font-size: 2.8vh;
   }
@@ -1086,6 +1259,15 @@ const PER_PAGE = [1, 2, 4, 6];
     .bg-stage.is-fullscreen .bg-ball {
       --bg-ball: min(46vh, 30vw);
     }
+    .bg-stage.is-fullscreen .bg-ball.is-picture {
+      --bg-ball: min(34vh, 24vw);
+    }
+    .bg-stage.is-fullscreen .bg-word {
+      font-size: min(10vh, 5.4vw);
+    }
+    .bg-stage.is-fullscreen .bg-word.is-long {
+      font-size: min(6vh, 3.4vw);
+    }
     /* A live game has numbers the whole room wants to see: they go above the board, as large as the board leaves room for. */
     .bg-stage.is-fullscreen[data-live='play'] {
       grid-template-columns: minmax(0, 0.72fr) minmax(0, 1.28fr);
@@ -1119,6 +1301,62 @@ const PER_PAGE = [1, 2, 4, 6];
   /* The local caller's settings step aside while a live game has the stage. */
   .tool[data-live] > .bg-local {
     display: none;
+  }
+  .bg-topic,
+  .bg-themes {
+    display: grid;
+    gap: 10px;
+    justify-items: start;
+  }
+  .bg-themes[hidden],
+  #bg-range[hidden],
+  .bg-word[hidden] {
+    display: none;
+  }
+  .bg-themes .hint {
+    margin: 0;
+  }
+  .bg-theme-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .bg-theme {
+    position: relative;
+    cursor: pointer;
+  }
+  .bg-theme input {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+  .bg-theme span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    padding: 8px 16px;
+    font-weight: 600;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+  }
+  .bg-theme b {
+    font-size: 20px;
+    line-height: 1;
+  }
+  .bg-theme input:checked + span {
+    color: var(--accent-hover);
+    background: var(--accent-soft);
+    border-color: var(--accent);
+  }
+  .bg-theme input:focus-visible + span {
+    outline: 3px solid var(--ink);
+    outline-offset: 2px;
+  }
+  .bg-theme input:disabled + span {
+    opacity: 0.55;
   }
   .bg-custom {
     display: inline-flex;
@@ -1256,6 +1494,27 @@ const PER_PAGE = [1, 2, 4, 6];
   .bg-card-cell.is-hit {
     color: #fff;
     background: #f0522e;
+  }
+  /* The grid's font is 0.42 of a square, so 2.381em is one side. */
+  .bg-card-cell.is-word {
+    align-content: center;
+    gap: 0.03em;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .bg-card-cell .bg-square-emoji {
+    font-size: 0.95em;
+    line-height: 1.1;
+  }
+  .bg-card-cell .bg-square-word {
+    max-width: 96%;
+    font-size: calc(2.381em * var(--fit));
+    line-height: 1.12;
+    text-align: center;
+    text-wrap: balance;
+  }
+  .bg-card-cell.is-word.is-hit {
+    background: #c93d1c;
   }
 
   .bg-sheet {
