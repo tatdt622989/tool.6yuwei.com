@@ -1,4 +1,3 @@
-import { isReleased } from '../../config/unreleased';
 import { defineTool } from '../types';
 import i18n from './i18n';
 import { formatSubs, packs, TIERS, tierOf } from './logic';
@@ -89,9 +88,7 @@ export default defineTool({
       a: `資料每個月更新一次，目前的數字是 ${UPDATED} 從 YouTube 取得的。`,
     },
   ],
-  related: ['youtuber-higher-lower', 'ichiban-kuji', 'random-picker', 'gift-exchange', 'omikuji'],
+  related: ['ichiban-kuji', 'random-picker', 'gift-exchange', 'omikuji'],
   priority: 80,
-  // The question under the result (Tool.astro) must have no ad beside it.
-  sideAdAtEnd: isReleased('youtuber-higher-lower'),
   updated: UPDATED,
 });

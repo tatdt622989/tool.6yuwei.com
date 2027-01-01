@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { UNRELEASED } from '../config/unreleased';
 import type { Locale } from '../i18n/locales';
 import { toolsFor } from '../tools/registry';
 import { buildDoc, encode, parseVectors, rank, splitWords } from './semantic';
@@ -43,7 +42,7 @@ describe('search by meaning', () => {
   });
 
   it.each(SEARCH_LOCALES)('%s phrases belong to tools that exist', (locale) => {
-    const slugs = [...toolsFor(locale).map((t) => t.slug), ...Object.keys(UNRELEASED)];
+    const slugs = toolsFor(locale).map((t) => t.slug);
     expect(Object.keys(search[locale].phrases).filter((slug) => !slugs.includes(slug))).toEqual([]);
   });
 });

@@ -150,8 +150,6 @@ async function main() {
   if (region && !DATA[region]) throw new Error('--region must be TW or JP');
   if (opt.discover && !region) throw new Error('--discover needs --region TW or --region JP');
   for (const r of region ? [region] : Object.keys(DATA)) await update(r);
-  // The daily questions of youtuber-higher-lower use the Taiwan counts; commit its new files together with data.json.
-  if (region !== 'JP') await import('./daily-higher-lower.mjs');
 }
 
 async function update(region) {

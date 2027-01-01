@@ -49,13 +49,6 @@ export interface ToolMeta {
    * phones that wait for a game to begin.
    */
   noAdsWithHash?: string | string[];
-  /** No ad boxes and no ad script on this tool's page. */
-  noAds?: boolean;
-  /**
-   * Puts the side column's ad at the end of the page, next to the text and related tools. At the top it stays on screen and
-   * ends up beside the tool.
-   */
-  sideAdAtEnd?: boolean;
 }
 
 /** A page of its own for one use of a tool: same UI, its own address and words. */

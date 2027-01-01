@@ -41,8 +41,6 @@ export interface StageHooks {
    * when that fails the page sets a new pack. */
   draw(method: OpenMethod): Drawn[] | Promise<Drawn[]>;
   phase(p: Phase): void;
-  /** A card has turned face up. */
-  turned?(id: string): void;
   /** A face-up card was tapped. */
   tap(id: string): void;
   /** A 10-pull card was zoomed in. */
@@ -1061,7 +1059,6 @@ export class Stage {
       c.pos.z = (single ? 0.15 : 0) + Math.sin(k * Math.PI) * (single ? 0.35 : 0.2);
       if (k > 0.45 && !c.flipped) {
         c.flipped = true;
-        this.hooks.turned?.(c.id);
         this.burst(c, r);
         sfx.chime(r);
         if (r !== 'S') sfx.buzz(r === 'XL' ? 60 : 20);

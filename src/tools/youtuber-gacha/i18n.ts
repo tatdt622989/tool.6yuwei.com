@@ -28,8 +28,6 @@ export interface Strings {
   close: string;
   /** Under the card in the card viewer. */
   viewerHint: string;
-  /** The question under the opened pack and the way on to youtuber-higher-lower; only for locales that have that tool. */
-  question?: { title: string; next: string };
   client: {
     /** Pack names; 'all' plus every category. */
     packs: Record<'all' | Category, string>;
@@ -111,7 +109,6 @@ export default defineToolI18n<Strings>({
     dialogAria: '卡片',
     close: '關閉',
     viewerHint: '在卡片上滑動，看閃光變化',
-    question: { title: '和這位比，誰的訂閱比較多？', next: '玩今天的 10 題' },
     client: {
       packs: {
         all: '全部',

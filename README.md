@@ -88,29 +88,6 @@ pnpm run preview
 
 分享預覽圖（`public/og/<locale>/youtuber-gacha.png`）是用本機預覽裡真正的 3D 卡包截圖做的，`pnpm run og` 會跳過這個工具。要重做時，先清空 AdSense 變數 build 並開 `astro preview`，再跑 `node scripts/og-youtuber-gacha.mjs`。
 
-### 還沒公開的工具
-
-做好但還不能上線的工具列在 `src/config/unreleased.ts`。
-
-- 正式網站由 `Dockerfile` 建置，裡面固定設了 `LIVE_SITE=1`。這樣建出來的網站沒有它的頁面、相關工具連結、站內搜尋、sitemap 和資料檔；如果有哪一頁還提到它，build 會失敗，不會上線。
-- 在自己的電腦、CI 跑 `pnpm run build` 或 `pnpm run dev`，都看得到這些工具，方便試玩和測試。所以不要把這樣建出來的 `dist/` 直接放上正式網站。
-- 要看正式網站會長怎樣：`LIVE_SITE=1 pnpm run build && pnpm run preview`。
-
-### 「誰的訂閱比較多」（還沒公開）
-
-YouTube 的[開發人員政策指南](https://developers.google.com/youtube/terms/developer-policies-guide)要求不要把頻道成績做成比較或競爭的遊戲，沒有說猜訂閱數算不算，所以要等 YouTube 書面回覆，或由站長決定，才能公開。公開的步驟：
-
-1. 刪掉 `src/config/unreleased.ts` 的那一行，和 `src/tools/youtuber-higher-lower/logic.test.ts` 裡「stays offline」那個測試。
-2. 把 `src/pages/privacy.astro` 的生效日改成公開當天。
-3. 到 AdSense 的自動廣告設定排除 `/youtuber-gacha/`。抽卡結果下方會多一題二選一，側欄廣告會自動移到頁尾旁邊，但自動廣告的位置程式管不到。
-4. 執行 `pnpm run update:youtubers` 和 `pnpm run build`，把 `data.json` 和 `public/data/youtuber-higher-lower/` 一起 commit。公開之前，在本機 build 產生的題目檔不用 commit。
-
-題目檔是 `public/data/youtuber-higher-lower/<日期>.json`，由 `scripts/daily-higher-lower.mjs` 從 `data.json` 產生，`pnpm run build` 和 `pnpm run update:youtubers` 都會執行。日期是亂數種子，一次產生到資料日期後第 30 天為止；已經有檔案的日期不會重寫，所以新檔案要跟 `data.json` 一起 commit，不然下次更新資料後，同一天的題目會變。資料滿 30 天的檔案會在建置時刪除（YouTube API 政策：未經頻道主授權，訂閱數最多存 30 天）。
-
-資料超過 30 天沒更新，頁面就會顯示「資料更新中」。每月 1 日更新並上線，題目剛好接得上；晚一天就會缺一天。
-
-這一頁用 `noAds: true` 關掉所有廣告。拿掉它之前要先改版面，因為側欄廣告和自動廣告會出現在作答區旁邊。
-
 ## 站內搜尋（語意搜尋）
 
 首頁搜尋框與搜尋視窗先比對關鍵字；結果少於 4 個時，再補上意思相近的工具，例如「買房子每個月要繳多少」會找到房貸計算機。全部在瀏覽器裡計算，搜尋內容不會送出；資料檔（每種語言約 1 MB）在開始打字時才載入，瀏覽器開啟省流量模式時不載入，只用關鍵字。

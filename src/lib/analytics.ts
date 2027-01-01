@@ -67,12 +67,6 @@
 // gone | join: a phone got its card | win: that phone won | host_again: a guest went on to host a game). No code is sent.
 // bingo_theme: a topic was picked for theme bingo (item_id = A animals | F food | C countries | W English words | S N J E songs).
 
-// youtuber-higher-lower sends versus_open (someone opened a friend's challenge link; method = open | expired | broken),
-// versus_start (method = daily | challenge | streak), versus_end (a round is over; method = the same) and share
-// (content_type = challenge, method = copy). youtuber-gacha sends gacha_question (the question under a pack was answered) and
-// gacha_question_next (the way on to the daily questions was used). Scores, streaks and right or wrong are never sent: the
-// privacy page says they stay in the browser.
-
 type Params = Record<string, string | number | boolean | undefined>;
 
 declare global {

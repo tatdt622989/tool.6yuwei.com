@@ -31,8 +31,6 @@ interface Props {
   activeCategory?: string;
   /** No ads on this page view when the URL hash contains this text (player-made content carried in the hash). */
   noAdsWithHash?: string | string[];
-  /** Never load ads on this page. */
-  noAds?: boolean;
 }
 
 const {
@@ -47,7 +45,6 @@ const {
   noindex = false,
   activeCategory,
   noAdsWithHash = '',
-  noAds = false,
 } = Astro.props;
 const alternates: Alternates = Astro.props.alternates ?? { [locale]: path };
 
@@ -107,7 +104,7 @@ const manifest = localePath(locale, '/manifest.webmanifest');
     {structured.map((data) => <script type="application/ld+json" set:html={JSON.stringify(data)} />)}
 
     {
-      ads.client && !noAds && (
+      ads.client && (
         <>
           <meta name="google-adsense-account" content={ads.client} />
           <link rel="preconnect" href="https://pagead2.googlesyndication.com" crossorigin />
@@ -176,7 +173,7 @@ const manifest = localePath(locale, '/manifest.webmanifest');
               });
               // Links a tool makes for friends (a scratch card, an invite, a card pack, a workout, a bingo game) keep their data after
               // #key=. They count as friend-share / referral, unless the link has its own tags (Shorts do).
-              if (!utm.has('utm_source') && /^#(card|gift|quiz|hb|won|amida|p|s|sr|plan|report|play|hl)=/.test(location.hash)) {
+              if (!utm.has('utm_source') && /^#(card|gift|quiz|hb|won|amida|p|s|sr|plan|report|play)=/.test(location.hash)) {
                 utm.set('utm_source', 'friend-share');
                 utm.set('utm_medium', 'referral');
               }
@@ -198,7 +195,7 @@ const manifest = localePath(locale, '/manifest.webmanifest');
     <SearchDialog locale={locale} />
 
     {
-      ads.client && !noAds && (
+      ads.client && (
         <script is:inline>
           if (!document.documentElement.classList.contains('ads-off'))
             document.querySelectorAll('ins.adsbygoogle:not([data-adsbygoogle-status])').forEach(function () {

@@ -1,10 +1,7 @@
 import { writeFile } from 'node:fs/promises';
 import { defineConfig } from 'astro/config';
 import sitemap from '@astrojs/sitemap';
-import { fileURLToPath } from 'node:url';
 import { GOOGLE_RECRAWL_SITEMAP, googleRecrawlSitemap, isGoogleIndexable } from './src/config/google-index.ts';
-import { isReleased, UNRELEASED } from './src/config/unreleased.ts';
-import { keepOffline } from './src/config/unreleased-build.ts';
 
 const SITE = 'https://tool.6yuwei.com';
 
@@ -39,15 +36,6 @@ const googleRecrawl = {
   },
 };
 
-/** On the live site, tools in src/config/unreleased.ts leave no files behind, and the build fails if a page names one. */
-const unreleased = {
-  name: 'unreleased-tools',
-  hooks: {
-    'astro:build:done': ({ dir }) =>
-      keepOffline(fileURLToPath(dir), Object.fromEntries(Object.entries(UNRELEASED).filter(([slug]) => !isReleased(slug)))),
-  },
-};
-
 export default defineConfig({
   site: SITE,
   trailingSlash: 'always',
@@ -64,7 +52,5 @@ export default defineConfig({
     // /sitemap-all-index.xml: every page, for Bing Webmaster Tools and other engines.
     sitemap({ ...sitemapOptions, filenameBase: 'sitemap-all' }),
     googleRecrawl,
-    // Last, so it also reads the sitemaps.
-    unreleased,
   ],
 });

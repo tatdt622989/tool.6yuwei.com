@@ -9,9 +9,6 @@ import i18n from './i18n';
 import { packs, TIERS, type Tier } from './logic';
 import { poolFor } from './pools';
 import { site } from '../../config/site';
-import Board from '../youtuber-higher-lower/Board.astro';
-import higherLower from '../youtuber-higher-lower/i18n';
-import { hasTool, toolPath } from '../registry';
 
 type Props = ToolProps;
 const { locale = 'zh-TW' } = Astro.props;
@@ -19,8 +16,6 @@ const s = pickStrings(i18n, locale);
 const { cards, updated } = poolFor(locale);
 const PACKS = packs(cards);
 const [removalPre, removalPost] = s.removal.split('{link}');
-// The question under the result leads to youtuber-higher-lower, so it is only there when this locale has that tool online.
-const board = hasTool('youtuber-higher-lower', locale) && higherLower[locale]?.board;
 ---
 
 <div class="tool yg" data-tool="youtuber-gacha" {...i18nAttrs(locale, s.client)}>
@@ -89,18 +84,6 @@ const board = hasTool('youtuber-higher-lower', locale) && higherLower[locale]?.b
     <a class="btn small" id="yg-open" href="#" target="_blank" rel="noopener">{s.open}</a>
     <button class="btn small primary" type="button" id="yg-share">{s.share}</button>
   </div>
-
-  {
-    s.question && board && (
-      <section class="yg-question" id="yg-question" aria-labelledby="yg-question-title" hidden>
-        <h2 class="yg-h" id="yg-question-title">{s.question.title}</h2>
-        <Board locale={locale} s={board} />
-        <a class="btn primary" id="yg-question-next" href={toolPath('youtuber-higher-lower', locale)} hidden>
-          {s.question.next}
-        </a>
-      </section>
-    )
-  }
 
   <section class="yg-book" aria-labelledby="yg-book-title">
     <div class="row between">
@@ -177,8 +160,6 @@ const board = hasTool('youtuber-higher-lower', locale) && higherLower[locale]?.b
   import type { HintKind, OpenMethod, Phase, Stage } from './stage3d';
   import { topicLine } from './topics';
   import { drawShare, sharedIds, socialLinks, toBlob } from './share';
-  import { ask } from '../youtuber-higher-lower/board';
-  import { cardQuestion, taiwanDate } from '../youtuber-higher-lower/logic';
   import {
     addToCollection,
     bookOrder,
@@ -235,8 +216,6 @@ const board = hasTool('youtuber-higher-lower', locale) && higherLower[locale]?.b
   let shown: Card | null = null;
   /** The cards of the last opened pack, for the share picture. */
   let drawn: Card[] = [];
-  /** The card that was turned over last. */
-  let lastTurned: Card | null = null;
   let stage: Stage | null = null;
   let phase: Phase = 'sealed';
   let muted = loadPref<boolean>('youtuber-gacha-muted', false) === true;
@@ -315,33 +294,8 @@ const board = hasTool('youtuber-higher-lower', locale) && higherLower[locale]?.b
     return { cards, fresh: res.fresh };
   }
 
-  /* ---------- One question about the last card turned over (zh-TW page only) ---------- */
-
-  const questionEl = root.querySelector<HTMLElement>('#yg-question');
-
-  function hideQuestion() {
-    if (questionEl) questionEl.hidden = true;
-  }
-
-  function showQuestion() {
-    if (!questionEl) return;
-    const pair = cardQuestion(lastTurned, data, taiwanDate());
-    questionEl.hidden = !pair;
-    if (!pair) return;
-    const next = $('#yg-question-next', questionEl);
-    next.hidden = true;
-    ask(questionEl, pair, data.updated, () => {
-      next.hidden = false;
-      // Not whether it was right: the privacy page says answers stay in the browser.
-      track('gacha_question');
-    });
-  }
-  questionEl?.querySelector('#yg-question-next')?.addEventListener('click', () => track('gacha_question_next'));
-
   function setPhase(p: Phase) {
     phase = p;
-    if (p === 'shown') showQuestion();
-    else hideQuestion();
     const label = { sealed: s.tear, tearing: s.tear, opening: s.tear, closed: mode === 1 ? s.flip : s.flipAll, shown: s.next }[p];
     goBtn.textContent = label;
     goBtn.disabled = p === 'opening';
@@ -372,8 +326,6 @@ const board = hasTool('youtuber-higher-lower', locale) && higherLower[locale]?.b
     after.hidden = true;
     shown = null;
     drawn = [];
-    lastTurned = null;
-    hideQuestion();
     void stage?.setPack(THEMES[pack], packText());
   }
 
@@ -397,7 +349,6 @@ const board = hasTool('youtuber-higher-lower', locale) && higherLower[locale]?.b
   async function drawFlat() {
     if (busy) return;
     busy = goBtn.disabled = true;
-    hideQuestion();
     const { cards, fresh } = drawPack('button');
     renderBook();
     const best = ['XL', 'L', 'M', 'S'].find((r) => cards.some((c) => tierOf(c.s) === r))!;
@@ -413,8 +364,6 @@ const board = hasTool('youtuber-higher-lower', locale) && higherLower[locale]?.b
     after.hidden = !drawn.length;
     $('#yg-open', root).hidden = !shown;
     goBtn.textContent = s.next;
-    lastTurned = cards.at(-1) ?? null;
-    showQuestion();
     track('gacha_reveal', { count: cards.length, tier: best });
     busy = goBtn.disabled = false;
   }
@@ -500,7 +449,6 @@ const board = hasTool('youtuber-higher-lower', locale) && higherLower[locale]?.b
     }
     reveal.hidden = true;
     after.hidden = true;
-    hideQuestion();
     packBtn.hidden = false;
     packBtn.classList.remove('is-open');
     goBtn.textContent = s.tear;
@@ -632,7 +580,6 @@ const board = hasTool('youtuber-higher-lower', locale) && higherLower[locale]?.b
   /** Leaves the 3D stage for the flat CSS pack (no WebGL, a failed start, or a lost GPU context). */
   function toFlat() {
     stage = null;
-    hideQuestion();
     stageEl.classList.remove('is-3d', 'has-share');
     $('#yg-stage-share', root).hidden = true;
     hintEl.hidden = true;
@@ -655,7 +602,6 @@ const board = hasTool('youtuber-higher-lower', locale) && higherLower[locale]?.b
           return cards.map((c) => ({ id: c.id, face: faceOf(c, fresh.has(c.id)) }));
         },
         phase: setPhase,
-        turned: (id) => (lastTurned = byId.get(id) ?? null),
         // A face-up card opens its channel on YouTube.
         tap: (id) => {
           const c = byId.get(id)!;
@@ -680,18 +626,6 @@ const board = hasTool('youtuber-higher-lower', locale) && higherLower[locale]?.b
   .yg-packs,
   .yg-filter {
     flex-wrap: wrap;
-  }
-  .yg-question {
-    display: grid;
-    gap: 12px;
-    padding-top: 18px;
-    border-top: 1px solid var(--border);
-  }
-  .yg-question .yg-h {
-    text-align: center;
-  }
-  .yg-question > .btn {
-    justify-self: center;
   }
   .yg-filter small {
     color: var(--muted);
