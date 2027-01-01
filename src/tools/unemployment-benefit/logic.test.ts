@@ -6,6 +6,7 @@ import {
   benefitRatePct,
   calculateUnemployment,
   defaultRegime,
+  disqualifiedText,
   earlyAllowance,
   earlyEmploymentAllowance,
   eligibilityLabels,
@@ -15,6 +16,7 @@ import {
   startText,
   UNEMPLOYMENT_RULES,
   validateUnemployment,
+  wageYearOf,
   type UnemploymentInput,
 } from './logic';
 
@@ -195,6 +197,31 @@ describe('adjustForWorkIncome（就業保險法第 17 條）', () => {
     expect(r.disqualified).toBe(false);
     expect(r.minWage).toBe(30_900);
     expect(adjustForWorkIncome(18_000, 30_000, 30_000, 2026).disqualified).toBe(true);
+  });
+  // 平均月投保薪資 45,800 元、無眷屬：失業給付 27,480，80% = 36,640
+  it.each([
+    [2026, 29_500, 7_140, false],
+    [2026, 29_501, 0, true],
+    [2026, 30_000, 0, true],
+    [2026, 30_899, 0, true],
+    [2027, 29_501, 7_139, false],
+    [2027, 30_000, 6_640, false],
+    [2027, 30_899, 5_741, false],
+    [2027, 30_900, 0, true],
+    [2027, 30_901, 0, true],
+  ] as const)('%i 年工作收入 %i 元：實領 %i 元，不得請領 %s', (year, income, benefit, disqualified) => {
+    const r = adjustForWorkIncome(27_480, 45_800, income, year);
+    expect(r).toMatchObject({ benefit, deduction: 27_480 - benefit, disqualified });
+  });
+  it('舊制帶入 2026 年、新制帶入 2027 年', () => {
+    expect(wageYearOf('old')).toBe(2026);
+    expect(wageYearOf('new')).toBe(2027);
+    expect(wageYearOf(defaultRegime(new Date('2026-12-31T23:59:59+08:00')))).toBe(2026);
+    expect(wageYearOf(defaultRegime(new Date('2027-01-01T00:00:00+08:00')))).toBe(2027);
+  });
+  it('說明分清楚 2026 年「超過」與 2027 年「達到」最低工資', () => {
+    expect(disqualifiedText(2026)).toBe('2026 年當月工作收入超過最低工資 29,500 元，該月不得請領失業給付。');
+    expect(disqualifiedText(2027)).toBe('2027 年起，當月工作收入達到最低工資 30,900 元，該月不得請領失業給付。');
   });
   it('沒有工作收入不影響', () => {
     expect(adjustForWorkIncome(27_480, 45_800, 0).benefit).toBe(27_480);

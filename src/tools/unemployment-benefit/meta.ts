@@ -91,5 +91,5 @@ export default defineTool({
   ],
   related: ['severance-pay', 'labor-pension', 'salary-calculator', 'year-end-bonus', 'annual-leave'],
   priority: 92,
-  updated: '2026-12-28',
+  updated: '2026-12-29',
 });

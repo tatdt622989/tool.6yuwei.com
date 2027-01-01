@@ -10,6 +10,7 @@
  *   施行日依行政院 2026-12-16 院臺勞字第 1151033278 號令 https://law.moj.gov.tw/LawClass/LawHistory.aspx?pcode=N0050021
  *   新舊對照：勞動部修法 Q&A（2026-11-18）
  *   https://www.mol.gov.tw/media/pvoj102c/%E5%B0%B1%E6%A5%AD%E4%BF%9D%E9%9A%AA%E6%B3%95%E9%83%A8%E5%88%86%E6%A2%9D%E6%96%87%E4%BF%AE%E6%AD%A3%E6%96%B0%E5%88%B6q-a.pdf?mediaDL=true
+ *   第 17 條不得請領的門檻，由工作收入「超過」改為「達」最低工資以上（2026-12-29 查證，2027-01-01 施行）。
  *   條文與 Q&A 都沒有寫離職、求職登記、再就業跨越施行日時適用哪一制，所以跨年情境只並列兩制，不推定。
  * - 勞保局「給付標準及期間」（2023-01-17 更新）https://www.bli.gov.tw/0005071.html
  *   失業給付按離職辦理本保險退保之當月起前 6 個月平均月投保薪資 60% 按月發給，最長 6 個月；
@@ -75,6 +76,11 @@ export function defaultRegime(now: Date = new Date()): Regime {
 }
 
 export type WageYear = keyof typeof UNEMPLOYMENT_RULES.minWage;
+
+/** 打工扣除預設用哪一年的最低工資與門檻：舊制 2026 年、新制 2027 年。 */
+export function wageYearOf(regime: Regime): WageYear {
+  return regime === 'new' ? 2027 : 2026;
+}
 
 /**
  * 請領紀錄：
@@ -201,7 +207,7 @@ export interface WorkIncomeResult {
   /** 當月實際可領失業給付。 */
   benefit: number;
   deduction: number;
-  /** 工作收入超過最低工資，當月不得請領。 */
+  /** 工作收入超過（2026 年）或達到（2027 年起）最低工資，當月不得請領。 */
   disqualified: boolean;
   /** 平均月投保薪資 80%。 */
   cap: number;
@@ -217,11 +223,18 @@ export function adjustForWorkIncome(
 ): WorkIncomeResult {
   const minWage = UNEMPLOYMENT_RULES.minWage[year];
   const cap = Math.round((average * UNEMPLOYMENT_RULES.workIncomeCapPct) / 100);
-  if (income > minWage) return { benefit: 0, deduction: monthly, disqualified: true, cap, minWage };
+  if (year >= 2027 ? income >= minWage : income > minWage)
+    return { benefit: 0, deduction: monthly, disqualified: true, cap, minWage };
   const sum = income + monthly;
   if (sum < minWage) return { benefit: monthly, deduction: 0, disqualified: false, cap, minWage };
   const deduction = Math.min(monthly, Math.max(0, sum - cap));
   return { benefit: monthly - deduction, deduction, disqualified: false, cap, minWage };
+}
+
+/** 當月不得請領時的說明，寫明那一年的門檻是「超過」還是「達到」。 */
+export function disqualifiedText(year: WageYear): string {
+  const wage = UNEMPLOYMENT_RULES.minWage[year].toLocaleString('en-US');
+  return `${year >= 2027 ? `${year} 年起，當月工作收入達到` : `${year} 年當月工作收入超過`}最低工資 ${wage} 元，該月不得請領失業給付。`;
 }
 
 export interface EligibilityAnswers {

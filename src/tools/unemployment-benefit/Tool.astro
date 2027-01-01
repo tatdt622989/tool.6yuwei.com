@@ -147,7 +147,7 @@ const { old: before, new: after } = REGIMES;
         </div>
         <div class="field">
           <label for="ub-year">領取年度（最低工資）</label>
-          <select id="ub-year">
+          <select id="ub-year" autocomplete="off">
             <option value="2026">2026 年（29,500 元）</option>
             <option value="2027" selected>2027 年（30,900 元）</option>
           </select>
@@ -163,7 +163,11 @@ const { old: before, new: after } = REGIMES;
 
   <p class="hint">結果僅供參考，實際金額以勞保局核定為準。資料不會上傳。</p>
   <p class="hint" id="ub-sources">
-    新制從 2027 年 1 月 1 日施行。2026 年 12 月 28 日查證：就業保險法<a href={law(11)} target="_blank" rel="noopener">第 11 條</a>、<a
+    新制從 2027 年 1 月 1 日施行。2026 年 12 月 29 日查證：就業保險法<a href={law(11)} target="_blank" rel="noopener">第 11 條</a>、<a
+      href={law(17)}
+      target="_blank"
+      rel="noopener">第 17 條</a
+    >、<a
       href={law(18)}
       target="_blank"
       rel="noopener">第 18 條</a
@@ -181,6 +185,7 @@ const { old: before, new: after } = REGIMES;
     adjustForWorkIncome,
     calculateUnemployment,
     defaultRegime,
+    disqualifiedText,
     earlyEmploymentAllowance,
     ELIGIBILITY_SHORT,
     eligibilityLabels,
@@ -189,6 +194,7 @@ const { old: before, new: after } = REGIMES;
     startText,
     UNEMPLOYMENT_RULES,
     validateUnemployment,
+    wageYearOf,
     type EligibilityAnswers,
     type History,
     type Regime,
@@ -208,7 +214,6 @@ const { old: before, new: after } = REGIMES;
     used: string;
     found: string;
     income: string;
-    year: string;
     elig: Partial<EligibilityAnswers>;
   }
 
@@ -240,9 +245,10 @@ const { old: before, new: after } = REGIMES;
 
   const prefs = loadPref<Partial<Prefs>>('unemployment-benefit', {});
 
-  // 制度不記憶：每次開啟都依今天的台灣日期決定。
+  // 制度和打工年度不記憶：每次開啟都依今天的台灣日期決定。
   const today = defaultRegime();
   for (const r of regimes) r.checked = r.value === today;
+  year.value = String(wageYearOf(today));
 
   const eligKeys = Object.keys(ELIGIBILITY_SHORT) as (keyof EligibilityAnswers)[];
   const eligTexts = eligKeys.map(() => document.createElement('span'));
@@ -268,7 +274,6 @@ const { old: before, new: after } = REGIMES;
   if (prefs.used !== undefined) used.value = prefs.used;
   if (prefs.found !== undefined) found.value = prefs.found;
   if (prefs.income !== undefined) income.value = prefs.income;
-  if (prefs.year && year.querySelector(`option[value="${prefs.year}"]`)) year.value = prefs.year;
 
   function render() {
     const scenario = checked(regimes, today) as Scenario;
@@ -287,7 +292,6 @@ const { old: before, new: after } = REGIMES;
       used: used.value,
       found: found.value,
       income: income.value,
-      year: year.value,
       elig: answers,
     } satisfies Prefs);
 
@@ -392,17 +396,16 @@ const { old: before, new: after } = REGIMES;
 
     const workIncome = income.value.trim() === '' ? 0 : parseNumber(income.value);
     if (Number.isFinite(workIncome) && workIncome >= 0) {
-      const w = adjustForWorkIncome(r.monthly, r.averageInsured, workIncome, Number(year.value) as WageYear);
+      const wageYear = Number(year.value) as WageYear;
+      const w = adjustForWorkIncome(r.monthly, r.averageInsured, workIncome, wageYear);
       set('#ub-adj', money(w.benefit));
       set('#ub-ded', money(w.deduction));
       let text: string;
       if (workIncome === 0) text = '沒有工作收入，失業給付全額發給。';
-      else if (w.disqualified) text = `當月工作收入超過最低工資 ${formatInteger(w.minWage)} 元，該月不得請領失業給付。`;
+      else if (w.disqualified) text = disqualifiedText(wageYear);
       else if (w.deduction === 0)
         text = `工作收入加失業給付 ${formatInteger(workIncome + r.monthly)} 元${workIncome + r.monthly < w.minWage ? `低於最低工資 ${formatInteger(w.minWage)} 元` : `未超過平均月投保薪資 80%（${formatInteger(w.cap)} 元）`}，不扣除。`;
       else text = `工作收入加失業給付 ${formatInteger(workIncome + r.monthly)} 元，超過平均月投保薪資 80%（${formatInteger(w.cap)} 元）的部分自失業給付扣除。`;
-      // 第 17 條 2027-01-01 起「超過」改為「達」最低工資，這裡的扣除計算還沒改。
-      if (year.value === '2027' && workIncome === w.minWage) text = '2027 年起，當月工作收入達到最低工資就不能領失業給付，上面的金額請以就業服務站認定為準。';
       set('#ub-income-note', `${text} 領取期間有工作收入，須在辦理失業再認定時主動申報。`);
     } else {
       set('#ub-adj', '—');
@@ -411,6 +414,11 @@ const { old: before, new: after } = REGIMES;
     }
   }
 
+  // 只在切換制度時帶入年度，之後手動改的年度會保留。跨年待確認時兩年都有可能，沿用目前的年度。
+  for (const r of regimes)
+    r.addEventListener('change', () => {
+      if (r.value !== 'cross') year.value = String(wageYearOf(r.value as Regime));
+    });
   root.addEventListener('input', render);
   root.addEventListener('change', render);
   render();
