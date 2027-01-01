@@ -1,6 +1,7 @@
 ---
 import StageCredit from '../../components/StageCredit.astro';
 import Icon from '../../components/Icon.astro';
+import { localePath } from '../../i18n/locales';
 import { i18nAttrs, pickStrings, type ToolProps } from '../../i18n/tool';
 import { LIMITS } from './logic';
 import i18n from './i18n';
@@ -82,6 +83,7 @@ const s = pickStrings(i18n, locale);
       }
       <label class="check"><input id="pd-dedupe" type="checkbox" checked /> {s.dedupe}</label>
       {s.qr && <p class="notice" id="pd-ticket-clash" role="status" hidden></p>}
+      {s.commentLink && <p class="hint pd-comments"><a id="pd-comment-link" href={localePath(locale, '/comment-draw/')}>{s.commentLink}</a></p>}
     </div>
 
     <div class="field">
@@ -1471,6 +1473,15 @@ const s = pickStrings(i18n, locale);
 </script>
 
 <style>
+  .pd-comments {
+    margin: 0;
+  }
+  .pd-comments a {
+    color: var(--text);
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
   .tool[data-view='opening'] .pd-setup {
     display: none;
   }

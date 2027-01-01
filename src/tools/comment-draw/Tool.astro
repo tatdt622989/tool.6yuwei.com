@@ -1,0 +1,1044 @@
+---
+import Icon from '../../components/Icon.astro';
+import { localePath } from '../../i18n/locales';
+import { i18nAttrs, pickStrings, type ToolProps } from '../../i18n/tool';
+import { LIMITS } from './logic';
+import i18n from './i18n';
+
+type Props = ToolProps;
+const { locale = 'zh-TW' } = Astro.props;
+const s = pickStrings(i18n, locale);
+const toolUrl = localePath(locale, '/comment-draw/');
+// https://www.facebook.com/policies_center/pages_groups_events section 7, Promotions (2026-12-23)
+const promotionPolicy = 'https://www.facebook.com/policies_center/pages_groups_events';
+---
+
+<div class="tool" data-tool="comment-draw" {...i18nAttrs(locale, s.client)}>
+  <script is:inline>
+    // Before first paint, so a follower opening a lookup link never sees the host's form.
+    if (/^#ck=/.test(location.hash)) document.currentScript.parentElement.dataset.view = 'check';
+  </script>
+
+  <section class="cd-check" id="cd-check" aria-labelledby="cd-check-heading">
+    <h2 id="cd-check-heading">{s.checkHeading}</h2>
+    <p class="notice cd-disclaimer" id="cd-disclaimer">{s.disclaimer}</p>
+    <div class="notice error" id="cd-check-broken" role="alert" hidden>{s.checkBroken}</div>
+    <form class="cd-check-form" id="cd-check-form" novalidate>
+      <div class="field">
+        <label for="cd-check-account">{s.checkLabel}</label>
+        <input id="cd-check-account" type="text" maxlength="80" placeholder={s.checkPlaceholder} autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" aria-describedby="cd-check-hint" />
+        <p class="hint" id="cd-check-hint">{s.checkHint}</p>
+      </div>
+      <button class="btn primary cd-wide" type="submit" id="cd-check-submit">{s.checkButton}</button>
+      <div class="notice error" id="cd-check-error" role="alert" hidden></div>
+    </form>
+    <div class="cd-verdict" id="cd-check-result" role="status" hidden>
+      <span class="cd-verdict-name" id="cd-check-name"></span>
+      <strong class="cd-verdict-status" id="cd-check-status"></strong>
+      <span class="cd-verdict-note" id="cd-check-note" hidden></span>
+    </div>
+    <p class="hint" id="cd-check-summary"></p>
+    <p class="cd-own"><a id="cd-make-own" href={toolUrl}>{s.makeOwn}</a></p>
+  </section>
+
+  <div class="cd-host" id="cd-host">
+    <div class="notice error" id="cd-save-error" role="alert" hidden></div>
+
+    <section class="cd-guide" id="cd-guide" aria-labelledby="cd-guide-heading">
+      <h2 id="cd-guide-heading">{s.guideHeading}</h2>
+      <ol>
+        {s.guide.map(([name, what]) => <li><strong>{name}</strong><span>{what}</span></li>)}
+      </ol>
+      <div class="cd-example">
+        <p>{s.exampleLabel}</p>
+        <pre id="cd-example">{s.example}</pre>
+        <button class="btn small" type="button" id="cd-use-example">{s.useExample}</button>
+      </div>
+    </section>
+
+    <section class="cd-step" id="cd-step-paste">
+      <h2><span class="cd-num" aria-hidden="true">1</span>{s.pasteStep}</h2>
+      <div class="cd-stack" id="cd-paste-box">
+        <div class="field">
+          <label for="cd-paste">{s.pasteLabel}</label>
+          <textarea id="cd-paste" rows="7" placeholder={s.pastePlaceholder} autocomplete="off" spellcheck="false" aria-describedby="cd-paste-hint"></textarea>
+          <p class="hint" id="cd-paste-hint">{s.pasteHint}</p>
+        </div>
+        <div class="notice error" id="cd-paste-error" role="alert" hidden></div>
+        <p class="hint" id="cd-paste-tip" role="status" hidden></p>
+        <button class="btn primary cd-wide" type="button" id="cd-add">{s.add}</button>
+      </div>
+      <div class="row between cd-count-row" id="cd-count-row" hidden>
+        <div role="status">
+          <strong class="cd-count" id="cd-count"></strong>
+          <span class="hint" id="cd-added"></span>
+        </div>
+        <button class="btn small" type="button" id="cd-clear">{s.clear}</button>
+      </div>
+      <div class="cd-confirm" id="cd-clear-confirm" role="group" aria-labelledby="cd-clear-ask" hidden>
+        <p id="cd-clear-ask">{s.clearAsk}</p>
+        <div class="row">
+          <button class="btn" type="button" id="cd-clear-yes">{s.clearYes}</button>
+          <button class="btn" type="button" id="cd-clear-no">{s.cancel}</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="cd-step" id="cd-step-rules" hidden>
+      <h2><span class="cd-num" aria-hidden="true">2</span>{s.rulesStep}</h2>
+      <p class="notice" id="cd-locked" hidden>{s.locked}</p>
+      <p class="cd-fixed" id="cd-one-per-person"><Icon name="Check" size={18} strokeWidth={2.5} />{s.onePerPerson}</p>
+      <fieldset class="cd-stack" id="cd-rules">
+        <legend class="visually-hidden">{s.rulesStep}</legend>
+        <div class="grid-2">
+          <div class="field">
+            <label for="cd-keyword">{s.keywordLabel}</label>
+            <input id="cd-keyword" type="text" maxlength="60" placeholder={s.keywordPlaceholder} autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="cd-tags">{s.tagsLabel}</label>
+            <input id="cd-tags" type="number" min="0" max={LIMITS.tags} step="1" value="0" inputmode="numeric" autocomplete="off" aria-describedby="cd-tags-hint" />
+            <p class="hint" id="cd-tags-hint">
+              <span id="cd-tags-none">{s.tagsHint}</span>
+              <span id="cd-tags-fb" hidden>{s.tagsFacebook}<a class="nowrap" href={promotionPolicy} target="_blank" rel="noopener">{s.tagsFacebookLink}</a></span>
+            </p>
+          </div>
+        </div>
+        <div class="field">
+          <label for="cd-exclude">{s.excludeLabel}</label>
+          <textarea id="cd-exclude" rows="2" placeholder={s.excludePlaceholder} autocomplete="off" spellcheck="false" aria-describedby="cd-exclude-unknown"></textarea>
+          <p class="hint" id="cd-exclude-unknown" role="status"></p>
+        </div>
+      </fieldset>
+      <p class="hint">{s.rulesHint}</p>
+
+      <div class="cd-list" id="cd-list">
+        <div class="row between">
+          <strong class="cd-count" id="cd-pool-count" role="status"></strong>
+          <button class="btn small" type="button" id="cd-csv">{s.csvButton}</button>
+        </div>
+        <div class="cd-tools">
+          <div class="seg" role="radiogroup" aria-label={s.filterAria}>
+            <label><input type="radio" name="cd-filter" value="all" checked /><span>{s.filterAll}</span></label>
+            <label><input type="radio" name="cd-filter" value="pool" /><span>{s.filterPool}</span></label>
+            <label><input type="radio" name="cd-filter" value="out" /><span>{s.filterOut}</span></label>
+          </div>
+          <input id="cd-search" type="search" aria-label={s.searchLabel} placeholder={s.searchLabel} autocomplete="off" />
+        </div>
+        <ul id="cd-comments" aria-label={s.listAria}></ul>
+        <p class="hint" id="cd-no-match" hidden>{s.client.noMatch}</p>
+        <button class="btn small cd-more" type="button" id="cd-more" hidden></button>
+      </div>
+    </section>
+
+    <section class="cd-step" id="cd-step-draw" hidden>
+      <h2><span class="cd-num" aria-hidden="true">3</span>{s.drawStep}</h2>
+      <div class="grid-2">
+        <div class="field">
+          <label for="cd-title">{s.titleLabel}</label>
+          <input id="cd-title" type="text" maxlength={LIMITS.title} placeholder={s.titlePlaceholder} autocomplete="off" aria-describedby="cd-title-error" />
+          <p class="cd-field-error" id="cd-title-error" role="alert" hidden>{s.client.errors.contact}</p>
+        </div>
+        <div class="field">
+          <label for="cd-prize">{s.prizeLabel}</label>
+          <input id="cd-prize" type="text" maxlength={LIMITS.prize} placeholder={s.prizePlaceholder} autocomplete="off" aria-describedby="cd-prize-error" />
+          <p class="cd-field-error" id="cd-prize-error" role="alert" hidden>{s.client.errors.contact}</p>
+        </div>
+      </div>
+      <div class="cd-stack" id="cd-draw-box">
+        <div class="cd-counts">
+          <div class="field">
+            <label for="cd-winners">{s.winnersLabel}</label>
+            <input id="cd-winners" type="number" min="1" step="1" value="1" inputmode="numeric" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="cd-backups">{s.backupsLabel}</label>
+            <input id="cd-backups" type="number" min="0" step="1" value="0" inputmode="numeric" autocomplete="off" />
+          </div>
+        </div>
+        <div class="notice error" id="cd-draw-error" role="alert" hidden></div>
+        <button class="btn primary cd-wide cd-draw" type="button" id="cd-draw"><Icon name="Gift" size={20} />{s.draw}</button>
+      </div>
+      <div class="cd-stack" id="cd-result" tabindex="-1" aria-labelledby="cd-winners-heading" hidden>
+        <div class="cd-drawn">
+          <div class="cd-group is-win">
+            <h3 id="cd-winners-heading">{s.winnersHeading}</h3>
+            <ol id="cd-winner-list"></ol>
+          </div>
+          <div class="cd-group" id="cd-backup-group">
+            <h3>{s.backupsHeading}</h3>
+            <ol id="cd-backup-list"></ol>
+          </div>
+        </div>
+        <p class="hint" id="cd-drawn-at"></p>
+        <button class="btn cd-again" type="button" id="cd-again">{s.again}</button>
+        <div class="cd-confirm" id="cd-again-confirm" role="group" aria-labelledby="cd-again-ask" hidden>
+          <p id="cd-again-ask">{s.againAsk}</p>
+          <div class="row">
+            <button class="btn" type="button" id="cd-again-yes">{s.againYes}</button>
+            <button class="btn" type="button" id="cd-again-no">{s.cancel}</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="cd-step" id="cd-step-share" hidden>
+      <h2><span class="cd-num" aria-hidden="true">4</span>{s.shareStep}</h2>
+      <div class="notice error" id="cd-share-blocked" role="alert" hidden>{s.shareBlocked}</div>
+      <div class="cd-stack" id="cd-share-box">
+        <div class="field">
+          <label for="cd-announcement">{s.announcementLabel}</label>
+          <textarea id="cd-announcement" rows="12" readonly autocomplete="off"></textarea>
+        </div>
+        <p class="hint" id="cd-length" hidden></p>
+        <div class="row cd-buttons">
+          <button class="btn primary" type="button" id="cd-copy">{s.copyAll}</button>
+          <button class="btn" type="button" id="cd-copy-link">{s.copyLink}</button>
+          <button class="btn" type="button" id="cd-copy-text">{s.copyText}</button>
+          <a class="btn" id="cd-open-check" target="_blank" rel="noopener">{s.openCheck}</a>
+        </div>
+        <p class="notice" id="cd-link-limit" role="status" hidden></p>
+        <p class="hint" id="cd-link-hint">{s.linkHint}</p>
+      </div>
+      <p class="hint">{s.keepHint}</p>
+    </section>
+  </div>
+</div>
+
+<style>
+  .tool[data-view='check'] .cd-host,
+  .tool:not([data-view='check']) .cd-check {
+    display: none;
+  }
+  .cd-host,
+  .cd-check,
+  .cd-step,
+  .cd-stack,
+  .cd-list {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+  }
+  .cd-host {
+    gap: 28px;
+  }
+  .tool h2 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 19px;
+  }
+  .tool h3 {
+    font-size: 15px;
+  }
+  .tool p {
+    margin: 0;
+  }
+  .hint {
+    color: var(--text-2);
+  }
+  .cd-num {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: 26px;
+    height: 26px;
+    font-size: 14px;
+    color: var(--on-ink);
+    background: var(--ink);
+    border-radius: 50%;
+  }
+  .cd-wide {
+    width: 100%;
+    min-height: 46px;
+  }
+
+  /* The shared red and green are too light on their tinted backgrounds, and a pressed main button would be green on coral. */
+  .notice.error,
+  .cd-field-error {
+    color: color-mix(in oklab, var(--danger) 78%, black);
+  }
+  .cd-field-error {
+    font-size: 14px;
+    font-weight: 600;
+  }
+  input[aria-invalid='true'] {
+    border-color: var(--danger);
+  }
+  .btn.is-done {
+    color: color-mix(in oklab, var(--success) 75%, black);
+  }
+  .btn.primary.is-done,
+  .btn.primary.is-done:hover {
+    color: var(--on-accent);
+    background: color-mix(in oklab, var(--success) 75%, black);
+    border-color: transparent;
+  }
+
+  /* ---------- First visit ---------- */
+  .cd-guide {
+    display: grid;
+    gap: 14px;
+    padding: 16px;
+    background: var(--surface-2);
+    border-radius: var(--radius);
+  }
+  .cd-guide ol {
+    display: grid;
+    gap: 10px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    counter-reset: guide;
+  }
+  .cd-guide li {
+    display: grid;
+    grid-template-columns: 24px 5em minmax(0, 1fr);
+    gap: 8px;
+    align-items: baseline;
+    font-size: 15px;
+    line-height: 1.5;
+  }
+  .cd-guide li::before {
+    counter-increment: guide;
+    content: counter(guide);
+    font-weight: 700;
+    text-align: center;
+  }
+  .cd-guide li span {
+    color: var(--text-2);
+  }
+  .cd-example {
+    display: grid;
+    gap: 8px;
+    justify-items: start;
+    padding-top: 14px;
+    font-size: 14px;
+    border-top: 1px solid var(--border-strong);
+  }
+  .cd-example pre {
+    width: 100%;
+    margin: 0;
+    padding: 10px 12px;
+    font-size: 14px;
+    line-height: 1.6;
+    background: var(--surface);
+    border-radius: var(--radius-sm);
+  }
+
+  /* ---------- List and conditions ---------- */
+  .cd-count {
+    display: block;
+    font-size: 18px;
+  }
+  .cd-fixed {
+    display: flex;
+    gap: 6px;
+    font-size: 15px;
+  }
+  .cd-fixed :global(svg) {
+    flex: none;
+    margin-top: 3px;
+    color: color-mix(in oklab, var(--success) 75%, black);
+  }
+  #cd-exclude {
+    min-height: 72px;
+  }
+  .hint a {
+    color: var(--text);
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  fieldset:disabled input,
+  fieldset:disabled textarea {
+    color: var(--text-2);
+    background: var(--surface-2);
+    -webkit-text-fill-color: var(--text-2);
+    opacity: 1;
+  }
+  .cd-list {
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+  }
+  .cd-tools {
+    display: grid;
+    gap: 10px;
+  }
+  .cd-tools .seg {
+    justify-self: start;
+  }
+  .seg span {
+    padding-block: 8px;
+  }
+  @media (min-width: 640px) {
+    .cd-tools {
+      grid-template-columns: auto minmax(0, 1fr);
+      align-items: center;
+    }
+  }
+  .cd-list ul {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .cd-list :global(li) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 10px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .cd-list :global(.cd-who) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    min-width: 0;
+    font-size: 15px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  .cd-list :global(.cd-tag) {
+    padding: 1px 8px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text);
+    background: var(--surface-2);
+    border-radius: 99px;
+  }
+  .cd-list :global(.cd-tag.is-winner) {
+    color: var(--on-ink);
+    background: var(--ink);
+  }
+  .cd-list :global(.cd-tag.is-out) {
+    color: color-mix(in oklab, var(--danger) 70%, black);
+    background: color-mix(in oklab, var(--danger) 10%, white);
+  }
+  .cd-list :global(.cd-text) {
+    grid-column: 1;
+    display: -webkit-box;
+    overflow: hidden;
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--text-2);
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+  }
+  .cd-list :global(.cd-delete) {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    align-self: center;
+    width: 40px;
+    height: 40px;
+    font: inherit;
+    font-size: 20px;
+    line-height: 1;
+    color: var(--text-2);
+    background: transparent;
+    border: 0;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+  }
+  .cd-list :global(.cd-delete:hover) {
+    color: var(--text);
+    background: var(--surface-2);
+  }
+  .cd-more {
+    justify-self: center;
+  }
+
+  /* ---------- Draw ---------- */
+  .cd-counts {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+  .cd-draw {
+    font-size: 17px;
+  }
+  .cd-confirm {
+    display: grid;
+    gap: 12px;
+    padding: 14px;
+    font-size: 15px;
+    background: var(--surface-2);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius);
+  }
+  .cd-confirm .btn:first-child {
+    color: var(--on-ink);
+    background: var(--ink);
+    border-color: var(--ink);
+  }
+  #cd-result:focus {
+    outline: none;
+    box-shadow: none;
+  }
+  .cd-drawn {
+    display: grid;
+    gap: 12px;
+  }
+  @media (min-width: 640px) {
+    .cd-drawn {
+      grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+    }
+  }
+  .cd-group {
+    display: grid;
+    gap: 8px;
+    align-content: start;
+    padding: 16px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius);
+  }
+  .cd-group.is-win {
+    background: var(--accent-soft);
+    border-color: color-mix(in oklab, var(--accent) 40%, white);
+  }
+  .cd-group ol {
+    display: grid;
+    gap: 6px;
+    max-height: 420px;
+    margin: 0;
+    padding-left: 1.8em;
+    overflow: auto;
+    font-size: 17px;
+    font-weight: 700;
+  }
+  .cd-group :global(li) {
+    overflow-wrap: anywhere;
+  }
+  .cd-again {
+    justify-self: start;
+  }
+  #cd-announcement {
+    min-height: 260px;
+    font-size: 15px;
+    overflow-wrap: anywhere;
+  }
+  @media (max-width: 639px) {
+    .cd-buttons .btn,
+    .cd-again {
+      width: 100%;
+      min-height: 44px;
+    }
+  }
+
+  /* ---------- Lookup page ---------- */
+  .cd-disclaimer {
+    font-weight: 600;
+    color: var(--text);
+  }
+  .cd-check-form {
+    display: grid;
+    gap: 14px;
+  }
+  .cd-verdict {
+    display: grid;
+    gap: 6px;
+    padding: 20px 16px;
+    text-align: center;
+    background: var(--surface-2);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius);
+  }
+  .cd-verdict[data-kind='winner'] {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+  }
+  .cd-verdict-name {
+    font-size: 15px;
+    color: var(--text-2);
+    overflow-wrap: anywhere;
+  }
+  .cd-verdict-status {
+    font-size: 24px;
+    line-height: 1.4;
+    text-wrap: balance;
+  }
+  .cd-verdict-note {
+    font-size: 14px;
+    color: var(--text-2);
+  }
+  .cd-own {
+    padding-top: 14px;
+    text-align: center;
+    border-top: 1px solid var(--border);
+  }
+  .cd-own a {
+    display: inline-block;
+    padding: 8px;
+    color: var(--text);
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+</style>
+
+<script>
+  import { track } from '../../lib/analytics';
+  import { $, $$, copyText, debounce, downloadBlob, flashButton, loadPref } from '../../lib/client';
+  import { readI18n } from '../../i18n/client';
+  import { formatInteger, t } from '../../i18n/format';
+  import type { Strings } from './i18n';
+  import {
+    accountKey,
+    announcement,
+    checkDraw,
+    cleanAccount,
+    cleanCount,
+    decodeLookup,
+    drawAccounts,
+    emptyState,
+    excludedKeys,
+    formatTime,
+    hasContact,
+    judge,
+    LIMITS,
+    listCsv,
+    lookUp,
+    lookupCounts,
+    lookupUrl,
+    parseComments,
+    POST_LIMITS,
+    poolOf,
+    restoreState,
+    startOver,
+    statusOf,
+    statusTag,
+    statusText,
+    type Account,
+    type State,
+  } from './logic';
+
+  const root = $('[data-tool="comment-draw"]');
+  const { locale, s } = readI18n<Strings['client']>(root);
+  const num = (n: number) => formatInteger(n, locale);
+  const field = (id: string) => $<HTMLInputElement | HTMLTextAreaElement>(`#${id}`, root);
+  const button = (id: string) => $<HTMLButtonElement>(`#${id}`, root);
+  const showError = (id: string, message: string) => {
+    const el = $(`#${id}`, root);
+    el.textContent = message;
+    el.hidden = message === '';
+  };
+
+  // A lookup link opened in a tab that already shows this page only changes the hash.
+  window.addEventListener('hashchange', () => {
+    if (location.hash.startsWith('#ck=') || root.dataset.view === 'check') location.reload();
+  });
+
+  if (root.dataset.view === 'check') startCheck();
+  else startHost();
+
+  /* ---------- Lookup page ---------- */
+
+  function startCheck() {
+    const lookup = decodeLookup(location.hash);
+    track('comment_check_open', { method: lookup ? 'ok' : 'broken' });
+    $('#cd-make-own', root).addEventListener('click', () => track('comment_make_own'));
+    if (!lookup) {
+      $('#cd-check-broken', root).hidden = false;
+      $('#cd-check-form', root).hidden = true;
+      $('#cd-check-summary', root).hidden = true;
+      return;
+    }
+    const counts = lookupCounts(lookup);
+    $('#cd-check-summary', root).textContent = t(s.checkSummary, {
+      accounts: num(counts.accounts),
+      pool: num(counts.pool),
+      winners: num(counts.winners),
+      backups: num(counts.backups),
+    });
+    const input = field('cd-check-account');
+    const box = $('#cd-check-result', root);
+    input.addEventListener('input', () => {
+      box.hidden = true;
+      showError('cd-check-error', '');
+    });
+    $('#cd-check-form', root).addEventListener('submit', (event) => {
+      event.preventDefault();
+      if (!accountKey(input.value)) {
+        box.hidden = true;
+        showError('cd-check-error', s.errors.noAccount);
+        input.focus();
+        return;
+      }
+      const status = lookUp(lookup, input.value);
+      const kind = status?.kind ?? 'missing';
+      const note = kind === 'winner' || kind === 'backup' ? s.checkClaim : kind === 'missing' ? s.checkMissing : '';
+      box.dataset.kind = kind;
+      $('#cd-check-name', root).textContent = cleanAccount(input.value);
+      $('#cd-check-status', root).textContent = statusText(status, s.status);
+      $('#cd-check-note', root).textContent = note;
+      $('#cd-check-note', root).hidden = !note;
+      box.hidden = false;
+    });
+  }
+
+  /* ---------- Host ---------- */
+
+  function startHost() {
+    const KEY = 'comment-draw';
+    const FIRST_ROWS = 10;
+    /** Once drawn, the result matters more than the list above it. */
+    const DRAWN_ROWS = 3;
+    const MORE_ROWS = 100;
+
+    let state: State = restoreState(loadPref<unknown>(KEY, null));
+    let accounts: Account[] = [];
+    let url: string | null = null;
+    const firstRows = () => (state.draw ? DRAWN_ROWS : FIRST_ROWS);
+    let rows = firstRows();
+
+    const paste = field('cd-paste');
+    const keyword = field('cd-keyword');
+    const tags = field('cd-tags');
+    const exclude = field('cd-exclude');
+    const title = field('cd-title');
+    const prize = field('cd-prize');
+    const winners = field('cd-winners');
+    const backups = field('cd-backups');
+    const search = field('cd-search');
+    const list = $('#cd-comments', root);
+
+    function save() {
+      let ok = true;
+      try {
+        localStorage.setItem(`tool:${KEY}`, JSON.stringify(state));
+      } catch {
+        ok = false;
+      }
+      showError('cd-save-error', ok ? '' : s.errors.noStorage);
+    }
+
+    function writeForm() {
+      keyword.value = state.keyword;
+      tags.value = String(state.minTags);
+      exclude.value = state.exclude;
+      title.value = state.title;
+      prize.value = state.prize;
+      winners.value = String(state.winnerCount);
+      backups.value = String(state.backupCount);
+    }
+
+    /* ---------- Rendering ---------- */
+
+    function renderList() {
+      const byKey = new Map(accounts.map((account) => [account.key, account]));
+      const filter = $<HTMLInputElement>('input[name="cd-filter"]:checked', root).value;
+      const query = accountKey(search.value);
+      const found = state.comments.flatMap((comment, index) => {
+        const account = byKey.get(accountKey(comment.account));
+        if (!account || (filter !== 'all' && (account.reasons.length === 0) !== (filter === 'pool'))) return [];
+        if (query && !account.key.includes(query) && !comment.text.toLowerCase().includes(query)) return [];
+        return [{ comment, index, account }];
+      });
+      list.replaceChildren(
+        ...found.slice(0, rows).map(({ comment, index, account }) => {
+          const item = document.createElement('li');
+          const who = document.createElement('div');
+          who.className = 'cd-who';
+          const name = document.createElement('span');
+          name.textContent = cleanAccount(comment.account);
+          const status = statusOf(account, state.draw);
+          const labels = status.kind === 'out' ? status.reasons.map((reason) => s.status.reasons[reason]) : [statusTag(status, s.status)];
+          who.append(
+            name,
+            ...labels.map((label) => {
+              const tag = document.createElement('span');
+              tag.className = `cd-tag is-${status.kind}`;
+              tag.textContent = label;
+              return tag;
+            }),
+          );
+          const text = document.createElement('div');
+          text.className = 'cd-text';
+          text.textContent = comment.text || s.noText;
+          item.append(who, text);
+          if (!state.draw) {
+            const remove = document.createElement('button');
+            remove.type = 'button';
+            remove.className = 'cd-delete';
+            remove.dataset.index = String(index);
+            remove.setAttribute('aria-label', t(s.deleteAria, { account: name.textContent }));
+            remove.textContent = '×';
+            item.append(remove);
+          }
+          return item;
+        }),
+      );
+      const left = found.length - rows;
+      const more = button('cd-more');
+      more.hidden = left <= 0;
+      more.textContent = t(s.more, { n: num(Math.min(left, MORE_ROWS)) });
+      $('#cd-no-match', root).hidden = found.length > 0;
+    }
+
+    function renderNames(selector: string, keys: string[]) {
+      const names = new Map(accounts.map((account) => [account.key, account.name]));
+      $(selector, root).replaceChildren(
+        ...keys.map((key) => {
+          const item = document.createElement('li');
+          item.textContent = names.get(key) ?? key;
+          return item;
+        }),
+      );
+    }
+
+    /** Marks the two free-text fields; false when either holds a link, an email or a phone number. */
+    function checkContacts(): boolean {
+      const bad = ([title, prize] as const).map((input) => {
+        const found = hasContact(input.value);
+        input.setAttribute('aria-invalid', String(found));
+        $(`#${input.id}-error`, root).hidden = !found;
+        return found;
+      });
+      return !bad.includes(true);
+    }
+
+    const announce = (link: string | null) =>
+      state.draw ? announcement({ title: state.title, prize: state.prize, accounts, draw: state.draw, url: link }, s.announcement) : '';
+
+    function renderShare() {
+      const { draw } = state;
+      $('#cd-step-share', root).hidden = !draw;
+      const allowed = checkContacts();
+      $('#cd-share-blocked', root).hidden = allowed;
+      $('#cd-share-box', root).hidden = !allowed;
+      url = draw && allowed ? lookupUrl(location.origin + location.pathname, accounts, draw) : null;
+      const text = draw && allowed ? announce(url) : '';
+      field('cd-announcement').value = text;
+      const open = $<HTMLAnchorElement>('#cd-open-check', root);
+      if (url) open.href = url;
+      else open.removeAttribute('href');
+      for (const id of ['cd-copy-link', 'cd-copy-text', 'cd-open-check', 'cd-link-hint']) $(`#${id}`, root).hidden = !url;
+      const limit = $('#cd-link-limit', root);
+      limit.hidden = !draw || !!url;
+      const tooMany = accounts.length > LIMITS.linkAccounts;
+      limit.textContent = tooMany ? t(s.linkTooMany, { n: num(accounts.length), max: num(LIMITS.linkAccounts) }) : s.linkFailed;
+      const length = $('#cd-length', root);
+      length.hidden = !url || text.length <= POST_LIMITS.threads;
+      length.textContent = t(s.lengthHint, { n: num(text.length) });
+    }
+
+    function render() {
+      const { draw } = state;
+      accounts = judge(state.comments, state);
+      const pool = poolOf(accounts).length;
+      const any = state.comments.length > 0;
+
+      $('#cd-guide', root).hidden = any;
+      $('#cd-paste-box', root).hidden = !!draw;
+      $('#cd-count-row', root).hidden = !any;
+      $('#cd-count', root).textContent = t(s.count, { comments: num(state.comments.length), accounts: num(accounts.length) });
+      button('cd-clear').hidden = !!draw;
+      $('#cd-step-rules', root).hidden = !any;
+      $('#cd-step-draw', root).hidden = !any;
+
+      $('#cd-locked', root).hidden = !draw;
+      $<HTMLFieldSetElement>('#cd-rules', root).disabled = !!draw;
+      $('#cd-tags-none', root).hidden = state.minTags > 0;
+      $('#cd-tags-fb', root).hidden = state.minTags === 0;
+      const known = new Set(accounts.map((account) => account.key));
+      const unknown = [...excludedKeys(state.exclude, known)].filter((key) => !known.has(key));
+      $('#cd-exclude-unknown', root).textContent = unknown.length > 0 ? t(s.excludeUnknown, { names: unknown.join('、') }) : '';
+      $('#cd-pool-count', root).textContent = t(s.pool, { pool: num(pool), out: num(accounts.length - pool) });
+      renderList();
+
+      $('#cd-draw-box', root).hidden = !!draw;
+      $('#cd-result', root).hidden = !draw;
+      renderNames('#cd-winner-list', draw?.winners ?? []);
+      renderNames('#cd-backup-list', draw?.backups ?? []);
+      $('#cd-backup-group', root).hidden = !draw?.backups.length;
+      $('#cd-drawn-at', root).textContent = draw ? t(s.drawnAt, { time: formatTime(draw.at) }) : '';
+      renderShare();
+    }
+
+    function update(next: Partial<State>) {
+      state = { ...state, ...next };
+      save();
+      render();
+    }
+
+    /* ---------- 1. Paste ---------- */
+
+    const showPasteError = (message: string, tip = '') => {
+      showError('cd-paste-error', message);
+      showError('cd-paste-tip', tip);
+    };
+
+    function add() {
+      showPasteError('');
+      showError('cd-draw-error', '');
+      if (!paste.value.trim()) {
+        showError('cd-paste-error', s.errors.empty);
+        paste.focus();
+        return;
+      }
+      const comments = parseComments(paste.value);
+      if (!comments) return showPasteError(s.errors.unknownFormat, s.listTip);
+      if (state.comments.length + comments.length > LIMITS.comments) return showError('cd-paste-error', s.errors.tooMany);
+      const before = new Set(accounts.map((account) => account.key));
+      const merged = comments.filter((comment) => before.has(accountKey(comment.account))).length;
+      rows = FIRST_ROWS;
+      update({ comments: [...state.comments, ...comments] });
+      paste.value = '';
+      $('#cd-added', root).textContent = t(merged > 0 ? s.addedMerged : s.added, { added: num(comments.length), merged: num(merged) });
+    }
+    button('cd-add').addEventListener('click', add);
+    paste.addEventListener('input', () => {
+      showPasteError('');
+      showError('cd-draw-error', '');
+    });
+    button('cd-use-example').addEventListener('click', () => {
+      paste.value = s.example;
+      showPasteError('');
+      paste.focus();
+    });
+
+    /** A question under the button that asks it: nothing happens until it is answered. */
+    function ask(id: string, onYes: () => void) {
+      const box = $(`#${id}-confirm`, root);
+      const close = () => {
+        box.hidden = true;
+        button(id).hidden = false;
+      };
+      button(id).addEventListener('click', () => {
+        box.hidden = false;
+        button(id).hidden = true;
+        button(`${id}-no`).focus();
+      });
+      button(`${id}-no`).addEventListener('click', () => {
+        close();
+        button(id).focus();
+      });
+      button(`${id}-yes`).addEventListener('click', () => {
+        close();
+        onYes();
+      });
+    }
+    ask('cd-clear', () => {
+      $('#cd-added', root).textContent = '';
+      update({ comments: [], draw: null });
+      paste.focus();
+    });
+
+    /* ---------- 2. Conditions and list ---------- */
+
+    const applyRules = debounce(() => {
+      if (state.draw) return;
+      rows = FIRST_ROWS;
+      showError('cd-draw-error', '');
+      update({ keyword: keyword.value, minTags: cleanCount(tags.value, 0, LIMITS.tags, 0), exclude: exclude.value });
+    }, 120);
+    for (const input of [keyword, tags, exclude]) input.addEventListener('input', applyRules);
+    tags.addEventListener('change', () => (tags.value = String(cleanCount(tags.value, 0, LIMITS.tags, 0))));
+
+    list.addEventListener('click', (event) => {
+      const remove = (event.target as Element).closest<HTMLElement>('.cd-delete');
+      if (!remove || state.draw) return;
+      const index = Number(remove.dataset.index);
+      const position = $$('.cd-delete', list).indexOf(remove);
+      $('#cd-added', root).textContent = '';
+      update({ comments: state.comments.filter((_, i) => i !== index) });
+      const rest = $$('.cd-delete', list);
+      (rest[Math.min(position, rest.length - 1)] ?? paste).focus();
+    });
+    const refilter = () => {
+      rows = firstRows();
+      renderList();
+    };
+    search.addEventListener('input', debounce(refilter, 120));
+    for (const radio of $$<HTMLInputElement>('input[name="cd-filter"]', root)) radio.addEventListener('change', refilter);
+    button('cd-more').addEventListener('click', () => {
+      rows += MORE_ROWS;
+      renderList();
+    });
+    button('cd-csv').addEventListener('click', () => {
+      const csv = listCsv(accounts, state.draw, s.csvHeader, s.status);
+      downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `${s.csvName}.csv`);
+    });
+
+    /* ---------- 3. Draw ---------- */
+
+    for (const input of [title, prize]) {
+      input.addEventListener('input', () => {
+        state = { ...state, title: title.value, prize: prize.value };
+        save();
+        renderShare();
+      });
+    }
+    for (const input of [winners, backups]) {
+      input.addEventListener('input', () => {
+        showError('cd-draw-error', '');
+        state = {
+          ...state,
+          winnerCount: cleanCount(winners.value, 1, LIMITS.comments, 1),
+          backupCount: cleanCount(backups.value, 0, LIMITS.comments, 0),
+        };
+        save();
+      });
+    }
+
+    button('cd-draw').addEventListener('click', () => {
+      if (state.draw) return;
+      showError('cd-draw-error', '');
+      if (paste.value.trim()) return showError('cd-draw-error', s.errors.pendingPaste);
+      if (!checkContacts()) return (hasContact(title.value) ? title : prize).focus();
+      // The conditions wait a moment while typing; a quick press must not draw with the old ones.
+      update({ keyword: keyword.value, minTags: cleanCount(tags.value, 0, LIMITS.tags, 0), exclude: exclude.value });
+      const pool = poolOf(accounts);
+      const [win, reserve] = [winners, backups].map((input) => (input.value.trim() === '' ? NaN : Number(input.value)));
+      const error = checkDraw(pool.length, win, reserve);
+      if (error) return showError('cd-draw-error', t(s.errors[error], { pool: num(pool.length), need: num(win + reserve) }));
+      $('#cd-added', root).textContent = '';
+      rows = DRAWN_ROWS;
+      update({ draw: drawAccounts(pool, win, reserve, Date.now()) });
+      const result = $('#cd-result', root);
+      result.focus({ preventScroll: true });
+      result.scrollIntoView({ block: 'center' });
+    });
+
+    ask('cd-again', () => {
+      state = startOver(state);
+      rows = FIRST_ROWS;
+      save();
+      render();
+      button('cd-draw').focus();
+    });
+
+    /* ---------- 4. Share ---------- */
+
+    const copies = (id: string, text: () => string | null) =>
+      button(id).addEventListener('click', async () => {
+        const value = text();
+        if (value && (await copyText(value))) flashButton(button(id));
+      });
+    copies('cd-copy', () => field('cd-announcement').value);
+    copies('cd-copy-text', () => announce(null));
+    copies('cd-copy-link', () => {
+      if (url) track('share', { method: 'copy_link', content_type: 'tool_result' });
+      return url;
+    });
+
+    // Two tabs open: the other one's changes show here instead of being overwritten by the next save.
+    window.addEventListener('storage', (event) => {
+      if (event.key !== `tool:${KEY}` && event.key !== null) return;
+      state = restoreState(loadPref<unknown>(KEY, emptyState()));
+      writeForm();
+      render();
+    });
+
+    writeForm();
+    render();
+  }
+</script>

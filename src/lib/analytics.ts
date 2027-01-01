@@ -23,6 +23,10 @@
 // prize-draw sends prize_open (someone opened a link to the winners) and prize_make_own (they went on to the tool
 // itself); share with content_type = tool_result is the host sending that link.
 //
+// comment-draw sends comment_check_open (someone opened a lookup link; method = ok | broken), comment_make_own (they went
+// on to the tool itself) and share with content_type = tool_result when the host copies that link. No account, comment
+// or lookup result is ever a parameter.
+//
 // vacuum-chamber sends vacuum_run (the pump started; method = single | duel, item_id = what is in it) and share
 // (content_type = teaser, method = native | copy) for the picture that asks friends to guess.
 //

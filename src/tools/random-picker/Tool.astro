@@ -1,5 +1,6 @@
 ---
 import { plural } from '../../i18n/format';
+import { localePath } from '../../i18n/locales';
 import { i18nAttrs, pickStrings, type ToolProps } from '../../i18n/tool';
 import i18n from './i18n';
 
@@ -50,6 +51,7 @@ const s = pickStrings(i18n, locale);
         <button class="btn small ghost" type="button" id="rp-clear">{s.clear}</button>
       </div>
     </div>
+    {s.commentLink && <p class="hint rp-comments"><a id="rp-comment-link" href={localePath(locale, '/comment-draw/')}>{s.commentLink}</a></p>}
   </div>
 
   <div class="seg" role="radiogroup" aria-label={s.modeAria}>
@@ -739,6 +741,15 @@ const s = pickStrings(i18n, locale);
 </script>
 
 <style>
+  .rp-comments {
+    margin: 0;
+  }
+  .rp-comments a {
+    color: var(--text);
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
   .rp-class {
     display: grid;
     grid-template-columns: minmax(0, 1fr);

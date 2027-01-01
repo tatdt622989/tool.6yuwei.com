@@ -13,6 +13,8 @@ export interface Strings {
   clear: string;
   /** Link to the saved class lists in random-picker, and the note after it. */
   classLink: string;
+  /** Link to comment-draw; empty in languages that tool does not have. */
+  commentLink: string;
   classNote: string;
   speedLabel: string;
   speedFast: string;
@@ -61,6 +63,7 @@ export default defineToolI18n<Strings>({
     optionsLabel: '選項（每行一個，可用「選項*3」設定權重）',
     shuffle: '打亂順序',
     clear: '清空',
+    commentLink: '名單在 IG、FB 留言裡？整頁貼上就能抽',
     classLink: '每週都用同一份名單？改用我的班級',
     classNote: '（名單要在那邊再貼一次）',
     speedLabel: '轉動速度',
@@ -103,6 +106,7 @@ export default defineToolI18n<Strings>({
     shuffle: 'Shuffle',
     clear: 'Clear',
     classLink: 'Same names every week? Save them in My classes',
+    commentLink: '',
     classNote: ' (you’ll paste the list there once)',
     speedLabel: 'Spin speed',
     speedFast: 'Fast',
@@ -148,6 +152,7 @@ export default defineToolI18n<Strings>({
     shuffle: '並び替え',
     clear: 'すべて消去',
     classLink: '毎週同じ名簿を使うなら「マイクラス」へ',
+    commentLink: '',
     classNote: '（名簿は移動先でもう一度貼り付けてください）',
     speedLabel: '回転スピード',
     speedFast: '速い',
@@ -189,6 +194,7 @@ export default defineToolI18n<Strings>({
     shuffle: 'Mezclar',
     clear: 'Borrar',
     classLink: '¿Usas la misma lista cada semana? Guárdala en Mis clases',
+    commentLink: '',
     classNote: ' (tendrás que pegarla allí una vez)',
     speedLabel: 'Velocidad de giro',
     speedFast: 'Rápida',

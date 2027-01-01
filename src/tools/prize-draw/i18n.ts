@@ -25,6 +25,8 @@ export interface Strings {
   peoplePlaceholder: string;
   sample: string;
   dedupe: string;
+  /** Link to comment-draw; empty in languages that tool does not have. */
+  commentLink: string;
   prizesLabel: string;
   prizesPlaceholder: string;
   prizesHint: string;
@@ -173,6 +175,7 @@ export default defineToolI18n<Strings>({
     peoplePlaceholder: '王小明\n李小華\n陳小美\n林志明\n張春嬌',
     sample: '填入範例',
     dedupe: '移除重複的名字',
+    commentLink: '名單在 IG、FB 留言裡？整頁貼上就能抽',
     prizesLabel: '獎項（每行一個）',
     prizesPlaceholder: '頭獎 現金一萬 x1\n二獎 氣炸鍋 x2\n三獎 禮券 500 元 x5',
     prizesHint: '名額寫在每一行的最後面，例如「x3」；沒有寫就是 1 名。大獎寫在最上面，抽獎時會從最後一個獎項開始，由小獎抽到大獎。',
@@ -311,6 +314,7 @@ export default defineToolI18n<Strings>({
     peoplePlaceholder: 'Alex Johnson\nJordan Lee\nTaylor Smith\nSam Rivera\nMorgan Clark',
     sample: 'Use sample lists',
     dedupe: 'Ignore duplicate names',
+    commentLink: '',
     prizesLabel: 'Prizes (one per line)',
     prizesPlaceholder: 'Grand prize: $500 gift card x1\nWireless earbuds x2\n$25 coffee gift card x5',
     prizesHint:
@@ -408,6 +412,7 @@ export default defineToolI18n<Strings>({
     peoplePlaceholder: '佐藤 健\n鈴木 美咲\n高橋 大輔\n田中 陽子\n伊藤 翔',
     sample: 'サンプルを入力',
     dedupe: '重複した名前を除く',
+    commentLink: '',
     prizesLabel: '景品リスト（1 行に 1 つ）',
     prizesPlaceholder: '1 等 旅行券 3 万円分 x1\n2 等 ワイヤレスイヤホン x2\n3 等 ギフトカード 1,000 円分 x5',
     prizesHint:

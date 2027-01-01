@@ -68,7 +68,7 @@ export default defineTool({
       a: '可以。電腦按「全螢幕」放大轉盤，手機直接點轉盤中央，不需要下載 App。',
     },
   ],
-  related: ['gift-exchange', 'random-picker', 'ichiban-kuji', 'random-number', 'split-bill', 'moon-blocks', 'scratch-card', 'countdown-timer', 'password-generator'],
+  related: ['comment-draw', 'gift-exchange', 'random-picker', 'ichiban-kuji', 'random-number', 'split-bill', 'moon-blocks', 'scratch-card', 'countdown-timer', 'password-generator'],
   priority: 95,
   updated: '2026-10-29',
 });

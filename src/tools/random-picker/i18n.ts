@@ -7,6 +7,8 @@ export interface Strings {
   placeholder: string;
   sample: string;
   clear: string;
+  /** Link to comment-draw; empty in languages that tool does not have. */
+  commentLink: string;
   modeAria: string;
   modePick: string;
   modeGroup: string;
@@ -96,6 +98,7 @@ export default defineToolI18n<Strings>({
     placeholder: '王小明\n李小華\n陳小美\n林志明\n張春嬌',
     sample: '填入範例',
     clear: '清除',
+    commentLink: '名單在 IG、FB 留言裡？整頁貼上就能抽',
     modeAria: '模式',
     modePick: '抽籤',
     modeGroup: '分組',
@@ -167,6 +170,7 @@ export default defineToolI18n<Strings>({
     placeholder: 'Alex\nJordan\nTaylor\nSam\nMorgan',
     sample: 'Use sample names',
     clear: 'Clear',
+    commentLink: '',
     modeAria: 'Mode',
     modePick: 'Pick winners',
     modeGroup: 'Make teams',
@@ -242,6 +246,7 @@ export default defineToolI18n<Strings>({
     placeholder: '佐藤\n鈴木\n高橋\n田中\n伊藤',
     sample: 'サンプルを入力',
     clear: 'クリア',
+    commentLink: '',
     modeAria: 'モード',
     modePick: '抽選',
     modeGroup: 'グループ分け',
@@ -315,6 +320,7 @@ export default defineToolI18n<Strings>({
     placeholder: 'Sofía\nMateo\nValentina\nSantiago\nCamila',
     sample: 'Usar nombres de ejemplo',
     clear: 'Borrar',
+    commentLink: '',
     modeAria: 'Modo',
     modePick: 'Sortear ganadores',
     modeGroup: 'Hacer equipos',
