@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
+import { LOCALES } from '../../i18n/locales';
+import scratchCardI18n from '../scratch-card/i18n';
 import i18n, { type QuickStrings } from './i18n';
 import {
   BASS,
@@ -19,6 +21,7 @@ import {
   blowStrength,
   candlePlan,
   cleanText,
+  couponMakerPath,
   createSender,
   cropSquare,
   decodeHash,
@@ -217,6 +220,22 @@ describe('decodeHash', () => {
     const encoded = encodeCard(card());
     expect(decodeHash(`#${encoded.replace('=', '%3D')}`)).toEqual({ status: 'ok', card: card() });
     expect(decodeHash(`#${encoded}).`)).toEqual({ status: 'ok', card: card() });
+  });
+});
+
+describe('birthday coupon link', () => {
+  it('opens the scratch card maker in the same language with the coupon chosen', () => {
+    expect(couponMakerPath('zh-TW')).toBe('/scratch-card/?preset=coupon');
+    expect(couponMakerPath('en')).toBe('/en/scratch-card/?preset=coupon');
+  });
+
+  it('is offered exactly where the scratch card has a coupon', () => {
+    expect(i18n['zh-TW']?.sendCoupon).toBe('送一張生日兌換券');
+    expect(i18n.en?.sendCoupon).toBe('Send a birthday coupon');
+    for (const locale of LOCALES) {
+      const strings = i18n[locale];
+      if (strings) expect(Boolean(strings.sendCoupon), locale).toBe(Boolean(scratchCardI18n[locale]?.coupon));
+    }
   });
 });
 

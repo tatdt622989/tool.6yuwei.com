@@ -31,6 +31,8 @@ interface Props {
   activeCategory?: string;
   /** No ads on this page view when the URL hash contains this text (player-made content carried in the hash). */
   noAdsWithHash?: string | string[];
+  /** A URL hash starting with this text holds someone's own words: it leaves the address before ads and analytics load. */
+  privateHash?: string;
 }
 
 const {
@@ -45,6 +47,7 @@ const {
   noindex = false,
   activeCategory,
   noAdsWithHash = '',
+  privateHash,
 } = Astro.props;
 const alternates: Alternates = Astro.props.alternates ?? { [locale]: path };
 
@@ -70,6 +73,64 @@ const manifest = localePath(locale, '/manifest.webmanifest');
 <html lang={info.htmlLang} data-copied={s.copied}>
   <head>
     <meta charset="utf-8" />
+    {
+      privateHash && (
+        <>
+          {/* Must stay above the ad and analytics scripts: they read the page URL as soon as they run. */}
+          <script is:inline define:vars={{ key: privateHash }}>
+            // Moves what a friend wrote from the address to this history entry, where a reload or Back finds it again.
+            // Straight from the prototype: analytics wraps history.replaceState and would count a page view.
+            var hiding = false;
+            var hide = function () {
+              if (location.hash.indexOf(key) !== 0) return false;
+              hiding = true;
+              History.prototype.replaceState.call(history, { privateHash: location.hash }, '', location.pathname + location.search);
+              hiding = false;
+              return true;
+            };
+            hide();
+            // Another link opened in this tab only changes the hash. These listeners come first, and stop an event that
+            // carries the link (event.newURL) from reaching the others. Every other event passes: full-screen ads need theirs.
+            var opened = function (event) {
+              var hidden = hide();
+              if (!hidden && String(event.newURL).indexOf(key) === -1) return;
+              event.stopImmediatePropagation();
+              if (hidden) document.dispatchEvent(new Event('private-hash'));
+            };
+            window.addEventListener('popstate', opened, true);
+            window.addEventListener('hashchange', opened, true);
+            // Newer browsers tell of the new address even earlier (Navigation API).
+            if (window.navigation) {
+              navigation.addEventListener('navigate', function (event) {
+                if (hiding || event.destination.url.indexOf(key) !== -1) event.stopImmediatePropagation();
+              });
+              navigation.addEventListener('currententrychange', opened);
+            }
+            // The browser also keeps the address the page was opened with in its load timing and navigation records.
+            var clean = function (type, prop) {
+              var own = type && Object.getOwnPropertyDescriptor(type.prototype, prop);
+              if (!own || !own.get) return;
+              Object.defineProperty(type.prototype, prop, {
+                configurable: true,
+                enumerable: true,
+                get: function () {
+                  var value = own.get.call(this);
+                  return typeof value === 'string' ? value.split(key)[0] : value;
+                },
+              });
+            };
+            clean(window.PerformanceEntry, 'name');
+            clean(window.NavigationHistoryEntry, 'url');
+            var timing = window.PerformanceNavigationTiming && PerformanceNavigationTiming.prototype;
+            var toJSON = timing && timing.toJSON;
+            if (toJSON)
+              timing.toJSON = function () {
+                return Object.assign({}, toJSON.call(this), { name: this.name });
+              };
+          </script>
+        </>
+      )
+    }
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{fullTitle}</title>
     <meta name="description" content={description} />
@@ -173,7 +234,9 @@ const manifest = localePath(locale, '/manifest.webmanifest');
               });
               // Links a tool makes for friends (a scratch card, an invite, a card pack, a workout, a bingo game) keep their data after
               // #key=. They count as friend-share / referral, unless the link has its own tags (Shorts do).
-              if (!utm.has('utm_source') && /^#(card|gift|quiz|hb|won|amida|ck|p|s|sr|plan|report|play)=/.test(location.hash)) {
+              // A hash taken out of the address (privateHash) still says so here; only its key is looked at.
+              var linkHash = (history.state && history.state.privateHash) || location.hash;
+              if (!utm.has('utm_source') && /^#(card|gift|quiz|hb|won|amida|ck|p|s|sr|plan|report|play)=/.test(linkHash)) {
                 utm.set('utm_source', 'friend-share');
                 utm.set('utm_medium', 'referral');
               }

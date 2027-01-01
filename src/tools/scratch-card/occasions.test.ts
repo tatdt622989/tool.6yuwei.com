@@ -114,10 +114,11 @@ describe('ready-made cards', () => {
 
 describe('addresses', () => {
   it('code numbers never change: they are in links already sent', () => {
-    expect(USE_IDS).toEqual(['valentine', 'birthday', 'pregnancy', 'bridesmaid', 'godparent', 'gift', 'confession', 'gender', 'prize', 'proposal', 'news']);
+    expect(USE_IDS).toEqual(['valentine', 'birthday', 'pregnancy', 'bridesmaid', 'godparent', 'gift', 'confession', 'gender', 'prize', 'proposal', 'news', 'coupon']);
     expect(useCode('valentine')).toBe(1);
     expect(useCode('gift')).toBe(6);
     expect(useCode('news')).toBe(11);
+    expect(useCode('coupon')).toBe(12);
   });
 
   it('gives an occasion its own page and an older idea a code', () => {
@@ -139,13 +140,19 @@ describe('addresses', () => {
   });
 
   it('names no use for older links and codes that do not exist', () => {
-    for (const search of ['', '?k=', '?k=0', '?k=12', '?k=99', '?k=-1', '?k=1.5', '?k=abc', '?k=002', '?utm_source=x']) {
+    for (const search of ['', '?k=', '?k=0', '?k=13', '?k=99', '?k=-1', '?k=1.5', '?k=abc', '?k=002', '?preset=', '?preset=prize', '?utm_source=x']) {
       expect(useFromUrl(BASE.en, search), search).toBeNull();
     }
     expect(useFromUrl('/es/scratch-card', '')).toBeNull();
     expect(useFromUrl('/en/scratch-card/valentine', '')).toBe('valentine');
     // The page wins over a stray code.
     expect(useFromUrl('/en/scratch-card/valentine/', '?k=2')).toBe('valentine');
+  });
+
+  it('opens the coupon from the birthday candles link and from its code', () => {
+    expect(useFromUrl(BASE.en, '?preset=coupon')).toBe('coupon');
+    expect(useFromUrl(BASE.en, '?k=12')).toBe('coupon');
+    expect(usePath(BASE.en, 'coupon')).toBe('/en/scratch-card/?k=12');
   });
 
   it('isOccasion only accepts the six', () => {
@@ -182,13 +189,14 @@ describe('addresses', () => {
     expect(guessUse({ title: 'Boy or girl?', prizes: ['A', 'B'] }, titles)).toBe('prize');
     expect(guessUse({ title: 'My own title', prizes: [] }, titles)).toBe('birthday');
     expect(guessUse({ title: '', prizes: [] }, { ...titles, valentine: '' })).toBe('birthday');
+    expect(guessUse({ title: '', prizes: [], coupon: { promise: 'Dinner on me', expires: '' } }, titles)).toBe('coupon');
   });
 });
 
 describe('drafts per use', () => {
   it('never shares a key between languages or uses', () => {
     const keys = OCCASION_LOCALES.flatMap((locale) => USE_IDS.map((use) => draftKey(locale, use)));
-    expect(new Set(keys).size).toBe(22);
+    expect(new Set(keys).size).toBe(24);
     expect(draftKey('en', 'gift')).toBe('scratch-card:en:gift');
   });
 
@@ -210,11 +218,22 @@ describe('drafts per use', () => {
     expect(restoreDraft({ ...base, mode: 'prize', message: '' }, base).message).toBe('');
   });
 
+  it('refills a wiped promise on a coupon, and only there', () => {
+    const base: Draft = { ...ready('en', 'birthday'), mode: 'coupon', promise: 'Movie night, your pick', expires: '' };
+    expect(restoreDraft({ ...base, promise: '  ', expires: '2027-02-14' }, base)).toEqual({ ...base, expires: '2027-02-14' });
+    expect(restoreDraft({ ...base, promise: 'Dinner on me' }, base).promise).toBe('Dinner on me');
+    expect(restoreDraft({ ...base, mode: 'message', promise: '' }, base).promise).toBe('');
+    // A draft saved before coupons existed still compares equal to the untouched card.
+    const now = { ...ready('en', 'gift'), promise: '', expires: '' };
+    expect(JSON.stringify(restoreDraft(ready('en', 'gift'), now))).toBe(JSON.stringify(restoreDraft(null, now)));
+  });
+
   it('wordsChanged sees words, not looks', () => {
     const a = ready('en', 'birthday');
     expect(wordsChanged(a, { ...a })).toBe(false);
     expect(wordsChanged(a, { ...a, cover: 'mint', theme: 'night', threshold: 90, unique: true, mode: 'prize' })).toBe(false);
-    for (const key of ['title', 'message', 'from', 'prizesText'] as const) expect(wordsChanged(a, { ...a, [key]: 'x' }), key).toBe(true);
+    expect(wordsChanged(a, { ...a, promise: '', expires: '' })).toBe(false);
+    for (const key of ['title', 'message', 'from', 'prizesText', 'promise', 'expires'] as const) expect(wordsChanged(a, { ...a, [key]: 'x' }), key).toBe(true);
   });
 });
 

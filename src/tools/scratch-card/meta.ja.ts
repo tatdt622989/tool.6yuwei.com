@@ -72,4 +72,5 @@ export default defineTool({
   related: ['gift-exchange', 'spin-wheel', 'ichiban-kuji', 'random-picker', 'qr-code-generator', 'fancy-text', 'countdown-timer'],
   priority: 50,
   updated: '2026-12-29',
+  privateHash: '#card=',
 });

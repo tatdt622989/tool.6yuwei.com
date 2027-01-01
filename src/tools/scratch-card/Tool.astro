@@ -21,12 +21,21 @@ const occasion = isOccasion(variant) ? variant : DEFAULT_OCCASION;
 <div class="tool" data-tool="scratch-card" data-mode="maker" data-base={quick && toolPath('scratch-card', locale)} {...i18nAttrs(locale, s.client)}>
   <script is:inline>
     // Runs before first paint: a received card keeps the maker form from flashing up while the tool loads.
-    if (location.hash.indexOf('#card=') === 0) document.currentScript.parentElement.dataset.mode = 'opening';
+    // The layout has moved its link from the address to history.state (privateHash in meta.ts).
+    if (history.state && history.state.privateHash) document.currentScript.parentElement.dataset.mode = 'opening';
   </script>
   <section class="sc-recipient" id="sc-recipient" hidden>
     <CardStage id="r" canvasAria={s.canvasAria} />
     <p class="sc-hint" id="sc-r-hint"><Icon name="Hand" size={16} /> {s.scratchHint}</p>
     <div class="sc-actions">
+      {
+        s.coupon && (
+          <button class="btn primary" type="button" id="sc-r-download" hidden>
+            <Icon name="Download" size={18} />
+            {s.coupon.download}
+          </button>
+        )
+      }
       <button class="btn" type="button" id="sc-r-reveal"><Icon name="Eye" size={18} />{s.revealAll}</button>
       <button class="btn ghost" type="button" id="sc-r-make"><Icon name="PenLine" size={18} />{s.makeOwn}</button>
       {
@@ -38,6 +47,8 @@ const occasion = isOccasion(variant) ? variant : DEFAULT_OCCASION;
         )
       }
     </div>
+    {s.coupon && <p class="hint sc-r-saved" id="sc-r-saved" aria-live="polite" hidden></p>}
+    {s.coupon && <img class="sc-r-image" id="sc-r-image" alt="" hidden />}
     {quick && <a class="sc-cake" id="sc-r-cake" href={toolPath('birthday-candles', locale)} hidden>{quick.cake}</a>}
     <p class="hint sc-r-prize" id="sc-r-prize" hidden>{s.prizeRecipientNote}</p>
     <p class="visually-hidden" id="sc-r-live" aria-live="polite"></p>
@@ -88,16 +99,22 @@ const occasion = isOccasion(variant) ? variant : DEFAULT_OCCASION;
     charCount,
     clampThreshold,
     cleanMessage,
+    couponDraft,
     decodeCard,
     DEFAULT_OCCASION,
     draftKey,
     encodeCard,
+    expiryLine,
+    expiryProblem,
     fitFontSize,
     FRAGMENT_KEY,
     guessUse,
     hiddenText,
+    isIsoDate,
     isOccasion,
     LIMITS,
+    linkHash,
+    localIsoDate,
     longPrizeRows,
     normalizeDraft,
     OCCASION_IDS,
@@ -121,12 +138,14 @@ const occasion = isOccasion(variant) ? variant : DEFAULT_OCCASION;
     type CardEventMethod,
     type CardEventName,
     type CardMode,
+    type Coupon,
     type CoverId,
     type Draft,
     type PresetId,
     type ThemeId,
     type UseId,
   } from './logic';
+  import { couponPng } from './coupon-image';
   import { EditableText } from './editable';
   import { ScratchLayer } from './scratch';
 
@@ -137,7 +156,12 @@ const occasion = isOccasion(variant) ? variant : DEFAULT_OCCASION;
   /** en, es: the page opens on a finished card for one use (occasion). zh-TW and ja have neither. */
   const quick = s.quick;
   const base = root.dataset.base ?? '';
-  const pageUse = (quick && useFromUrl(location.pathname, location.search)) || DEFAULT_OCCASION;
+  /** The use in the address. A coupon counts only on pages that offer it. */
+  function urlUse(): UseId | null {
+    const use = useFromUrl(location.pathname, location.search);
+    return use === 'coupon' && !s.coupon ? null : use;
+  }
+  const pageUse = (quick && urlUse()) || DEFAULT_OCCASION;
   const PREF_KEY = quick ? draftKey(locale, pageUse) : `scratch-card:${locale}`;
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -162,6 +186,13 @@ const occasion = isOccasion(variant) ? variant : DEFAULT_OCCASION;
     /** The name inside "From …" when it can be edited on the card. */
     name: HTMLElement | null;
     burst: HTMLElement;
+    /** Birthday coupon face: frame, title, promise, expiry and sender. */
+    coupon: HTMLElement;
+    cTitle: HTMLElement;
+    cPromise: HTMLElement;
+    cExpiry: HTMLElement;
+    cFrom: HTMLElement;
+    isCoupon: boolean;
     layer: ScratchLayer;
     text: string;
     burstTimer: number;
@@ -176,6 +207,12 @@ const occasion = isOccasion(variant) ? variant : DEFAULT_OCCASION;
       from: $(`#sc-${id}-from`, root),
       name: root.querySelector<HTMLElement>(`#sc-${id}-name`),
       burst: $(`#sc-${id}-burst`, root),
+      coupon: $(`#sc-${id}-coupon`, root),
+      cTitle: $(`#sc-${id}-c-title`, root),
+      cPromise: $(`#sc-${id}-c-promise`, root),
+      cExpiry: $(`#sc-${id}-c-expiry`, root),
+      cFrom: $(`#sc-${id}-c-from`, root),
+      isCoupon: false,
       text: '',
       burstTimer: 0,
     } as CardView;
@@ -195,18 +232,20 @@ const occasion = isOccasion(variant) ? variant : DEFAULT_OCCASION;
 
   /** Text is only ever written with textContent. */
   function showText(view: CardView, card: Pick<Card, 'title' | 'from' | 'theme'>, text: string, placeholder = false) {
+    setCouponMode(view, false);
     view.card.dataset.theme = card.theme;
     if (view.name) {
       // Empty texts show their placeholder, so they can be filled in again.
       write(view.title, card.title);
       write(view.name, card.from);
+      view.from.hidden = false;
     } else {
       view.title.textContent = card.title || s.defaultTitle;
       view.from.textContent = card.from ? t(s.fromLine, { name: card.from }) : '';
       view.from.hidden = !card.from;
     }
     view.msg.classList.toggle('is-placeholder', placeholder);
-    if (view.text !== text) {
+    if (view.text !== text || view.msg.textContent !== text) {
       view.text = text;
       write(view.msg, text);
       fitMessage(view);
@@ -218,8 +257,59 @@ const occasion = isOccasion(variant) ? variant : DEFAULT_OCCASION;
     if (el !== document.activeElement && el.textContent !== text) el.textContent = text;
   }
 
+  function setCouponMode(view: CardView, on: boolean) {
+    view.isCoupon = on;
+    view.face.classList.toggle('is-coupon', on);
+    view.coupon.hidden = !on;
+    view.msg.hidden = on;
+  }
+
+  /** The words on a coupon in this page's language; null where the page has no coupon. */
+  function couponFace(from: string, coupon: Coupon, dateIncomplete = false) {
+    const c = s.coupon;
+    if (!c) return null;
+    return {
+      title: c.title,
+      promise: coupon.promise,
+      expiry: expiryLine(coupon.expires, dateIncomplete, c, locale),
+      from: from ? t(c.signed, { name: from }) : '',
+    };
+  }
+
+  /** A coupon face. The sender is printed on the coupon, so the line above the card stays empty. */
+  function showCoupon(view: CardView, card: Pick<Card, 'from' | 'theme'>, coupon: Coupon, dateIncomplete = false) {
+    const face = couponFace(card.from, coupon, dateIncomplete);
+    // A page without coupons still shows what was promised, as a plain message.
+    if (!face) return showText(view, { title: '', from: card.from, theme: card.theme }, coupon.promise);
+    setCouponMode(view, true);
+    view.card.dataset.theme = card.theme;
+    view.title.textContent = s.defaultTitle;
+    view.from.hidden = true;
+    const placeholder = face.promise === '';
+    view.cTitle.textContent = face.title;
+    view.cPromise.textContent = placeholder ? (s.coupon?.previewEmpty ?? '') : face.promise;
+    view.cPromise.classList.toggle('is-placeholder', placeholder);
+    view.cExpiry.textContent = face.expiry;
+    view.cFrom.textContent = face.from;
+    view.text = [face.title, face.promise, face.expiry, face.from].filter(Boolean).join(' ');
+    fitMessage(view);
+  }
+
+  /** Coupon promise: largest size that fits between the title and the footer. */
+  function fitPromise(view: CardView) {
+    const el = view.cPromise;
+    let size = Math.min(10, fitFontSize(el.textContent ?? '', { width: 76, height: 30 }));
+    el.style.fontSize = `${size}cqw`;
+    if (el.clientHeight === 0) return;
+    for (let i = 0; i < 8 && el.scrollHeight > el.clientHeight && size > 3; i++) {
+      size *= 0.9;
+      el.style.fontSize = `${size}cqw`;
+    }
+  }
+
   /** Largest size that fits: estimate from the text, then shrink if the browser wraps it taller. */
   function fitMessage(view: CardView) {
+    if (view.isCoupon) return fitPromise(view);
     let size = fitFontSize(view.text, { width: 84, height: 58 });
     view.msg.style.fontSize = `${size}cqw`;
     const box = view.face.clientHeight;
@@ -284,20 +374,39 @@ const occasion = isOccasion(variant) ? variant : DEFAULT_OCCASION;
   const rCake = root.querySelector<HTMLElement>('#sc-r-cake');
   const sentCake = root.querySelector<HTMLElement>('#sc-cake');
   const rLive = $('#sc-r-live', root);
+  const rDownload = root.querySelector<HTMLButtonElement>('#sc-r-download');
+  const rSaved = root.querySelector<HTMLElement>('#sc-r-saved');
+  const rImage = root.querySelector<HTMLImageElement>('#sc-r-image');
+  let imageUrl = '';
+
+  /** The downloaded PNG, also shown on the page: a download can go somewhere hard to find, the image cannot. */
+  function showImage(blob: Blob | null, alt = '') {
+    if (imageUrl) URL.revokeObjectURL(imageUrl);
+    imageUrl = blob ? URL.createObjectURL(blob) : '';
+    if (!rImage) return;
+    rImage.hidden = !blob;
+    rImage.alt = alt;
+    if (imageUrl) rImage.src = imageUrl;
+    else rImage.removeAttribute('src');
+  }
 
   /** What the received card is for; "Make one to send back" opens the same kind. */
   let receivedUse: UseId = DEFAULT_OCCASION;
 
   /** Remembers the prize on screen as scratched; set when a prize card opens, run once it is revealed. */
   let rememberPrize = () => {};
+  /** The received coupon, for the download button. */
+  let shownCoupon: Card | null = null;
 
   const received = cardView('r', (view) => {
     rememberPrize();
     rReveal.hidden = true;
     rHint.hidden = true;
-    rMake.classList.replace('ghost', 'primary');
+    // A coupon is there to be kept, so its download comes first.
+    if (shownCoupon && rDownload) rDownload.hidden = false;
+    else rMake.classList.replace('ghost', 'primary');
     if (rPack) rPack.hidden = false;
-    if (rCake) rCake.hidden = receivedUse !== 'birthday';
+    if (rCake) rCake.hidden = receivedUse !== 'birthday' && receivedUse !== 'coupon';
     rLive.textContent = t(s.revealed, { text: view.text });
   });
 
@@ -312,14 +421,24 @@ const occasion = isOccasion(variant) ? variant : DEFAULT_OCCASION;
     if (rCake) rCake.hidden = true;
     rPrize.hidden = card.prizes.length === 0;
     rLive.textContent = '';
-    if (quick) receivedUse = useFromUrl(location.pathname, location.search) ?? guessUse(card, USE_TITLES);
+    shownCoupon = card.coupon && s.coupon ? card : null;
+    if (rDownload) rDownload.hidden = true;
+    if (rSaved) rSaved.hidden = true;
+    showImage(null);
+    // A coupon without coupon words (es) reads as a plain message, so it counts as the default use there.
+    if (quick) receivedUse = shownCoupon ? 'coupon' : (urlUse() ?? guessUse({ title: card.title, prizes: card.prizes }, USE_TITLES));
     trackCard('card_open', receivedUse, 'received');
     // Cover first, then write the text, so the message is never painted uncovered.
     cover(received, card);
-    const key = `scratch-card-dealt-${cardId(card)}`;
-    const dealt = readDealt<number>(loadPref<unknown>(key, null), 'number');
-    showText(received, card, ticket === undefined ? hiddenText(card, undefined, dealt) : ticketPrize(card, ticket));
-    rememberPrize = card.prizes.length && ticket === undefined ? () => savePref(key, dealt) : () => {};
+    if (card.coupon) {
+      showCoupon(received, card, card.coupon);
+      rememberPrize = () => {};
+    } else {
+      const key = `scratch-card-dealt-${cardId(card)}`;
+      const dealt = readDealt<number>(loadPref<unknown>(key, null), 'number');
+      showText(received, card, ticket === undefined ? hiddenText(card, undefined, dealt) : ticketPrize(card, ticket));
+      rememberPrize = card.prizes.length && ticket === undefined ? () => savePref(key, dealt) : () => {};
+    }
     const top = recipient.getBoundingClientRect().top;
     const cardBottom = received.card.getBoundingClientRect().bottom;
     if (cardBottom > window.innerHeight && top > 0) {
@@ -338,8 +457,31 @@ const occasion = isOccasion(variant) ? variant : DEFAULT_OCCASION;
   }
 
   rReveal.addEventListener('click', () => received.layer.revealAll());
+  // The image is drawn from the coupon's words on a fresh canvas, so no scratch layer can show up in it.
+  rDownload?.addEventListener('click', async () => {
+    const card = shownCoupon;
+    const face = card?.coupon ? couponFace(card.from, card.coupon) : null;
+    if (!card || !face || !s.coupon || !rSaved) return;
+    const font = getComputedStyle(received.cPromise).fontFamily || 'sans-serif';
+    const blob = await couponPng({ ...face, theme: card.theme, font });
+    // Another card may have opened while the image was being made.
+    if (card !== shownCoupon) return;
+    // The browser takes over from here; the page cannot see whether or where the file was saved.
+    if (blob) downloadBlob(blob, s.coupon.fileName);
+    showImage(blob, [face.title, face.promise, face.expiry, face.from].filter(Boolean).join(' '));
+    rSaved.textContent = blob ? s.coupon.saved : s.coupon.downloadFail;
+    rSaved.hidden = false;
+  });
   rMake.addEventListener('click', () => {
-    if (quick) return location.assign(usePath(base, receivedUse));
+    if (quick) {
+      const next = usePath(base, receivedUse);
+      if (new URL(next, location.href).href !== location.href) return location.assign(next);
+      // The card's link is out of the address, so this can be the same address. Going there would take the card's place in
+      // the history; a new entry keeps it for Back.
+      History.prototype.pushState.call(history, null, '', next);
+      window.scrollTo(0, 0);
+      return location.reload();
+    }
     // Leave the card behind (Back returns to it) and start from the maker's own draft.
     history.pushState(null, '', location.pathname + location.search);
     shownHash = '';
@@ -369,17 +511,20 @@ const occasion = isOccasion(variant) ? variant : DEFAULT_OCCASION;
   }
 
   let shownHash: string | null = null;
-  function route() {
-    if (location.hash === shownHash) return;
-    const token = location.hash.slice(1 + FRAGMENT_KEY.length);
-    if (location.hash.startsWith(`#${FRAGMENT_KEY}`) && isShortToken(token)) {
-      shownHash = location.hash;
+  const pageHash = () => linkHash(history.state, location.hash);
+  /** `reopened`: the link was opened again in this tab, so even the card on screen starts fresh. */
+  function route(reopened = false) {
+    const hash = pageHash();
+    if (hash === shownHash && !reopened) return;
+    const token = hash.slice(1 + FRAGMENT_KEY.length);
+    if (hash.startsWith(`#${FRAGMENT_KEY}`) && isShortToken(token)) {
+      shownHash = hash;
       return void openTicket(token);
     }
-    const result = decodeCard(location.hash);
+    const result = decodeCard(hash);
     // A plain in-page anchor (the #main skip link) is not a card link: keep the current view.
-    if (result.status === 'none' && location.hash !== '' && shownHash !== null) return;
-    shownHash = location.hash;
+    if (result.status === 'none' && hash !== '' && shownHash !== null) return;
+    shownHash = hash;
     if (result.status === 'ok') showRecipient(result.card);
     else showMaker(result.status === 'invalid' ? s.invalidLink : '');
   }
@@ -403,6 +548,30 @@ const occasion = isOccasion(variant) ? variant : DEFAULT_OCCASION;
   const thresholdInput = $<HTMLInputElement>('#sc-threshold', root);
   const thresholdOut = $('#sc-threshold-out', root);
   const resetBtn = $<HTMLButtonElement>('#sc-p-reset', root);
+  const titleField = $('#sc-title-field', root);
+  // Coupon controls exist only on pages that offer the coupon.
+  const couponPresetBtn = root.querySelector<HTMLButtonElement>('#sc-preset-coupon');
+  const couponField = root.querySelector<HTMLElement>('#sc-coupon-field');
+  const promiseInput = root.querySelector<HTMLInputElement>('#sc-promise');
+  const promiseCount = root.querySelector<HTMLElement>('#sc-promise-count');
+  const expiryInput = root.querySelector<HTMLInputElement>('#sc-expiry');
+  const expiryClear = root.querySelector<HTMLButtonElement>('#sc-expiry-clear');
+  const expiryError = root.querySelector<HTMLElement>('#sc-expiry-error');
+  const expiredText = expiryError?.textContent?.trim() ?? '';
+
+  /** The maker's own calendar date: a coupon is expired once its last day is before it. */
+  const today = () => localIsoDate(new Date());
+  const build = (d: Draft) => cardFromDraft(d, today());
+
+  /**
+   * Read live from the field: a half-typed date gives value '' with validity.badInput set, which must not
+   * pass as "no expiry". https://html.spec.whatwg.org/multipage/input.html#date-state-(type=date) (checked 2026-12-21)
+   */
+  function dateProblem(d: Draft) {
+    if (d.mode !== 'coupon' || !expiryInput) return null;
+    return expiryProblem(expiryInput.value, expiryInput.validity.badInput, today());
+  }
+  let shownDateProblem: ReturnType<typeof dateProblem> = null;
 
   /** A preset on an empty form. */
   function presetDraft(id: PresetId): Draft {
@@ -414,15 +583,26 @@ const occasion = isOccasion(variant) ? variant : DEFAULT_OCCASION;
   /** The ready-made card of a use, complete with title, message and name. */
   function readyDraft(use: UseId): Draft {
     const prizesText = (s.presets.prize.prizes ?? []).join('\n');
-    if (!quick || !isOccasion(use)) return { ...presetDraft(use as PresetId), prizesText };
+    // Where there is a coupon, its fields are part of every draft, so an untouched one compares equal to this.
+    const coupon = s.coupon && { promise: '', expires: '' };
+    if (use === 'coupon') return couponDraft({ ...presetDraft('birthday'), prizesText, ...coupon }, s.coupon?.promise ?? '');
+    if (!quick || !isOccasion(use)) return { ...presetDraft(use as PresetId), prizesText, ...coupon };
     const { cover, theme } = OCCASION_STYLE[use];
     const { title, from, lines } = quick.occasions[use];
-    return { mode: 'message', message: lines[0], prizesText, unique: false, title, from, cover, theme, threshold: THRESHOLD.default };
+    return { mode: 'message', message: lines[0], prizesText, unique: false, title, from, cover, theme, threshold: THRESHOLD.default, ...coupon };
   }
 
   const fallback = quick ? restoreDraft(null, readyDraft(pageUse)) : presetDraft('birthday');
   let draft = quick ? restoreDraft(loadPref<unknown>(PREF_KEY, null), fallback) : normalizeDraft(loadPref<unknown>(PREF_KEY, null), fallback);
   if (!draft.prizesText) draft.prizesText = (s.presets.prize.prizes ?? []).join('\n');
+  if (draft.mode === 'coupon' && !s.coupon) draft = { ...draft, mode: 'message' };
+  // en: someone came in for a coupon, whatever this page was last used for. Marked on the history entry, so a reload keeps
+  // what is changed from here on. Straight from the prototype: analytics would count a page view.
+  if (quick && pageUse === 'coupon' && s.coupon && !history.state?.couponOpen && !linkHash(history.state, location.hash).startsWith(`#${FRAGMENT_KEY}`)) {
+    draft = couponDraft(draft, s.coupon.promise);
+    savePref(PREF_KEY, draft);
+    History.prototype.replaceState.call(history, { ...history.state, couponOpen: true }, '');
+  }
 
   const checkedValue = (radios: HTMLInputElement[]) => radios.find((r) => r.checked)?.value;
 
@@ -436,6 +616,8 @@ const occasion = isOccasion(variant) ? variant : DEFAULT_OCCASION;
     titleInput.value = d.title;
     fromInput.value = d.from;
     thresholdInput.value = String(d.threshold);
+    if (promiseInput) promiseInput.value = d.promise ?? '';
+    if (expiryInput) expiryInput.value = d.expires ?? '';
   }
 
   function readForm(): Draft {
@@ -450,6 +632,9 @@ const occasion = isOccasion(variant) ? variant : DEFAULT_OCCASION;
         cover: checkedValue(coverRadios) as CoverId,
         theme: checkedValue(themeRadios) as ThemeId,
         threshold: clampThreshold(thresholdInput.value),
+        promise: promiseInput?.value,
+        // An unreadable date is kept out of the draft; dateProblem() blocks sharing until it is fixed or cleared.
+        expires: expiryInput ? (isIsoDate(expiryInput.value) ? expiryInput.value : '') : undefined,
       },
       draft,
     );
@@ -474,12 +659,19 @@ const occasion = isOccasion(variant) ? variant : DEFAULT_OCCASION;
     return error ? { text: quick ? '' : s.previewEmpty, placeholder: true } : { text: card.message, placeholder: false };
   }
 
+  /** Writes what is under the preview's layer: a coupon, a message or a drawn prize. */
+  function showPreviewFace() {
+    const { card } = cardFromDraft(draft);
+    if (card.coupon) return showCoupon(preview, card, card.coupon, dateProblem(draft) === 'incomplete');
+    const { text, placeholder } = previewText(draft);
+    showText(preview, card, text, placeholder);
+  }
+
   function renderPreview(prev: Draft | null) {
     const { card } = cardFromDraft(draft);
     if (!prev || prev.cover !== draft.cover || prev.mode !== draft.mode) cover(preview, card);
     else preview.layer.setThreshold(draft.threshold);
-    const { text, placeholder } = previewText(draft);
-    showText(preview, card, text, placeholder);
+    showPreviewFace();
     syncQuick();
   }
 
@@ -500,6 +692,18 @@ const occasion = isOccasion(variant) ? variant : DEFAULT_OCCASION;
   function renderForm() {
     messageField.hidden = draft.mode !== 'message';
     prizesField.hidden = draft.mode !== 'prize';
+    if (couponField) couponField.hidden = draft.mode !== 'coupon';
+    // A coupon carries its own printed title, so the card title is not asked for.
+    titleField.hidden = draft.mode === 'coupon';
+    if (promiseInput && promiseCount) promiseCount.textContent = `${charCount(promiseInput.value)} / ${LIMITS.promise}`;
+    const badDate = dateProblem(draft);
+    shownDateProblem = badDate;
+    if (expiryError) {
+      expiryError.hidden = !badDate;
+      expiryError.textContent = badDate === 'incomplete' ? (s.coupon?.incomplete ?? expiredText) : expiredText;
+    }
+    expiryInput?.setAttribute('aria-invalid', String(!!badDate));
+    if (expiryClear) expiryClear.hidden = !draft.expires && badDate !== 'incomplete';
     messageCount.textContent = `${charCount(messageInput.value)} / ${LIMITS.message}`;
     const tickets = draft.mode === 'prize' && draft.unique;
     prizeNote.textContent = draft.unique ? s.uniqueNote : s.prizeNote;
@@ -523,6 +727,7 @@ const occasion = isOccasion(variant) ? variant : DEFAULT_OCCASION;
 
   function onFormChange() {
     const prev = draft;
+    const prevProblem = shownDateProblem;
     draft = readForm();
     renderForm();
     renderPreview(prev);
@@ -534,19 +739,27 @@ const occasion = isOccasion(variant) ? variant : DEFAULT_OCCASION;
       return;
     }
     saveDraft();
-    // A card that cannot be sent loses its link at once, not after the pause.
-    if (cardFromDraft(draft).error) updateLink();
+    // A card that cannot be sent loses its link at once, not after the pause; so does one whose expiry changed.
+    if (build(draft).error || prevProblem !== shownDateProblem || prev.mode !== draft.mode || prev.expires !== draft.expires) updateLink();
     else scheduleLink();
   }
 
-  function choosePreset(id: PresetId) {
-    draft = applyPreset(draft, id, s.presets);
+  function applyDraft(next: Draft) {
+    draft = next;
     previewPrize = '';
     writeForm(draft);
     renderForm();
     renderPreview(null);
     savePref(PREF_KEY, draft);
     updateLink();
+  }
+
+  function choosePreset(id: PresetId) {
+    applyDraft(applyPreset(draft, id, s.presets));
+  }
+
+  function applyCoupon() {
+    if (s.coupon) applyDraft(couponDraft(draft, s.coupon.promise));
   }
 
   /* ---------- Share link + QR ---------- */
@@ -626,7 +839,10 @@ const occasion = isOccasion(variant) ? variant : DEFAULT_OCCASION;
   /** Links of "no repeats" cards made on this page, by card: such a link exists only once its stack is stored. */
   const ticketLinks = new Map<string, string>();
 
+  let making = false;
+
   async function makeTicketLink(card: Card) {
+    making = true;
     copyBtn.disabled = true;
     if (sendBtn) sendBtn.disabled = true;
     try {
@@ -638,6 +854,7 @@ const occasion = isOccasion(variant) ? variant : DEFAULT_OCCASION;
       shareError.hidden = false;
       return;
     } finally {
+      making = false;
       // The words may have changed meanwhile into a card that cannot be sent.
       copyBtn.disabled = !currentCard;
       if (sendBtn) sendBtn.disabled = false;
@@ -645,22 +862,31 @@ const occasion = isOccasion(variant) ? variant : DEFAULT_OCCASION;
     updateLink();
   }
 
+  function errorText(error: NonNullable<ReturnType<typeof cardFromDraft>['error']> | 'incomplete'): string {
+    if (error === 'incomplete') return s.coupon?.errorIncomplete ?? s.errorEmpty;
+    if (error === 'empty') return s.errorEmpty;
+    if (error === 'tickets') return t(s.errorTickets, { max: LIMITS.tickets });
+    if (error === 'long') return longPrizes(draft);
+    if (error === 'noTickets' || error === 'onePrize') return ticketProblem(draft);
+    if (error === 'promise') return s.coupon?.errorPromise ?? s.errorEmpty;
+    if (error === 'expired') return s.coupon?.errorExpired ?? s.errorEmpty;
+    return s.errorPrizes;
+  }
+
   function updateLink() {
-    const { card, error } = cardFromDraft(draft);
+    const built = build(draft);
+    const { card } = built;
+    // A promise comes first; then a date the browser could not read, checked now so a click cannot slip past it.
+    const error = built.error === 'promise' ? built.error : dateProblem(draft) === 'incomplete' ? 'incomplete' : built.error;
+    // Nothing can be sent until the date is fixed; for anything else missing, the send button leads to it.
+    if (sendBtn) sendBtn.disabled = making || error === 'expired' || error === 'incomplete';
     if (error) {
       currentUrl = '';
       currentCard = null;
       qrUrl = '';
       ++qrToken;
       linkInput.value = '';
-      shareError.textContent = {
-        empty: s.errorEmpty,
-        prizes: s.errorPrizes,
-        long: longPrizes(draft),
-        noTickets: ticketProblem(draft),
-        onePrize: ticketProblem(draft),
-        tickets: t(s.errorTickets, { max: LIMITS.tickets }),
-      }[error];
+      shareError.textContent = errorText(error);
       shareError.hidden = false;
       sayStatus(shareError.textContent, true);
       qrBox.hidden = true;
@@ -710,18 +936,24 @@ const occasion = isOccasion(variant) ? variant : DEFAULT_OCCASION;
   });
   linkInput.addEventListener('focus', () => linkInput.select());
 
+  /** A coupon's share title gives away neither the promise nor who it is from. */
+  function shareTitle(card: Card): string {
+    if (card.coupon) return s.coupon?.shareTitle ?? s.shareTitleAnon;
+    return card.from ? t(s.shareTitle, { name: card.from }) : s.shareTitleAnon;
+  }
+
   // en, es: the send button does this.
   if (typeof navigator.share === 'function' && !quick) {
     nativeBtn.hidden = false;
     nativeBtn.addEventListener('click', () => {
       updateLink();
       if (!currentUrl || !currentCard) return;
-      const title = currentCard.from ? t(s.shareTitle, { name: currentCard.from }) : s.shareTitleAnon;
-      navigator.share({ title, text: s.shareText, url: currentUrl }).then(() => trackEvent('share', { method: 'native', content_type: 'tool_result' }), () => {});
+      navigator.share({ title: shareTitle(currentCard), text: s.shareText, url: currentUrl }).then(() => trackEvent('share', { method: 'native', content_type: 'tool_result' }), () => {});
     });
   }
 
   openLink.addEventListener('click', (e) => {
+    updateLink();
     if (!currentUrl) e.preventDefault();
     else trackCard('card_link', pageUse);
   });
@@ -775,13 +1007,13 @@ const occasion = isOccasion(variant) ? variant : DEFAULT_OCCASION;
         },
         onBlur: () => {
           const { card } = cardFromDraft(draft);
+          if (card.coupon) return;
           write(el, el === preview.msg ? preview.text : el === preview.title ? card.title : card.from);
         },
       });
     const title = editable(preview.title, titleInput, quick.titleAria, quick.titleEmpty, LIMITS.title);
     const name = editable(preview.name, fromInput, quick.nameAria, quick.nameEmpty, LIMITS.from);
     const message = editable(preview.msg, messageInput, quick.messageAria, s.previewEmpty, LIMITS.message, LIMITS.messageLines);
-    title.enable(true);
     name.enable(true);
     // "From" is part of the name for anyone tapping it.
     preview.from.addEventListener('click', (e) => e.target === preview.from && name.focus());
@@ -796,7 +1028,10 @@ const occasion = isOccasion(variant) ? variant : DEFAULT_OCCASION;
     syncQuick = () => {
       const revealed = preview.layer.isRevealed;
       message.enable(revealed && draft.mode === 'message');
-      hint.textContent = !revealed ? quick.hintScratch : draft.mode === 'message' ? quick.hintEdit : quick.hintPrize;
+      // The line above a coupon is fixed: its own words are in the form.
+      title.enable(draft.mode !== 'coupon');
+      const couponHint = draft.mode === 'coupon' ? quick.hintCoupon : undefined;
+      hint.textContent = couponHint ?? (!revealed ? quick.hintScratch : draft.mode === 'message' ? quick.hintEdit : quick.hintPrize);
       revealBtn.hidden = revealed;
       resetBtn.hidden = !revealed;
       restoreBtn.hidden = JSON.stringify(draft) === JSON.stringify(fallback);
@@ -821,6 +1056,8 @@ const occasion = isOccasion(variant) ? variant : DEFAULT_OCCASION;
       linesBox.hidden = true;
       if (pageUse === 'prize' && moreOptions) moreOptions.open = true;
     }
+    // A coupon is filled in there.
+    if (draft.mode === 'coupon' && moreOptions) moreOptions.open = true;
     for (const link of $$('[data-occasion]', root)) {
       if (link.dataset.occasion === pageUse) link.setAttribute('aria-current', 'page');
       else link.removeAttribute('aria-current');
@@ -846,7 +1083,7 @@ const occasion = isOccasion(variant) ? variant : DEFAULT_OCCASION;
     });
 
     const showSent = () => {
-      if (sentCake) sentCake.hidden = pageUse !== 'birthday';
+      if (sentCake) sentCake.hidden = pageUse !== 'birthday' && pageUse !== 'coupon';
     };
     const showCopied = () => {
       showSent();
@@ -868,6 +1105,9 @@ const occasion = isOccasion(variant) ? variant : DEFAULT_OCCASION;
         if (draft.mode === 'prize' && moreOptions) {
           moreOptions.open = true;
           prizesInput.focus();
+        } else if (draft.mode === 'coupon' && moreOptions) {
+          moreOptions.open = true;
+          promiseInput?.focus();
         } else {
           preview.layer.revealAll();
           message.focus();
@@ -883,8 +1123,7 @@ const occasion = isOccasion(variant) ? variant : DEFAULT_OCCASION;
       trackCard('card_link', pageUse);
       if (typeof navigator.share === 'function') {
         try {
-          const from = currentCard.from;
-          await navigator.share({ title: from ? t(s.shareTitle, { name: from }) : s.shareTitleAnon, text: s.shareText, url });
+          await navigator.share({ title: shareTitle(currentCard), text: s.shareText, url });
           trackCard('share', pageUse, 'native', false);
           showSent();
           return sayStatus();
@@ -924,21 +1163,46 @@ const occasion = isOccasion(variant) ? variant : DEFAULT_OCCASION;
       else choosePreset(id);
     });
   }
+  couponPresetBtn?.addEventListener('click', () => {
+    if (quick) location.assign(usePath(base, 'coupon'));
+    else applyCoupon();
+  });
+  // Typing part of a date can leave the value at '' without an input event, so check again on keys and on leaving.
+  for (const type of ['keyup', 'blur'] as const) {
+    expiryInput?.addEventListener(type, () => {
+      if (dateProblem(draft) !== shownDateProblem) onFormChange();
+    });
+  }
+  expiryClear?.addEventListener('click', () => {
+    if (!expiryInput) return;
+    expiryInput.value = '';
+    onFormChange();
+    expiryInput.focus();
+  });
   resetBtn.addEventListener('click', () => {
     previewPrize = '';
     cover(preview, cardFromDraft(draft).card);
-    const { text, placeholder } = previewText(draft);
-    showText(preview, cardFromDraft(draft).card, text, placeholder);
+    showPreviewFace();
     syncQuick();
   });
 
-  window.addEventListener('hashchange', route);
-  window.addEventListener('popstate', route);
+  window.addEventListener('hashchange', () => route());
+  window.addEventListener('popstate', () => route());
+  document.addEventListener('private-hash', () => route(true));
 
   writeForm(draft);
   renderForm();
   renderPreview(null);
   updateLink();
+  // ?preset=coupon (e.g. from the birthday candles page) opens the maker with the coupon chosen.
+  // On en it is a use of its own (pageUse), so the address stays.
+  const params = new URLSearchParams(location.search);
+  if (!quick && s.coupon && params.get('preset') === 'coupon') {
+    params.delete('preset');
+    const query = params.toString();
+    history.replaceState(history.state, '', `${location.pathname}${query ? `?${query}` : ''}${location.hash}`);
+    if (!pageHash().startsWith(`#${FRAGMENT_KEY}`)) applyCoupon();
+  }
   route();
 </script>
 
@@ -978,9 +1242,25 @@ const occasion = isOccasion(variant) ? variant : DEFAULT_OCCASION;
     text-decoration: underline;
     text-underline-offset: 0.2em;
   }
-  .sc-r-prize {
+  .sc-r-prize,
+  .sc-r-saved {
     margin: 0;
     text-align: center;
+  }
+  .sc-r-saved {
+    max-width: 46ch;
+  }
+  /* The saved coupon: press and hold (or right-click) to keep it. */
+  .sc-r-image {
+    display: block;
+    width: min(100%, 420px);
+    height: auto;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    -webkit-touch-callout: default;
+  }
+  .sc-r-image[hidden] {
+    display: none;
   }
 
   /* ---------- Maker ---------- */

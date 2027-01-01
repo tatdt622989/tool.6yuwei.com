@@ -49,6 +49,13 @@ export interface ToolMeta {
    * phones that wait for a game to begin.
    */
   noAdsWithHash?: string | string[];
+  /**
+   * For tools whose links carry someone's own words in the URL hash: a hash that starts with this text is moved out of the
+   * address into history.state.privateHash before ads and analytics load, so neither can read it from the page URL. The tool
+   * reads it back from there, also after a reload or on Back, and listens for 'private-hash' on document: another such link
+   * was opened in the same tab.
+   */
+  privateHash?: string;
 }
 
 /** A page of its own for one use of a tool: same UI, its own address and words. */

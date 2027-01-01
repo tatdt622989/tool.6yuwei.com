@@ -101,6 +101,8 @@ export interface Strings {
   scratchCard?: string;
   /** Link to the custom card pack once the candles are out. Left out where it is not offered. */
   cardPack?: string;
+  /** Link to the scratch card's birthday coupon, shown with the message; left out where that page has no coupon. */
+  sendCoupon?: string;
   invalidLink: string;
   themes: Record<ThemeId, string>;
   /** The form, in locales that open on it (zh-TW, ja). */
@@ -146,6 +148,7 @@ export default defineToolI18n<Strings>({
     relight: '重新點燃蠟燭',
     replay: '再聽一次生日快樂歌',
     makeOwn: '也做一個送給別人',
+    sendCoupon: '送一張生日兌換券',
     invalidLink: '這個生日蛋糕連結打不開，可能複製時少了一段。你可以在下面自己做一個新的。',
     themes: { strawberry: '草莓', chocolate: '巧克力', matcha: '抹茶', vanilla: '香草', blueberry: '藍莓' },
     maker: {
@@ -212,6 +215,7 @@ export default defineToolI18n<Strings>({
     replay: 'Play the song again',
     makeOwn: 'Your turn: make one',
     scratchCard: 'Send a birthday scratch card',
+    sendCoupon: 'Send a birthday coupon',
     cardPack: 'Make a card pack for a friend',
     invalidLink: 'This birthday cake link can’t be opened. Part of it may have been cut off when it was copied. Ask for the link again, or make a cake below.',
     themes: { strawberry: 'Strawberry', chocolate: 'Chocolate', matcha: 'Matcha', vanilla: 'Vanilla', blueberry: 'Blueberry' },

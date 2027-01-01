@@ -3,7 +3,7 @@
 import type { Locale } from '../../i18n/locales';
 import { pickStrings } from '../../i18n/tool';
 import Icon from '../../components/Icon.astro';
-import { COVERS, LIMITS, PRESET_STYLE, THEMES, THRESHOLD, type PresetId } from './logic';
+import { COUPON_STYLE, COVERS, LIMITS, PRESET_STYLE, THEMES, THRESHOLD, type PresetId } from './logic';
 import i18n from './i18n';
 
 interface Props {
@@ -28,14 +28,23 @@ const coverIcons: Partial<Record<(typeof COVERS)[number], string>> = { hearts: '
           </button>
         ))
       }
+      {
+        s.coupon && (
+          <button class="btn small sc-preset" type="button" id="sc-preset-coupon">
+            <Icon name={COUPON_STYLE.icon} size={16} />
+            {s.coupon.preset}
+          </button>
+        )
+      }
     </div>
   </div>
 
   <div class="field">
     <span class="label" id="sc-mode-label">{s.modeLabel}</span>
-    <div class="seg" role="radiogroup" aria-labelledby="sc-mode-label">
+    <div class:list={['seg', { 'sc-three': s.coupon }]} role="radiogroup" aria-labelledby="sc-mode-label">
       <label><input type="radio" name="sc-mode" value="message" checked /><span>{s.modeMessage}</span></label>
       <label><input type="radio" name="sc-mode" value="prize" /><span>{s.modePrize}</span></label>
+      {s.coupon && <label><input type="radio" name="sc-mode" value="coupon" /><span>{s.coupon.mode}</span></label>}
     </div>
   </div>
 
@@ -53,8 +62,29 @@ const coverIcons: Partial<Record<(typeof COVERS)[number], string>> = { hearts: '
     <p class="sc-note"><Icon name="Dices" size={18} class="sc-note-icon" /><span id="sc-prize-note">{s.client.prizeNote}</span></p>
   </div>
 
+  {
+    s.coupon && (
+      <div class="sc-coupon-fields" id="sc-coupon-field" hidden>
+        <div class="field">
+          <label for="sc-promise">{s.coupon.promiseLabel}</label>
+          <input id="sc-promise" type="text" maxlength={LIMITS.promise} placeholder={s.coupon.promisePlaceholder} autocomplete="off" aria-describedby="sc-promise-count" />
+          <span class="hint sc-count" id="sc-promise-count">0 / {LIMITS.promise}</span>
+        </div>
+        <div class="field">
+          <label for="sc-expiry">{s.coupon.expiryLabel}</label>
+          <div class="sc-date-row">
+            <input id="sc-expiry" type="date" aria-describedby="sc-expiry-error sc-expiry-hint" />
+            <button class="btn small ghost" type="button" id="sc-expiry-clear" hidden>{s.coupon.expiryClear}</button>
+          </div>
+          <p class="sc-field-error" id="sc-expiry-error" role="alert" hidden>{s.coupon.expired}</p>
+          <span class="hint" id="sc-expiry-hint">{s.coupon.expiryHint}</span>
+        </div>
+      </div>
+    )
+  }
+
   <div class="grid-2">
-    <div class="field">
+    <div class="field" id="sc-title-field">
       <label for="sc-title-input">{s.titleLabel}</label>
       <input id="sc-title-input" type="text" maxlength={LIMITS.title} placeholder={s.titlePlaceholder} autocomplete="off" />
     </div>
@@ -123,6 +153,13 @@ const coverIcons: Partial<Record<(typeof COVERS)[number], string>> = { hearts: '
     align-self: start;
     justify-self: start;
   }
+  /* Three choices on one row on a phone. */
+  @media (max-width: 420px) {
+    .sc-three span {
+      padding-inline: 7px;
+      font-size: 13px;
+    }
+  }
   #sc-message,
   #sc-prizes {
     min-height: 0;
@@ -135,6 +172,33 @@ const coverIcons: Partial<Record<(typeof COVERS)[number], string>> = { hearts: '
     font-weight: 600;
     color: color-mix(in oklab, var(--warning) 80%, black);
     justify-self: start;
+  }
+  .sc-coupon-fields {
+    display: grid;
+    gap: 18px;
+  }
+  .sc-coupon-fields[hidden] {
+    display: none;
+  }
+  .sc-date-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .sc-date-row input {
+    flex: 1 1 180px;
+    min-width: 0;
+    max-width: 260px;
+  }
+  #sc-expiry[aria-invalid='true'] {
+    border-color: var(--danger);
+  }
+  .sc-field-error {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 600;
+    color: color-mix(in oklab, var(--danger) 78%, black);
   }
   .sc-check {
     display: flex;

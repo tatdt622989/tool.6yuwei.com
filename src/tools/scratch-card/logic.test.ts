@@ -34,6 +34,8 @@ import {
   type Draft,
   type RandomSource,
 } from './logic';
+import { COUPON_STYLE, formatExpiryDate, isExpired, isIsoDate, localIsoDate, wrapText } from './logic';
+import { couponDraft, expiryLine, expiryProblem } from './logic';
 
 const card = (overrides: Partial<Card> = {}): Card => ({
   message: '生日快樂！\n今晚的大餐我請客',
@@ -566,4 +568,166 @@ describe('fitFontSize', () => {
   it('avoids breaking a long word in half', () => {
     expect(fitFontSize('Supercalifragilistic', box)).toBeLessThan(16);
   });
+});
+
+describe('birthday coupon', () => {
+  const today = '2026-12-21';
+  const coupon = (overrides: Partial<Draft> = {}): Draft =>
+    draft({ mode: 'coupon', message: '', promise: '請你吃一頓火鍋', expires: '2027-02-14', from: '小明', cover: COUPON_STYLE.cover, theme: COUPON_STYLE.theme, ...overrides });
+
+  it('turns the three fields into a coupon card', () => {
+    const { card: c, error } = cardFromDraft(coupon(), today);
+    expect(error).toBeNull();
+    expect(c).toMatchObject({ message: '', from: '小明', prizes: [], threshold: 50, coupon: { promise: '請你吃一頓火鍋', expires: '2027-02-14' } });
+    expect(c.counts).toBeUndefined();
+  });
+
+  it('survives the link exactly as typed', () => {
+    const { card: c } = cardFromDraft(coupon(), today);
+    expect(decodeCard(encodeCard(c))).toEqual({ status: 'ok', card: c });
+    const { card: en } = cardFromDraft(coupon({ promise: 'Dinner on me', from: 'Amy' }), today);
+    expect(decodeCard(encodeCard(en))).toEqual({ status: 'ok', card: en });
+  });
+
+  it('shows the expiry as 2027/02/14 in Chinese and Feb 14, 2027 in English', () => {
+    expect(formatExpiryDate('2027-02-14', 'zh-TW')).toBe('2027/02/14');
+    expect(formatExpiryDate('2027-02-14', 'en')).toBe('Feb 14, 2027');
+    expect(formatExpiryDate('', 'en')).toBe('');
+  });
+
+  it('an empty expiry means no expiry, in the card and in the link', () => {
+    const { card: c, error } = cardFromDraft(coupon({ expires: '' }), today);
+    expect(error).toBeNull();
+    expect(c.coupon?.expires).toBe('');
+    const result = decodeCard(encodeCard(c));
+    expect(result.status === 'ok' && result.card.coupon?.expires).toBe('');
+  });
+
+  it('refuses a past expiry but keeps today', () => {
+    expect(cardFromDraft(coupon({ expires: '2026-12-01' }), today).error).toBe('expired');
+    expect(cardFromDraft(coupon({ expires: '2026-12-20' }), today).error).toBe('expired');
+    expect(cardFromDraft(coupon({ expires: '2026-12-21' }), today).error).toBeNull();
+    expect(cardFromDraft(coupon({ expires: '' }), today).error).toBeNull();
+    expect(isExpired('2026-12-01', today)).toBe(true);
+    expect(isExpired('', today)).toBe(false);
+    expect(isExpired('2027-01-01', today)).toBe(false);
+  });
+
+  it('needs a promise', () => {
+    expect(cardFromDraft(coupon({ promise: '   ' }), today).error).toBe('promise');
+    expect(cardFromDraft(coupon({ promise: undefined }), today).error).toBe('promise');
+  });
+
+  it('is never a prize card, with or without "no repeats"', () => {
+    const { card: c } = cardFromDraft(coupon({ unique: true, prizesText: 'a x2\nb' }), today);
+    expect(c.prizes).toEqual([]);
+    expect(c.counts).toBeUndefined();
+  });
+
+  it('reads real calendar dates only', () => {
+    expect(isIsoDate('2027-02-14')).toBe(true);
+    expect(isIsoDate('2028-02-29')).toBe(true);
+    expect(isIsoDate('2027-02-29')).toBe(false);
+    expect(isIsoDate('2027-13-01')).toBe(false);
+    expect(isIsoDate('2027-2-14')).toBe(false);
+    expect(isIsoDate('')).toBe(false);
+    expect(isIsoDate(20270214)).toBe(false);
+  });
+
+  it('uses the device’s own date for today', () => {
+    expect(localIsoDate(new Date(2026, 11, 21, 23, 59))).toBe('2026-12-21');
+    expect(localIsoDate(new Date(2027, 0, 1, 0, 0))).toBe('2027-01-01');
+  });
+
+  it('refuses broken coupon links', () => {
+    const base = { v: 1, c: 'gold', b: 'cream', r: 50 };
+    expect(decodeCard(fragmentOf({ ...base, u: '' })).status).toBe('invalid');
+    expect(decodeCard(fragmentOf({ ...base, u: 'x'.repeat(LIMITS.promise + 1) })).status).toBe('invalid');
+    expect(decodeCard(fragmentOf({ ...base, u: 'ok', d: '2027-02-30' })).status).toBe('invalid');
+    expect(decodeCard(fragmentOf({ ...base, u: 'ok', p: ['a', 'b'] })).status).toBe('invalid');
+    expect(decodeCard(fragmentOf({ ...base, u: 'ok', m: 'hi' })).status).toBe('invalid');
+    expect(decodeCard(fragmentOf({ ...base, u: 'ok', d: '2027-02-14' }))).toMatchObject({ status: 'ok', card: { coupon: { promise: 'ok', expires: '2027-02-14' } } });
+  });
+
+  it('remembers coupon fields in the draft and drops a broken date', () => {
+    const fallback = draft();
+    expect(normalizeDraft({ mode: 'coupon', promise: '請你吃一頓火鍋', expires: '2027-02-14' }, fallback)).toMatchObject({
+      mode: 'coupon',
+      promise: '請你吃一頓火鍋',
+      expires: '2027-02-14',
+    });
+    expect(normalizeDraft({ mode: 'coupon', expires: 'soon' }, { ...fallback, expires: '' }).expires).toBe('');
+    expect(normalizeDraft({ expires: '' }, fallback).expires).toBe('');
+  });
+
+  it('wraps the promise for the downloaded image', () => {
+    const len = (s: string) => charCount(s);
+    expect(wrapText('請你吃一頓火鍋', 4, len)).toEqual(['請你吃一', '頓火鍋']);
+    expect(wrapText('Dinner on me', 9, len)).toEqual(['Dinner on', 'me']);
+    expect(wrapText('abcdefghij', 4, len)).toEqual(['abcd', 'efgh', 'ij']);
+    expect(wrapText('請你吃 hotpot', 6, len)).toEqual(['請你吃', 'hotpot']);
+    expect(wrapText('short', 20, len)).toEqual(['short']);
+    expect(wrapText('', 20, len)).toEqual([]);
+  });
+});
+
+describe('coupon date field', () => {
+  const today = '2026-12-21';
+
+  it('an empty field means no expiry', () => {
+    expect(expiryProblem('', false, today)).toBeNull();
+  });
+
+  it('a half-typed or impossible date is not taken as "no expiry"', () => {
+    // The field reads '' while it holds a date the browser cannot parse, with validity.badInput set.
+    expect(expiryProblem('', true, today)).toBe('incomplete');
+    expect(expiryProblem('2027-02-14', true, today)).toBe('incomplete');
+    expect(expiryProblem('20271-02-14', false, today)).toBe('incomplete');
+    expect(expiryProblem('2027-02-30', false, today)).toBe('incomplete');
+  });
+
+  it('a past date is expired, today and later are fine', () => {
+    expect(expiryProblem('2026-12-01', false, today)).toBe('expired');
+    expect(expiryProblem('2026-12-20', false, today)).toBe('expired');
+    expect(expiryProblem('2026-12-21', false, today)).toBeNull();
+    expect(expiryProblem('2027-02-14', false, today)).toBeNull();
+  });
+});
+
+describe('coming in for a coupon', () => {
+  const used = draft({ mode: 'prize', cover: 'stars', theme: 'night', threshold: 80, unique: true, prizesText: 'A x2\nB', message: '哈囉', title: '標題', from: '小明', promise: '請你吃一頓火鍋', expires: '2027-02-14' });
+
+  it('is always a coupon with its own look, whatever the draft was', () => {
+    for (const mode of ['message', 'prize', 'coupon'] as const) {
+      expect(couponDraft({ ...used, mode }, '範例')).toMatchObject({ mode: 'coupon', cover: COUPON_STYLE.cover, theme: COUPON_STYLE.theme, threshold: 50 });
+    }
+  });
+
+  it('keeps every word that was typed', () => {
+    const { promise, expires, from, title, message, prizesText, unique } = used;
+    expect(couponDraft(used, '範例')).toMatchObject({ promise, expires, from, title, message, prizesText, unique });
+  });
+
+  it('gives the example only when there is no promise', () => {
+    expect(couponDraft(draft(), '範例')).toMatchObject({ promise: '範例', expires: '' });
+    expect(couponDraft(draft({ promise: '  ' }), '範例').promise).toBe('範例');
+  });
+});
+
+describe('expiry line on the coupon', () => {
+  it.each([
+    ['zh-TW', '2027/02/14 前有效', '無使用期限'],
+    ['en', 'Valid until Feb 14, 2027', 'No expiration date'],
+  ] as const)('%s: a date, none, and a half-typed one', (locale, dated, none) => {
+    const words = i18n[locale]!.client.coupon!;
+    expect(expiryLine('2027-02-14', false, words, locale)).toBe(dated);
+    expect(expiryLine('', false, words, locale)).toBe(none);
+    expect(expiryLine('', true, words, locale)).toBe(words.incomplete);
+    expect(words.incomplete).not.toBe(none);
+  });
+});
+
+it('the download note says what to do in LINE', () => {
+  expect(i18n['zh-TW']!.client.coupon!.saved).toMatch(/LINE.*外部瀏覽器.*截圖/);
+  expect(i18n.en!.client.coupon!.saved).toMatch(/LINE.*external browser.*screenshot/);
 });

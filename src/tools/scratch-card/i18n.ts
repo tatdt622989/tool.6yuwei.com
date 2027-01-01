@@ -30,6 +30,8 @@ export interface QuickStrings {
   hintScratch: string;
   hintEdit: string;
   hintPrize: string;
+  /** Same place on a coupon; only where the coupon is offered. */
+  hintCoupon?: string;
   /** Placeholders and names of the texts you can tap on the card. */
   titleEmpty: string;
   nameEmpty: string;
@@ -49,7 +51,54 @@ export interface QuickStrings {
   cake: string;
 }
 
+/** Birthday coupon form (only locales that offer the coupon). */
+export interface CouponMarkup {
+  /** Preset button and mode switch. */
+  preset: string;
+  mode: string;
+  promiseLabel: string;
+  promisePlaceholder: string;
+  expiryLabel: string;
+  expiryHint: string;
+  expiryClear: string;
+  /** Under the date field when it is before today. */
+  expired: string;
+  download: string;
+}
+
+/** What the script needs to draw and share a coupon. */
+export interface CouponClient {
+  /** Heading printed on the coupon. */
+  title: string;
+  /** Example promise when the preset is first chosen. */
+  promise: string;
+  /** {date} = formatted last day. */
+  validUntil: string;
+  noExpiry: string;
+  /** {name} = sender. */
+  signed: string;
+  previewEmpty: string;
+  errorPromise: string;
+  errorExpired: string;
+  /** Under the date field when the date is half-typed or not a real day. */
+  incomplete: string;
+  /** Share box message for the same case. */
+  errorIncomplete: string;
+  /** Web Share title; never shows the promise or the sender. */
+  shareTitle: string;
+  fileName: string;
+  /**
+   * After the download is handed to the browser. The page cannot tell whether the file was saved, nor where: Safari
+   * lets people pick the download folder (https://support.apple.com/guide/iphone/customize-your-safari-settings-iphb3100d149/ios,
+   * default Downloads per https://support.apple.com/en-us/102440, checked 2026-12-21). So it also points to the image
+   * shown on the page, which can be saved by pressing and holding it.
+   */
+  saved: string;
+  downloadFail: string;
+}
+
 export interface Strings {
+  coupon?: CouponMarkup;
   presetsLabel: string;
   modeLabel: string;
   modeMessage: string;
@@ -90,6 +139,7 @@ export interface Strings {
   canvasAria: string;
   client: {
     quick?: QuickStrings;
+    coupon?: CouponClient;
     presets: Record<PresetId, PresetText>;
     /** Under the prize list: how results are drawn, normally and with "no repeats". */
     prizeNote: string;
@@ -140,6 +190,17 @@ export interface Strings {
 
 export default defineToolI18n<Strings>({
   'zh-TW': {
+    coupon: {
+      preset: '兌換券',
+      mode: '兌換券',
+      promiseLabel: '承諾內容',
+      promisePlaceholder: '例如：請你吃一頓火鍋',
+      expiryLabel: '使用期限（選填）',
+      expiryHint: '留空就是無使用期限。',
+      expiryClear: '清除日期',
+      expired: '使用期限已經過了',
+      download: '下載兌換券',
+    },
     presetsLabel: '快速套用',
     modeLabel: '刮開後顯示',
     modeMessage: '一則訊息',
@@ -176,6 +237,22 @@ export default defineToolI18n<Strings>({
     prizeRecipientNote: '結果是打開卡片時隨機抽出的。',
     canvasAria: '刮刮卡塗層，用手指或滑鼠刮開，也可以按「全部刮開」',
     client: {
+      coupon: {
+        title: '生日兌換券',
+        promise: '陪你看一場電影',
+        validUntil: '{date} 前有效',
+        noExpiry: '無使用期限',
+        signed: '發券人：{name}',
+        previewEmpty: '寫下這張券要兌換什麼',
+        errorPromise: '寫下承諾內容後，就能產生連結。',
+        errorExpired: '使用期限已經過了，改成今天或之後的日期，或是留空，就能產生連結。',
+        incomplete: '日期還沒填完整',
+        errorIncomplete: '使用期限的日期還沒填完整。把年、月、日填好，或按「清除日期」改成無使用期限，就能產生連結。',
+        shareTitle: '送你一份生日禮物',
+        fileName: '生日兌換券.png',
+        saved: '已開始下載。iPhone、iPad 找不到檔案時，打開「檔案」App，到 Safari 設定的下載位置找（預設是「下載項目」）；也可以長按下面的券面圖片存進相簿。在 LINE 裡存不了圖時，回聊天室複製卡片連結，改用外部瀏覽器（Safari 或 Chrome）打開，或直接截圖。',
+        downloadFail: '這個瀏覽器做不出圖片，請直接截圖保存券面。',
+      },
       prizeNote: '每次打開連結都會隨機抽一個結果。同一支手機再刮，會先出現還沒刮到的；不同的人各抽各的，可能抽到一樣的；不想重複就勾選上面的「不重複」。想提高某個結果的機率，就多寫幾行一樣的。',
       privacyNote: '卡片內容直接寫在連結裡，不會上傳到任何伺服器；但拿到連結的人都能打開來看，請只傳給你想給的人。',
       copyLink: '複製連結',
@@ -220,6 +297,17 @@ export default defineToolI18n<Strings>({
     },
   },
   en: {
+    coupon: {
+      preset: 'Coupon',
+      mode: 'A coupon',
+      promiseLabel: 'What it’s good for',
+      promisePlaceholder: 'e.g. Dinner on me',
+      expiryLabel: 'Expiration date (optional)',
+      expiryHint: 'Leave it blank for a coupon that never expires.',
+      expiryClear: 'Clear date',
+      expired: 'This date has already passed',
+      download: 'Download coupon',
+    },
     presetsLabel: 'More card ideas',
     modeLabel: 'Under the scratch layer',
     modeMessage: 'A message',
@@ -317,13 +405,14 @@ export default defineToolI18n<Strings>({
         hintScratch: 'Scratch it, then tap any words to change them.',
         hintEdit: 'Tap the title, message or name to change it.',
         hintPrize: 'Edit the list of results under “More options”.',
+        hintCoupon: 'Fill in the coupon under “More options”.',
         titleEmpty: 'Add a title',
         nameEmpty: 'add your name',
         titleAria: 'Card title',
         messageAria: 'Hidden message',
         nameAria: 'Your name',
         restore: 'Undo my changes',
-        moreOptions: 'More options: colors, prize draw, QR code',
+        moreOptions: 'More options: coupon, prize draw, colors, QR code',
         send: 'Send this card',
         sending: 'Making the link…',
         free: 'Free, no sign-up. They get a fresh card to scratch.',
@@ -331,6 +420,22 @@ export default defineToolI18n<Strings>({
         copiedNote: 'Paste it in a chat to send the card.',
         copyFailed: 'The link could not be copied. Select it here and copy it:',
         cake: 'Send a cake with candles to blow out, too',
+      },
+      coupon: {
+        title: 'Birthday Coupon',
+        promise: 'Movie night, your pick',
+        validUntil: 'Valid until {date}',
+        noExpiry: 'No expiration date',
+        signed: 'From {name}',
+        previewEmpty: 'Write what the coupon is good for',
+        errorPromise: 'Write what the coupon is good for to get a link.',
+        errorExpired: 'The expiration date has passed. Pick today or a later date, or leave it blank, to get a link.',
+        incomplete: 'This date isn’t complete',
+        errorIncomplete: 'The expiration date isn’t complete. Fill in the month, day and year, or tap “Clear date” for no expiration, to get a link.',
+        shareTitle: 'A birthday surprise for you',
+        fileName: 'birthday-coupon.png',
+        saved: 'Your download has started. Can’t find it on iPhone or iPad? Open the Files app and look in the download folder chosen in Safari settings (Downloads unless you changed it). You can also press and hold the coupon image below to save it to Photos. If LINE won’t save the image, copy the card link from the chat and open it in an external browser such as Safari or Chrome, or just take a screenshot.',
+        downloadFail: 'This browser couldn’t make the image. Take a screenshot of the coupon instead.',
       },
       prizeNote: 'A result is drawn at random every time the link is opened. Scratching again on the same phone brings up results it has not shown yet. Different people draw separately and can get the same one; tick “No repeats” above to avoid that. List a result twice to make it twice as likely.',
       privacyNote: 'The card lives inside the link itself and is never uploaded. Anyone who has the link can open it, so only send it to the people you mean it for.',

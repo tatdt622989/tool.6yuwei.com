@@ -19,6 +19,11 @@ export default defineTool({
     'pregnancy announcement scratch off card',
     'bridesmaid proposal scratch off card',
     'gender reveal scratch card',
+    'birthday coupon maker',
+    'love coupon generator',
+    'printable birthday coupon',
+    'digital voucher for boyfriend',
+    'scratch off coupon online',
   ],
   intro: 'Got news or a question? Change this card, send it, and they scratch it to find out.',
   howTo: [
@@ -31,7 +36,7 @@ export default defineTool({
       heading: 'Prize draws, coupons and gender reveals',
       body: [
         'Open “More options” to change the scratch layer and card color, or to turn the card into a prize draw with up to 10 results. With “No repeats” on, everyone shares one stack of cards and each phone gets one.',
-        'For a coupon, write it as the message, such as “Good for one breakfast in bed”. The gender reveal and confession cards are under “More options” too.',
+        'For a birthday coupon, open “More options”, choose “Coupon”, write what it’s good for, such as “Dinner on me”, and add an expiration date if you want one. Once it’s scratched, they can download it as an image and show it to you later. The gender reveal and confession cards are there too.',
       ],
     },
   ],
@@ -55,5 +60,6 @@ export default defineTool({
   ],
   related: ['gift-exchange', 'spin-wheel', 'ichiban-kuji', 'random-picker', 'qr-code-generator', 'fancy-text', 'countdown-timer'],
   priority: 50,
-  updated: '2026-12-29',
+  updated: '2027-01-01',
+  privateHash: '#card=',
 });

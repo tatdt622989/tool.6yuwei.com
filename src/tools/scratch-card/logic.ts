@@ -5,9 +5,13 @@
 // and short keys so links stay short. Everything after # stays in the browser: it is never
 // sent to a server and link previews cannot see it.
 //
+// A birthday coupon carries its promise in `u` and its last day in `d` ('YYYY-MM-DD', left out when there is none),
+// never together with prizes or a message.
+//
 // A prize card with "no repeats" has tickets: each prize line has a count, and every ticket goes to one phone. That needs a
 // shared deck, so its link is #card=<short link token> (custom-card-pack/shortLink.ts) and the encrypted card is stored.
 
+import { t } from '../../i18n/format';
 import { dealOne } from '../../lib/deal';
 
 /** Fills the array with uniformly random 32-bit integers. Injected for testability. */
@@ -32,6 +36,8 @@ export const LIMITS = {
   prizes: 10,
   /** The whole prize list as typed. Roomy, so a pasted line that is too long is pointed out instead of cut. */
   prizesText: 620,
+  /** What a coupon promises, e.g. 「請你吃一頓火鍋」. */
+  promise: 60,
   /** Tickets of a card without repeats, all lines together. */
   tickets: 500,
   /** Longest fragment accepted when decoding (characters after #). A full legit card is ~2,400. */
@@ -46,9 +52,16 @@ export type ThemeId = (typeof THEMES)[number];
 
 export const THRESHOLD = { min: 30, max: 90, step: 5, default: 50 } as const;
 
-export type CardMode = 'message' | 'prize';
+export type CardMode = 'message' | 'prize' | 'coupon';
 
-/** A card as the recipient sees it. `prizes` non-empty = prize mode. */
+/** A birthday coupon under the scratch layer: a promise and an optional last day. */
+export interface Coupon {
+  promise: string;
+  /** Last day it is good for, 'YYYY-MM-DD' as an <input type="date"> gives it; '' = no expiry. */
+  expires: string;
+}
+
+/** A card as the recipient sees it. `prizes` non-empty = prize mode; `coupon` set = coupon mode. */
 export interface Card {
   message: string;
   title: string;
@@ -60,6 +73,7 @@ export interface Card {
   prizes: string[];
   /** "No repeats": how many tickets each prize line has. */
   counts?: number[];
+  coupon?: Coupon;
 }
 
 /** What the maker form holds (and what is remembered in localStorage). */
@@ -75,6 +89,10 @@ export interface Draft {
   cover: CoverId;
   theme: ThemeId;
   threshold: number;
+  /** Coupon mode: the promise, as typed. */
+  promise?: string;
+  /** Coupon mode: 'YYYY-MM-DD' or '' for no expiry. */
+  expires?: string;
 }
 
 export const PRESET_IDS = ['confession', 'birthday', 'gender', 'prize', 'proposal', 'news'] as const;
@@ -138,7 +156,7 @@ export const OCCASION_STYLE: Record<OccasionId, { cover: CoverId; theme: ThemeId
  * What a card is for: an occasion, or one of the older ideas without a page. A card link carries the position in this list
  * (?k=3), never the word, so the address does not give the surprise away. Only ever add to the end.
  */
-export const USE_IDS = [...OCCASION_IDS, 'confession', 'gender', 'prize', 'proposal', 'news'] as const;
+export const USE_IDS = [...OCCASION_IDS, 'confession', 'gender', 'prize', 'proposal', 'news', 'coupon'] as const;
 export type UseId = (typeof USE_IDS)[number];
 /** The older ideas, offered under "More options". */
 export const EXTRA_PRESET_IDS = PRESET_IDS.filter((id): id is Exclude<PresetId, OccasionId> => id !== 'birthday');
@@ -156,7 +174,10 @@ export function usePath(base: string, use: UseId): string {
 export function useFromUrl(pathname: string, search: string): UseId | null {
   const last = pathname.split('/').filter(Boolean).pop();
   if (isOccasion(last)) return last;
-  const code = new URLSearchParams(search).get('k') ?? '';
+  const params = new URLSearchParams(search);
+  // ?preset=coupon: the link on the birthday candles page.
+  if (params.get('preset') === 'coupon') return 'coupon';
+  const code = params.get('k') ?? '';
   return /^\d{1,2}$/.test(code) ? (USE_IDS[Number(code) - 1] ?? null) : null;
 }
 
@@ -165,26 +186,30 @@ export const sendPage = (origin: string, base: string, use: UseId): string => `$
 
 export const sendUrl = (origin: string, base: string, use: UseId, card: Card): string => `${sendPage(origin, base, use)}#${encodeCard(card)}`;
 
-/** Use of a received card whose link names none: a prize card, else the idea whose title it still has, else a birthday. */
-export function guessUse(card: Pick<Card, 'title' | 'prizes'>, titles: Partial<Record<UseId, string>>): UseId {
+/** Use of a received card whose link names none: a prize card or a coupon, else the idea whose title it still has, else a birthday. */
+export function guessUse(card: Pick<Card, 'title' | 'prizes' | 'coupon'>, titles: Partial<Record<UseId, string>>): UseId {
   if (card.prizes.length) return 'prize';
+  if (card.coupon) return 'coupon';
   return USE_IDS.find((id) => card.title !== '' && titles[id] === card.title) ?? DEFAULT_OCCASION;
 }
 
 /** Drafts are kept per language and use, on this device only. */
 export const draftKey = (locale: string, use: UseId): string => `scratch-card:${locale}:${use}`;
 
-/** The saved draft of a use. One whose message was wiped gets the ready-made message back: the page never opens on a blank card. */
+/** The saved draft of a use. One whose message or promise was wiped gets the ready-made one back: the page never opens on a blank card. */
 export function restoreDraft(raw: unknown, ready: Draft): Draft {
   const draft = normalizeDraft(raw, ready);
   if (draft.mode === 'message' && cleanMessage(draft.message) === '') draft.message = ready.message;
+  if (draft.mode === 'coupon' && ready.promise && cleanLine(draft.promise ?? '', LIMITS.promise) === '') draft.promise = ready.promise;
   if (draft.prizesText.trim() === '') draft.prizesText = ready.prizesText;
   return draft;
 }
 
 /** Did the words change (not just the look)? */
 export function wordsChanged(a: Draft, b: Draft): boolean {
-  return a.title !== b.title || a.from !== b.from || a.message !== b.message || a.prizesText !== b.prizesText;
+  const words = (d: Draft) => [d.title, d.from, d.message, d.prizesText, d.promise ?? '', d.expires ?? ''];
+  const other = words(b);
+  return words(a).some((text, i) => text !== other[i]);
 }
 
 /* ---------- Analytics (en, es) ---------- */
@@ -195,6 +220,87 @@ export type CardEventMethod = 'maker' | 'received' | 'typed' | 'picked' | 'nativ
 /** Parameters of a card event. It is given only the use and the method, so no words from a card can get in. */
 export function cardEvent(name: CardEventName, use: UseId, method?: CardEventMethod): Record<string, string> {
   return { item_id: use, ...(method && { method }), ...(name === 'share' && { content_type: 'tool_result' }) };
+}
+
+/** The birthday coupon preset. Kept apart from PRESET_IDS because only some locales offer it. */
+export const COUPON_STYLE: { mode: CardMode; cover: CoverId; theme: ThemeId; icon: string } = {
+  mode: 'coupon',
+  cover: 'gold',
+  theme: 'cream',
+  icon: 'Ticket',
+};
+
+/* ---------- Coupon dates ---------- */
+// <input type="date"> gives 'YYYY-MM-DD' (four-digit years) or '' when empty; the date has no time zone.
+// Source: https://html.spec.whatwg.org/multipage/input.html#date-state-(type=date) (checked 2026-12-21)
+
+/**
+ * The draft as it stands when someone comes in for a coupon (the coupon button, or the link on the birthday cake): always a
+ * coupon with its own look. Only the words that were typed stay; an empty promise gets the example. `unique` stays too,
+ * because it decides how the typed prize list is read ("x20").
+ */
+export function couponDraft(draft: Draft, example: string): Draft {
+  const { mode, cover, theme } = COUPON_STYLE;
+  return { ...draft, mode, cover, theme, threshold: THRESHOLD.default, promise: draft.promise?.trim() ? draft.promise : example, expires: draft.expires ?? '' };
+}
+
+/** True for a real calendar date written as 'YYYY-MM-DD'. */
+export function isIsoDate(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!m) return false;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  if (mo < 1 || mo > 12 || d < 1) return false;
+  const days = [31, isLeapYear(y) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][mo - 1];
+  return d <= days;
+}
+
+function isLeapYear(y: number): boolean {
+  return (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+}
+
+/** The device's own calendar date as 'YYYY-MM-DD' (the maker's local "today"). */
+export function localIsoDate(date: Date): string {
+  const pad = (n: number, w = 2) => String(n).padStart(w, '0');
+  return `${pad(date.getFullYear(), 4)}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/** A set expiry before `today` (both 'YYYY-MM-DD'). Today itself still counts as valid. */
+export function isExpired(expires: string, today: string): boolean {
+  return isIsoDate(expires) && isIsoDate(today) && expires < today;
+}
+
+/**
+ * What is wrong with the date field, if anything. A half-typed or impossible date reads as '' (or a value that is not
+ * 'YYYY-MM-DD') with `badInput` set, so it must not pass as "no expiry".
+ * `today` is the maker's local 'YYYY-MM-DD'; today itself is still fine.
+ */
+export type ExpiryProblem = 'incomplete' | 'expired' | null;
+
+export function expiryProblem(value: string, badInput: boolean, today: string): ExpiryProblem {
+  if (badInput || (value !== '' && !isIsoDate(value))) return 'incomplete';
+  return isExpired(value, today) ? 'expired' : null;
+}
+
+/**
+ * The expiry date as shown on the coupon: 2027/02/14 in Chinese, Feb 14, 2027 in English.
+ * English uses Intl with the UTC time zone so the day never shifts: https://tc39.es/ecma402/#datetimeformat-objects
+ */
+export function formatExpiryDate(iso: string, locale: string): string {
+  if (!isIsoDate(iso)) return '';
+  const [y, m, d] = iso.split('-').map(Number);
+  if (locale === 'en') {
+    const date = new Date(0);
+    date.setUTCFullYear(y, m - 1, d); // Date.UTC would read years below 100 as 19xx
+    return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }).format(date);
+  }
+  return iso.replace(/-/g, '/');
+}
+
+/** The expiry line on the coupon. A date that is only half filled in says so: it is not "no expiry". */
+export function expiryLine(expires: string, incomplete: boolean, words: { validUntil: string; noExpiry: string; incomplete: string }, locale: string): string {
+  if (incomplete) return words.incomplete;
+  return expires ? t(words.validUntil, { date: formatExpiryDate(expires, locale) }) : words.noExpiry;
 }
 
 export const isCover = (v: unknown): v is CoverId => typeof v === 'string' && (COVERS as readonly string[]).includes(v);
@@ -300,14 +406,17 @@ export function clampThreshold(value: unknown): number {
 
 /* ---------- Draft (maker form) ---------- */
 
-export type DraftError = 'empty' | 'prizes' | 'long' | 'noTickets' | 'onePrize' | 'tickets' | null;
+/** 'promise': a coupon without a promise; 'expired': a coupon whose last day has passed. */
+export type DraftError = 'empty' | 'prizes' | 'long' | 'noTickets' | 'onePrize' | 'tickets' | 'promise' | 'expired' | null;
 
 /** Validates a draft read from localStorage, falling back field by field. */
 export function normalizeDraft(raw: unknown, fallback: Draft): Draft {
   const o = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
   const str = (v: unknown, d: string, max: number) => (typeof v === 'string' ? sliceChars(v, max) : d);
+  const promise = typeof o.promise === 'string' ? sliceChars(o.promise, LIMITS.promise * 2) : fallback.promise;
+  const expires = typeof o.expires === 'string' && (o.expires === '' || isIsoDate(o.expires)) ? o.expires : fallback.expires;
   return {
-    mode: o.mode === 'prize' || o.mode === 'message' ? o.mode : fallback.mode,
+    mode: o.mode === 'prize' || o.mode === 'message' || o.mode === 'coupon' ? o.mode : fallback.mode,
     message: str(o.message, fallback.message, LIMITS.message * 2),
     unique: typeof o.unique === 'boolean' ? o.unique : fallback.unique,
     prizesText: str(o.prizesText, fallback.prizesText, LIMITS.prizesText),
@@ -316,11 +425,34 @@ export function normalizeDraft(raw: unknown, fallback: Draft): Draft {
     cover: isCover(o.cover) ? o.cover : fallback.cover,
     theme: isTheme(o.theme) ? o.theme : fallback.theme,
     threshold: o.threshold === undefined ? fallback.threshold : clampThreshold(o.threshold),
+    ...(promise !== undefined && { promise }),
+    ...(expires !== undefined && { expires }),
   };
 }
 
-/** Turns the form into a card, or says why it cannot be shared yet. */
-export function cardFromDraft(draft: Draft): { card: Card; error: DraftError } {
+/**
+ * Turns the form into a card, or says why it cannot be shared yet. `today` ('YYYY-MM-DD', the maker's local date) is
+ * only needed to refuse a coupon that has already expired.
+ */
+export function cardFromDraft(draft: Draft, today = ''): { card: Card; error: DraftError } {
+  if (draft.mode === 'coupon') {
+    const coupon: Coupon = {
+      promise: cleanLine(draft.promise ?? '', LIMITS.promise),
+      expires: isIsoDate(draft.expires) ? draft.expires : '',
+    };
+    const card: Card = {
+      message: '',
+      title: '',
+      from: cleanLine(draft.from, LIMITS.from),
+      cover: draft.cover,
+      theme: draft.theme,
+      threshold: clampThreshold(draft.threshold),
+      prizes: [],
+      coupon,
+    };
+    const error: DraftError = coupon.promise === '' ? 'promise' : today && isExpired(coupon.expires, today) ? 'expired' : null;
+    return { card, error };
+  }
   const tickets = draft.mode === 'prize' && draft.unique ? parseTickets(draft.prizesText) : null;
   const prizes = tickets?.prizes ?? (draft.mode === 'prize' ? parsePrizes(draft.prizesText) : []);
   const card: Card = {
@@ -355,6 +487,10 @@ interface Wire {
   r: number;
   p?: string[];
   n?: number[];
+  /** Coupon promise. */
+  u?: string;
+  /** Coupon expiry, 'YYYY-MM-DD'. */
+  d?: string;
 }
 
 export function toBase64Url(bytes: Uint8Array): string {
@@ -379,9 +515,14 @@ export function fromBase64Url(text: string): Uint8Array | null {
 /** The fragment for a card, without the leading '#': 'card=eyJ2Ijox…'. */
 export function encodeCard(card: Card): string {
   const wire: Wire = { v: FORMAT_VERSION, c: card.cover, b: card.theme, r: clampThreshold(card.threshold) };
-  if (card.prizes.length) wire.p = card.prizes;
-  if (card.prizes.length && card.counts) wire.n = card.counts;
-  else wire.m = card.message;
+  if (card.coupon) {
+    wire.u = card.coupon.promise;
+    if (card.coupon.expires) wire.d = card.coupon.expires;
+  } else {
+    if (card.prizes.length) wire.p = card.prizes;
+    if (card.prizes.length && card.counts) wire.n = card.counts;
+    else wire.m = card.message;
+  }
   if (card.title) wire.t = card.title;
   if (card.from) wire.f = card.from;
   return FRAGMENT_KEY + toBase64Url(new TextEncoder().encode(JSON.stringify(wire)));
@@ -394,6 +535,15 @@ export function encodeCard(card: Card): string {
 export function shareUrl(pageUrl: string, card: Card): string {
   const cut = pageUrl.search(/[?#]/);
   return `${cut < 0 ? pageUrl : pageUrl.slice(0, cut)}#${encodeCard(card)}`;
+}
+
+/**
+ * The hash this page was opened with. BaseLayout moves a card link from the address to history.state (privateHash in
+ * meta.ts) before ads and analytics load; any other hash is still in the address.
+ */
+export function linkHash(state: unknown, hash: string): string {
+  const kept = state && typeof state === 'object' ? (state as Record<string, unknown>).privateHash : undefined;
+  return typeof kept === 'string' && kept.startsWith(`#${FRAGMENT_KEY}`) ? kept : hash;
 }
 
 export type DecodeResult = { status: 'none' } | { status: 'invalid' } | { status: 'ok'; card: Card };
@@ -434,6 +584,16 @@ export function decodeCard(hash: string): DecodeResult {
   const title = textField(w.t, LIMITS.title, false);
   const from = textField(w.f, LIMITS.from, false);
   if (message === null || title === null || from === null) return INVALID;
+
+  // A coupon: never together with prizes or a message.
+  if (w.u !== undefined) {
+    if (w.p !== undefined || w.n !== undefined || message !== '') return INVALID;
+    const promise = textField(w.u, LIMITS.promise, false);
+    if (!promise) return INVALID;
+    if (w.d !== undefined && !isIsoDate(w.d)) return INVALID;
+    const expires = isIsoDate(w.d) ? w.d : '';
+    return { status: 'ok', card: { message: '', title, from, cover: w.c, theme: w.b, threshold: clampThreshold(w.r), prizes: [], coupon: { promise, expires } } };
+  }
 
   const prizes: string[] = [];
   let counts: number[] | undefined;
@@ -557,4 +717,53 @@ export function fitFontSize(text: string, box: FitBox): number {
     wrapped ||= size;
   }
   return wrapped || SIZES[SIZES.length - 1];
+}
+
+/* ---------- Line breaking for the downloaded coupon ---------- */
+
+/**
+ * Splits one line of text into rows no wider than `maxWidth`, for drawing on a canvas. Latin words stay whole when they
+ * fit; CJK characters may break anywhere. `measure` returns the width of a string (ctx.measureText in the browser).
+ */
+export function wrapText(text: string, maxWidth: number, measure: (s: string) => number): string[] {
+  // Tokens: a Latin word with the spaces after it, or one wide character with the spaces after it.
+  const tokens: string[] = [];
+  let cur = '';
+  let curWide = false;
+  for (const ch of text) {
+    if (/\s/.test(ch)) {
+      cur += ' ';
+      continue;
+    }
+    const wide = WIDE_RE.test(ch);
+    if (cur && (wide || curWide || cur.endsWith(' '))) {
+      tokens.push(cur);
+      cur = '';
+    }
+    cur += ch;
+    curWide = wide;
+  }
+  if (cur) tokens.push(cur);
+
+  const rows: string[] = [];
+  let line = '';
+  for (const token of tokens) {
+    const next = line + token;
+    if (line === '' || measure(next.trimEnd()) <= maxWidth) line = next;
+    else {
+      rows.push(line.trimEnd());
+      line = token;
+    }
+    // A single word wider than a row is broken between characters.
+    while (measure(line.trimEnd()) > maxWidth) {
+      const chars = Array.from(line.trimEnd());
+      let n = 1;
+      while (n < chars.length && measure(chars.slice(0, n + 1).join('')) <= maxWidth) n++;
+      if (n >= chars.length) break;
+      rows.push(chars.slice(0, n).join(''));
+      line = chars.slice(n).join('') + (line.endsWith(' ') ? ' ' : '');
+    }
+  }
+  if (line.trim()) rows.push(line.trimEnd());
+  return rows;
 }

@@ -6,7 +6,7 @@ import { localePath, type Locale } from '../../i18n/locales';
 import Icon from '../../components/Icon.astro';
 import { toolPath } from '../registry-core';
 import { usePath } from '../scratch-card/logic';
-import { CAKE, headlineParts } from './logic';
+import { CAKE, couponMakerPath, headlineParts } from './logic';
 import type { Strings } from './i18n';
 
 interface Props {
@@ -83,6 +83,15 @@ const sign = { before, after };
       <a class="btn primary bc-next" id="bc-make" href={`${toolPath('birthday-candles', locale)}#new`} hidden>
         <Icon name="CakeSlice" size={18} />
         <span>{s.makeOwn}</span>
+      </a>
+    )
+  }
+
+  {
+    s.sendCoupon && (
+      <a class="btn bc-coupon" id="bc-coupon" href={couponMakerPath(locale)} hidden>
+        <Icon name="Ticket" size={18} />
+        <span>{s.sendCoupon}</span>
       </a>
     )
   }
@@ -430,6 +439,20 @@ const sign = { before, after };
   }
   .bc-after .btn {
     border-radius: 999px;
+  }
+  /* Shown with the message, once every candle is out. */
+  .bc-coupon {
+    min-height: 44px;
+    border-radius: 999px;
+  }
+  .bc-coupon:hover {
+    text-decoration: none;
+  }
+  .bc-coupon :global(svg) {
+    color: var(--accent);
+  }
+  .bc-coupon[hidden] {
+    display: none;
   }
   .bc-mute-icon {
     display: inline-flex;

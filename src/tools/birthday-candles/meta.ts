@@ -72,7 +72,7 @@ export default defineTool({
       a: '10 歲以下每歲插一根；11 歲起改插數字蠟燭，例如 30 歲就是「3」「0」兩根。沒有填年齡時插 5 根。',
     },
   ],
-  related: ['age-calculator', 'zodiac-finder', 'qr-code-generator', 'spin-wheel', 'mic-test', 'countdown-timer'],
+  related: ['scratch-card', 'age-calculator', 'zodiac-finder', 'qr-code-generator', 'spin-wheel', 'mic-test', 'countdown-timer'],
   priority: 50,
   updated: '2026-11-04',
 });

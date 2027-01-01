@@ -2,6 +2,7 @@
 // blow detection on microphone analyser frames, tap hit tests and the "Happy Birthday" note table.
 // No DOM here; the browser glue lives in stage.ts, cake.ts, photo.ts, sound.ts and confetti.ts.
 import { t } from '../../i18n/format';
+import { localePath, type Locale } from '../../i18n/locales';
 
 /* ---------- Card data and the share link ---------- */
 
@@ -174,6 +175,11 @@ export function decodeHash(hash: string): DecodeResult {
 /** Full share link: the page URL without any old fragment, plus the card. */
 export function shareUrl(pageUrl: string, card: Card): string {
   return `${pageUrl.split('#')[0]}#${encodeCard(card)}`;
+}
+
+/** The scratch card maker in the same language, opened with its birthday coupon already chosen (scratch-card reads ?preset). */
+export function couponMakerPath(locale: Locale): string {
+  return localePath(locale, '/scratch-card/?preset=coupon');
 }
 
 /* ---------- Text shown on the cake ---------- */

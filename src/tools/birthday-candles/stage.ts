@@ -89,6 +89,8 @@ export function createStage({ root, s, intl, canBlow, showCard, editing = () => 
   // en and es only: the name and the signature stand in their own elements, and the tap hint has a box by the cake.
   const nameEl = root.querySelector<HTMLElement>('#bc-title-name');
   const signName = root.querySelector<HTMLElement>('#bc-sign-name');
+  /** Way on to the birthday coupon, where there is one. */
+  const couponLink = root.querySelector<HTMLElement>('#bc-coupon');
   const helpBox = root.querySelector<HTMLElement>('#bc-fallback');
   const helpText = root.querySelector<HTMLElement>('#bc-fallback-text');
 
@@ -155,7 +157,10 @@ export function createStage({ root, s, intl, canBlow, showCard, editing = () => 
 
   function updateCard() {
     const hasContent = Boolean(shown.message || shown.from) || editing();
-    cardEl.hidden = !hasContent || !showCard(phase === 'out' && revealed);
+    const done = phase === 'out' && revealed;
+    cardEl.hidden = !hasContent || !showCard(done);
+    // For whoever got the cake: the maker sends that one first.
+    if (couponLink) couponLink.hidden = !done || root.dataset.mode === 'maker';
   }
 
   /* ---------- Phases ---------- */

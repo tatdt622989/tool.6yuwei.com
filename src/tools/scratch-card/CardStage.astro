@@ -36,6 +36,14 @@ const Heading = compact || plainTitle ? 'p' : 'h2';
       <Icon name="Sparkles" size={24} class="sc-deco sc-deco-a" />
       <Icon name="Sparkles" size={18} class="sc-deco sc-deco-b" />
       <p class="sc-msg" id={`sc-${id}-msg`}></p>
+      <div class="sc-coupon" id={`sc-${id}-coupon`} hidden>
+        <p class="sc-c-title" id={`sc-${id}-c-title`}></p>
+        <p class="sc-c-promise" id={`sc-${id}-c-promise`}></p>
+        <div class="sc-c-foot">
+          <p class="sc-c-expiry" id={`sc-${id}-c-expiry`}></p>
+          <p class="sc-c-from" id={`sc-${id}-c-from`}></p>
+        </div>
+      </div>
     </div>
     <canvas class="sc-canvas" id={`sc-${id}-canvas`} role="img" aria-label={canvasAria}></canvas>
   </div>
@@ -178,6 +186,58 @@ const Heading = compact || plainTitle ? 'p' : 'h2';
     width: 4.5cqw;
     height: 4.5cqw;
   }
+  /* ---------- Birthday coupon face ---------- */
+  .sc-face.is-coupon :global(.sc-deco) {
+    display: none;
+  }
+  .sc-coupon {
+    position: absolute;
+    inset: 4.5cqw;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    gap: 1.6cqw;
+    padding: 3.6cqw 5cqw;
+    border: max(1.5px, 0.6cqw) dashed var(--sc-accent);
+    border-radius: 3.5cqw;
+    overflow: hidden;
+  }
+  .sc-coupon p {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  .sc-c-title {
+    font-family: var(--display);
+    font-size: 5.6cqw;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    line-height: 1.25;
+  }
+  .sc-c-promise {
+    display: grid;
+    place-items: center;
+    min-height: 0;
+    overflow: hidden;
+    font-family: var(--display);
+    font-size: 9cqw;
+    font-weight: 800;
+    line-height: 1.3;
+    text-wrap: balance;
+  }
+  .sc-c-promise.is-placeholder {
+    font-weight: 600;
+    opacity: 0.55;
+  }
+  .sc-c-foot {
+    display: grid;
+    gap: 0.6cqw;
+    font-size: max(12px, 4cqw);
+    font-weight: 600;
+    line-height: 1.35;
+  }
+  .sc-c-from:empty {
+    display: none;
+  }
+
   .sc-canvas {
     position: absolute;
     inset: 0;

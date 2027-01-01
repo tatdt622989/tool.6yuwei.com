@@ -56,4 +56,5 @@ export default defineTool({
   related: ['gift-exchange', 'spin-wheel', 'random-picker'],
   priority: 50,
   updated: '2026-12-29',
+  privateHash: '#card=',
 });
