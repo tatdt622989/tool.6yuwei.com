@@ -62,7 +62,7 @@ export default defineTool({
       a: '不會，名單只存在你這台裝置的瀏覽器。已存的班級用「刪除名單」移除，名單欄用「清除」移除；使用公用電腦時記得刪掉。',
     },
   ],
-  related: ['comment-draw', 'gift-exchange', 'random-number', 'ichiban-kuji', 'password-generator', 'split-bill', 'moon-blocks', 'scratch-card', 'line-tools'],
+  related: ['comment-draw', 'gift-exchange', 'random-number', 'ichiban-kuji', 'password-generator', 'split-bill', 'moon-blocks', 'scratch-card', 'line-tools', 'vocab-link'],
   priority: 70,
   updated: '2026-12-22',
 });

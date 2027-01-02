@@ -1,0 +1,1062 @@
+---
+import { i18nAttrs, pickStrings, type ToolProps } from '../../i18n/tool';
+import Icon from '../../components/Icon.astro';
+import i18n from './i18n';
+import { TITLE_MAX } from './logic';
+
+type Props = ToolProps;
+const { locale = 'zh-TW' } = Astro.props;
+const s = pickStrings(i18n, locale);
+---
+
+<div class="tool vl" data-tool="vocab-link" {...i18nAttrs(locale, s.client)}>
+  {/* A practice link must not flash the form while the script loads. */}
+  <script is:inline>
+    if (location.hash.startsWith('#vocab=')) document.currentScript.parentElement.classList.add('is-opening');
+  </script>
+
+  <div class="panel" id="vl-create">
+    <form class="form" id="vl-form" autocomplete="off">
+      <div class="field">
+        <label for="vl-title">{s.titleLabel}</label>
+        <input type="text" id="vl-title" maxlength={TITLE_MAX} placeholder={s.titlePlaceholder} />
+      </div>
+      <div class="field">
+        <div class="row between">
+          <label class="label" for="vl-list">{s.listLabel}</label>
+          <div class="row tight">
+            <button type="button" class="btn small" id="vl-sample">{s.sample}</button>
+            <button type="button" class="btn small ghost" id="vl-clear" hidden>{s.clear}</button>
+            <button type="button" class="btn small ghost" id="vl-undo" hidden>{s.undo}</button>
+          </div>
+        </div>
+        <textarea id="vl-list" rows="7" placeholder={s.listPlaceholder} spellcheck="false" autocapitalize="none" autocorrect="off" aria-describedby="vl-count"></textarea>
+      </div>
+      <p class="count" id="vl-count" role="status"></p>
+      <ul class="bad" id="vl-bad" hidden></ul>
+      <p class="hint dark" id="vl-skipped" hidden></p>
+      <details class="preview" id="vl-preview" open hidden>
+        <summary id="vl-preview-title"></summary>
+        <div class="preview-scroll" tabindex="0" role="region" aria-labelledby="vl-preview-title">
+          <table>
+            <thead><tr><th>{s.previewEn}</th><th>{s.previewZh}</th></tr></thead>
+            <tbody id="vl-preview-rows"></tbody>
+          </table>
+        </div>
+      </details>
+      <button type="submit" class="btn primary big" id="vl-make" disabled aria-describedby="vl-need">{s.make}</button>
+      <p class="hint dark" id="vl-need"></p>
+      <p class="notice error" id="vl-over" role="alert" hidden>{s.over}</p>
+    </form>
+
+    <section class="made" id="vl-share" aria-labelledby="vl-share-title" hidden>
+      <h2 id="vl-share-title" tabindex="-1">{s.ready}</h2>
+      <input type="text" readonly id="vl-url" class="mono" aria-label={s.urlLabel} />
+      <div class="row">
+        <button type="button" class="btn primary grow" id="vl-copy">{s.copyLink}</button>
+        <button type="button" class="btn grow" id="vl-native">{s.share}</button>
+        <button type="button" class="btn grow" id="vl-try">{s.tryIt}</button>
+      </div>
+      <p class="hint dark" id="vl-share-msg" role="status"></p>
+      <div class="qr" id="vl-qr" hidden>
+        <canvas id="vl-qr-canvas" role="img" aria-label={s.qrAria}></canvas>
+        <div class="qr-side">
+          <p>{s.client.qrDone}</p>
+          <button type="button" class="btn" id="vl-zoom-open"><Icon name="Maximize2" size={16} />{s.zoom}</button>
+        </div>
+      </div>
+      <p class="notice" id="vl-qr-long" hidden>{s.qrLong}</p>
+      <div class="notice error row between" id="vl-qr-failed" role="alert" hidden>
+        <span>{s.qrFailed}</span>
+        <button type="button" class="btn small" id="vl-qr-retry">{s.qrRetry}</button>
+      </div>
+      <p class="hint dark">{s.linkNote}</p>
+    </section>
+
+    <section class="records" id="vl-records" aria-labelledby="vl-records-title" hidden>
+      <h2 id="vl-records-title">{s.recordsTitle}</h2>
+      <p class="notice" id="vl-not-stored" hidden>{s.client.notStored}</p>
+      <ul id="vl-records-list"></ul>
+      <p class="hint dark">{s.recordsNote}</p>
+    </section>
+  </div>
+
+  <div class="panel center" id="vl-start" hidden>
+    <h2 id="vl-start-title" tabindex="-1"></h2>
+    <p class="big-count" id="vl-start-count"></p>
+    <p>{s.how}</p>
+    <div class="stack">
+      <button type="button" class="btn primary big" id="vl-resume" hidden></button>
+      <button type="button" class="btn primary big" id="vl-begin">{s.client.start}</button>
+    </div>
+    <p class="hint dark" id="vl-no-voice" hidden>{s.noVoice}</p>
+    <button type="button" class="btn ghost small" id="vl-start-own">{s.own}</button>
+  </div>
+
+  <div class="panel" id="vl-play" hidden>
+    <div class="row between top">
+      <strong id="vl-progress"></strong>
+      <span class="stage" id="vl-stage"></span>
+    </div>
+    <progress id="vl-bar" max="1" value="0" aria-label={s.progressAria}></progress>
+    <div class="question">
+      <p class="ask" id="vl-ask"></p>
+      <h2 id="vl-prompt" tabindex="-1" aria-describedby="vl-ask"></h2>
+      <p class="hint dark" id="vl-phrase" hidden></p>
+      <button type="button" class="btn small speak" id="vl-speak" hidden><Icon name="Volume2" size={16} />{s.speak}</button>
+    </div>
+    <div class="choices" id="vl-choices" role="group" aria-labelledby="vl-ask">
+      {[1, 2, 3, 4].map((n) => <button type="button" class="choice"><b aria-hidden="true">{n}</b><span></span></button>)}
+    </div>
+    <form class="spell" id="vl-spell" autocomplete="off" hidden>
+      <label for="vl-answer">{s.spellLabel}</label>
+      <div class="spell-row">
+        <input type="text" id="vl-answer" lang="en" autocapitalize="none" autocorrect="off" autocomplete="off" spellcheck="false" enterkeyhint="go" />
+        <button type="submit" class="btn primary" id="vl-submit">{s.submit}</button>
+      </div>
+      <button type="button" class="btn ghost small" id="vl-give-up">{s.giveUp}</button>
+    </form>
+    <div id="vl-feedback" role="status"></div>
+    <button type="button" class="btn small speak" id="vl-speak-answer" hidden><Icon name="Volume2" size={16} />{s.speak}</button>
+    <p class="hint dark" id="vl-speak-msg" role="status" hidden>{s.client.speakFailed}</p>
+    <button type="button" class="btn primary big" id="vl-next" hidden>{s.next}</button>
+    <button type="button" class="btn ghost small leave" id="vl-leave">{s.leave}</button>
+  </div>
+
+  <div class="panel" id="vl-done" hidden>
+    <div class="result">
+      <p id="vl-done-title"></p>
+      <h2 id="vl-score" tabindex="-1"></h2>
+      <p id="vl-perfect" hidden></p>
+    </div>
+    <section id="vl-missed-box" aria-labelledby="vl-missed-title">
+      <h3 id="vl-missed-title">{s.missedTitle}</h3>
+      <ul class="missed" id="vl-missed"></ul>
+    </section>
+    <button type="button" class="btn big strong" id="vl-drill"></button>
+    <div class="field">
+      <label for="vl-name">{s.nameLabel}</label>
+      <input type="text" id="vl-name" maxlength="20" placeholder={s.namePlaceholder} autocomplete="off" />
+    </div>
+    <button type="button" class="btn primary big" id="vl-report-copy">{s.copyReport}</button>
+    <div class="field" id="vl-report-box" hidden>
+      <label for="vl-report">{s.reportManual}</label>
+      <textarea id="vl-report" readonly rows="6"></textarea>
+    </div>
+    <p class="hint dark" id="vl-report-note">{s.reportNote}</p>
+    <div class="row">
+      <button type="button" class="btn grow" id="vl-redo">{s.redo}</button>
+      <button type="button" class="btn grow own" id="vl-done-own">{s.own}</button>
+    </div>
+  </div>
+
+  <div class="panel center" id="vl-broken" hidden>
+    <h2 id="vl-broken-title" tabindex="-1">{s.brokenTitle}</h2>
+    <p id="vl-broken-text">{s.brokenText}</p>
+    <button type="button" class="btn primary big" id="vl-broken-own">{s.brokenOwn}</button>
+  </div>
+
+  <dialog id="vl-zoom" aria-labelledby="vl-zoom-title">
+    <div class="row between">
+      <strong id="vl-zoom-title">{s.zoomTitle}</strong>
+      <button type="button" class="btn" id="vl-zoom-close"><Icon name="X" size={18} />{s.close}</button>
+    </div>
+    <canvas id="vl-zoom-canvas" role="img" aria-label={s.qrAria}></canvas>
+  </dialog>
+</div>
+
+<script>
+  import { $, $$, copyText, flashButton, loadPref, savePref } from '../../lib/client';
+  import { track } from '../../lib/analytics';
+  import { readI18n } from '../../i18n/client';
+  import { t } from '../../i18n/format';
+  import type { Strings } from './i18n';
+  import {
+    MIN_WORDS, answer, checkSpelling, choicesFor, cleanTitle, decodeSet, doneCount, dropLine, encodeSet, firstTryCount, hashCode,
+    lineRange, linkTier, linkUrl, listText, missedIndexes, newRecord, parseList, pickVoice, putRecord, readRecords, recordDrill,
+    recordRound, reportText, setId, spellingDiff, startSession,
+    type DiffPart, type Parsed, type Session, type VocabRecord, type VocabSet, type Word,
+  } from './logic';
+
+  const root = $('[data-tool="vocab-link"]');
+  const { s, locale } = readI18n<Strings['client']>(root);
+  const el = <T extends HTMLElement = HTMLElement>(id: string) => $<T>(`#vl-${id}`, root);
+  const button = (id: string) => el<HTMLButtonElement>(id);
+
+  const panels = { create: el('create'), start: el('start'), play: el('play'), done: el('done'), broken: el('broken') };
+  type Panel = keyof typeof panels;
+
+  function make<K extends keyof HTMLElementTagNameMap>(tag: K, text = '', className = ''): HTMLElementTagNameMap[K] {
+    const node = document.createElement(tag);
+    node.textContent = text;
+    if (className) node.className = className;
+    return node;
+  }
+
+  /** `focus` moves to the panel's heading; left out while the page is still loading. */
+  function show(panel: Panel, focus = true) {
+    root.classList.remove('is-opening');
+    for (const [name, node] of Object.entries(panels)) node.hidden = name !== panel;
+    window.clearTimeout(advance);
+    hush();
+    clearReport();
+    if (panel === 'create') drawRecords();
+    if (!focus) return;
+    if (panel !== 'play') panels[panel].querySelector<HTMLElement>('h2[tabindex]')?.focus({ preventScroll: true });
+    toTop();
+  }
+  /** Brings the top of the tool back when it went under the page header. */
+  function toTop() {
+    if (root.getBoundingClientRect().top < 90) root.scrollIntoView({ block: 'start' });
+  }
+
+  /* ---------- Records on this device ---------- */
+
+  const RECORDS = 'tool:vocab-link-records';
+  /** Used instead of storage when the browser refuses to save. */
+  let memory: VocabRecord[] = [];
+  let stored = true;
+
+  function records(): VocabRecord[] {
+    if (!stored) return memory;
+    try {
+      return readRecords(JSON.parse(localStorage.getItem(RECORDS) ?? '[]'));
+    } catch {
+      return memory;
+    }
+  }
+  function saveRecords(list: VocabRecord[]) {
+    memory = list;
+    try {
+      localStorage.setItem(RECORDS, JSON.stringify(list));
+      stored = true;
+    } catch {
+      stored = false;
+    }
+    el('not-stored').hidden = stored;
+  }
+  const recordOf = (set: VocabSet) => records().find((r) => r.id === setId(set)) ?? newRecord(set, Date.now());
+
+  const recordName = (set: VocabSet) => set.title || set.words.slice(0, 3).map((w) => w.en).join('、') + '…';
+  const when = new Intl.DateTimeFormat(locale, { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+
+  function drawRecords() {
+    const list = records();
+    el('records').hidden = !list.length;
+    el('records-list').replaceChildren(
+      ...list.map((r) => {
+        const item = make('li');
+        const n = r.words.length;
+        const state = r.progress
+          ? t(s.recordOpen, { x: doneCount(r.progress), n })
+          : r.firstTry !== null
+            ? t(s.recordDone, { x: r.firstTry, n })
+            : s.recordNew;
+        const facts = [t(s.count, { n }), state, r.practised ? t(s.recordTime, { time: when.format(r.practised) }) : ''];
+        const name = make('strong', recordName(r));
+        const row = make('div', '', 'row tight');
+        const add = (label: string, act: (b: HTMLButtonElement) => void, className = '') => {
+          const b = make('button', label, `btn small ${className}`);
+          b.type = 'button';
+          b.setAttribute('aria-label', `${label}：${name.textContent}`);
+          b.onclick = () => act(b);
+          row.append(b);
+        };
+        add(r.progress ? s.recordResume : r.practised ? s.recordAgain : s.recordFirst, () => {
+          current = r;
+          startRound(null, r.progress);
+        }, 'strong');
+        if (r.missed.length) {
+          add(t(s.recordDrill, { n: r.missed.length }), () => {
+            current = r;
+            startRound(r.missed);
+          });
+        }
+        add(s.recordEdit, () => {
+          replaceInput(r.title, listText(r.words));
+          void makeLink();
+        });
+        // Two presses, like deleting a class in random-picker: the list may be the only copy.
+        add(s.recordDelete, (b) => {
+          if (b.classList.contains('is-armed')) {
+            saveRecords(records().filter((x) => x.id !== r.id));
+            drawRecords();
+            return;
+          }
+          b.classList.add('is-armed');
+          b.textContent = s.recordConfirm;
+          b.setAttribute('aria-label', `${s.recordConfirm}：${name.textContent}`);
+          window.setTimeout(() => {
+            b.classList.remove('is-armed');
+            b.textContent = s.recordDelete;
+            b.setAttribute('aria-label', `${s.recordDelete}：${name.textContent}`);
+          }, 4000);
+        }, 'ghost');
+        item.append(name, make('span', facts.filter(Boolean).join('・'), 'facts'), row);
+        return item;
+      }),
+    );
+  }
+
+  /* ---------- Making a list ---------- */
+
+  const DRAFT = 'vocab-link-draft';
+  const titleInput = el<HTMLInputElement>('title');
+  const listInput = el<HTMLTextAreaElement>('list');
+  const urlField = el<HTMLInputElement>('url');
+  let parsed: Parsed = { words: [], skipped: [], bad: [] };
+  let undo: { title: string; list: string } | null = null;
+  /** Counts input changes, so a link still being made for older input is dropped. */
+  let version = 0;
+  let made: VocabSet | null = null;
+
+  function changed(keepUndo = false) {
+    version++;
+    made = null;
+    el('share').hidden = true;
+    el('over').hidden = true;
+    if (!keepUndo) undo = null;
+    // Kept in this browser: switching to the app with the word list often reloads the page on a phone.
+    savePref(DRAFT, { title: titleInput.value, list: listInput.value });
+    drawParsed();
+  }
+
+  function replaceInput(title: string, list: string) {
+    const before = { title: titleInput.value, list: listInput.value };
+    titleInput.value = title;
+    listInput.value = list;
+    undo = before.list.trim() && before.list !== list ? before : null;
+    changed(true);
+  }
+
+  function drawParsed() {
+    parsed = parseList(listInput.value);
+    const { words, skipped, bad } = parsed;
+    const any = words.length + skipped.length + bad.length > 0;
+    el('count').textContent = any
+      ? [
+          t(s.valid, { n: words.length }),
+          skipped.length ? t(s.skipped, { n: skipped.length }) : '',
+          bad.length ? t(s.bad, { n: bad.length }) : '',
+        ].filter(Boolean).join('・')
+      : '';
+    button('clear').hidden = !listInput.value && !titleInput.value;
+    button('undo').hidden = !undo;
+
+    el('bad').hidden = !bad.length;
+    el('bad').replaceChildren(
+      ...bad.map((b) => {
+        const item = make('li');
+        const text = make('div');
+        text.append(make('b', t(s.line, { n: b.line })), ' ', make('span', b.text), make('small', s.reasons[b.reason]));
+        const fix = make('button', s.fix, 'btn small'),
+          drop = make('button', s.drop, 'btn small');
+        fix.type = drop.type = 'button';
+        fix.setAttribute('aria-label', t(s.fixAria, { n: b.line }));
+        drop.setAttribute('aria-label', t(s.dropAria, { n: b.line }));
+        fix.onclick = () => {
+          listInput.focus();
+          listInput.setSelectionRange(...lineRange(listInput.value, b.line));
+          // Selecting does not scroll a textarea in every browser.
+          const height = listInput.scrollHeight / listInput.value.split('\n').length;
+          listInput.scrollTop = Math.max(0, (b.line - 3) * height);
+        };
+        drop.onclick = () => {
+          listInput.value = dropLine(listInput.value, b.line);
+          changed();
+          (el('bad').querySelector('button') ?? listInput).focus();
+        };
+        item.append(text, fix, drop);
+        return item;
+      }),
+    );
+    el('skipped').hidden = !skipped.length;
+    el('skipped').textContent = t(s.skippedList, { words: skipped.map((w) => `${w.en} ${w.zh}`).join('、') });
+
+    el('preview').hidden = !words.length;
+    el('preview-title').textContent = t(s.preview, { n: words.length });
+    el('preview-rows').replaceChildren(
+      ...words.map((w) => {
+        const row = make('tr');
+        const en = make('td', w.en);
+        en.lang = 'en';
+        row.append(en, make('td', w.zh));
+        return row;
+      }),
+    );
+    const enough = words.length >= MIN_WORDS;
+    button('make').disabled = !enough;
+    el('need').hidden = enough;
+    el('need').textContent = t(s.needMore, { n: MIN_WORDS - words.length });
+    // Fetched before the link is made, so a connection lost in between does not matter.
+    if (enough) loadQr().catch(() => {});
+  }
+
+  async function makeLink() {
+    if (parsed.words.length < MIN_WORDS) return;
+    const run = version;
+    const set: VocabSet = { title: cleanTitle(titleInput.value), words: parsed.words };
+    const url = linkUrl(location.origin + location.pathname, await encodeSet(set));
+    if (run !== version) return;
+    const tier = linkTier(url.length);
+    el('over').hidden = tier !== 'over';
+    el('share').hidden = tier === 'over';
+    if (tier === 'over') {
+      urlField.value = '';
+      el('over').scrollIntoView({ block: 'nearest' });
+      return;
+    }
+    made = set;
+    urlField.value = url;
+    el('share-msg').textContent = '';
+    el('qr-long').hidden = tier === 'qr';
+    el('qr').hidden = el('qr-failed').hidden = true;
+    saveRecords(putRecord(records(), { ...recordOf(set), at: Date.now() }));
+    drawRecords();
+    track('vocab_create', { count: set.words.length, method: tier });
+    if (tier === 'qr') await drawQr(false);
+    if (run !== version) return;
+    el('share').scrollIntoView({ block: 'nearest' });
+    el('share-title').focus({ preventScroll: true });
+  }
+
+  /* ---------- QR code ---------- */
+
+  interface QrModule {
+    toCanvas(canvas: HTMLCanvasElement, text: string, options: object): Promise<void>;
+  }
+  const qrModule = (mod: unknown) => (mod as { default?: QrModule }).default ?? (mod as QrModule);
+  let qrLib: Promise<QrModule> | null = null;
+  function loadQr(retry = false): Promise<QrModule> {
+    qrLib ??= import('qrcode')
+      .catch((error: unknown) => {
+        // Many browsers remember a failed import until the page is reloaded; a new address gets around that.
+        const failed = retry && /https?:\/\/\S+\.js/.exec(String(error))?.[0];
+        if (failed && new URL(failed).origin === location.origin) return import(/* @vite-ignore */ `${failed}?retry=${Date.now()}`);
+        throw error;
+      })
+      .then(qrModule)
+      .catch((error: unknown) => {
+        qrLib = null;
+        throw error;
+      });
+    return qrLib;
+  }
+
+  async function drawQr(retry: boolean) {
+    const run = version;
+    let ok = true;
+    try {
+      const qr = await loadQr(retry);
+      // Level L keeps the squares as large as possible; the code is read from a screen, not a worn sticker.
+      for (const [id, scale] of [['qr-canvas', 4], ['zoom-canvas', 8]] as const) {
+        const canvas = el<HTMLCanvasElement>(id);
+        await qr.toCanvas(canvas, urlField.value, { errorCorrectionLevel: 'L', margin: 4, scale });
+        canvas.style.removeProperty('width');
+        canvas.style.removeProperty('height');
+      }
+    } catch {
+      ok = false;
+    }
+    if (run !== version) return;
+    el('qr').hidden = !ok;
+    el('qr-failed').hidden = ok;
+  }
+
+  const zoom = el<HTMLDialogElement>('zoom');
+  button('zoom-open').onclick = () => zoom.showModal();
+  button('zoom-close').onclick = () => zoom.close();
+  zoom.onclick = (e) => {
+    if (e.target === zoom) zoom.close();
+  };
+  button('qr-retry').onclick = async () => {
+    const b = button('qr-retry');
+    b.disabled = true;
+    await drawQr(true);
+    b.disabled = false;
+    if (!el('qr').hidden) button('zoom-open').focus();
+  };
+
+  /* ---------- Create panel events ---------- */
+
+  el('form').onsubmit = (e) => {
+    e.preventDefault();
+    void makeLink();
+  };
+  titleInput.oninput = listInput.oninput = () => changed();
+  // Enter in the title goes on to the list instead of making the link.
+  titleInput.onkeydown = (e) => {
+    if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;
+    e.preventDefault();
+    listInput.focus();
+  };
+  button('sample').onclick = () => replaceInput(s.sampleTitle, s.sampleWords);
+  button('clear').onclick = () => {
+    replaceInput('', '');
+    listInput.focus();
+  };
+  button('undo').onclick = () => {
+    if (!undo) return;
+    const { title, list } = undo;
+    titleInput.value = title;
+    listInput.value = list;
+    changed();
+    listInput.focus();
+  };
+
+  async function copyLink(done: string): Promise<boolean> {
+    const ok = await copyText(urlField.value, { track: false }).catch(() => false);
+    el('share-msg').textContent = ok ? done : s.copyFailed;
+    if (ok) track('share', { method: 'copy_link', content_type: 'vocab' });
+    else urlField.select();
+    return ok;
+  }
+  button('copy').onclick = async () => {
+    if (await copyLink('')) flashButton(button('copy'));
+  };
+  button('native').onclick = async () => {
+    if (!made) return;
+    if (typeof navigator.share !== 'function') {
+      await copyLink(s.shareFallback);
+      return;
+    }
+    const { title, words } = made;
+    try {
+      await navigator.share({ text: t(title ? s.shareText : s.shareTextPlain, { title, n: words.length }), url: urlField.value });
+      track('share', { method: 'native', content_type: 'vocab' });
+    } catch (e) {
+      // Closing the share sheet is not a failure.
+      if (!(e instanceof DOMException && e.name === 'AbortError')) await copyLink(s.shareFallback);
+    }
+  };
+  button('try').onclick = () => {
+    if (made) open(made);
+  };
+
+  /* ---------- Voice ---------- */
+
+  let voice: SpeechSynthesisVoice | null = null;
+  const synth = 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window ? window.speechSynthesis : null;
+
+  function findVoice() {
+    try {
+      voice = pickVoice(synth?.getVoices() ?? []);
+    } catch {
+      voice = null;
+    }
+    drawVoice();
+  }
+  /** The reading buttons, only where they work and never while the spelling is still asked. */
+  function drawVoice() {
+    button('speak').hidden = !voice || !round || stageNow !== 0;
+    button('speak-answer').hidden = !voice || !round || stageNow !== 1 || !answered;
+    if (voice) el('no-voice').hidden = true;
+  }
+  function hush() {
+    el('speak-msg').hidden = true;
+    try {
+      synth?.cancel();
+    } catch {
+      /* nothing is being read */
+    }
+  }
+  function speak() {
+    if (!synth || !voice || !round) return;
+    hush();
+    const failed = () => (el('speak-msg').hidden = false);
+    try {
+      const u = new SpeechSynthesisUtterance(wordNow().en.replace(/[()[\]]/g, ' '));
+      u.lang = 'en-US';
+      u.voice = voice;
+      u.rate = 0.9;
+      u.onerror = (e) => {
+        if (e.error !== 'canceled' && e.error !== 'interrupted') failed();
+      };
+      synth.speak(u);
+    } catch {
+      failed();
+    }
+  }
+  button('speak').onclick = button('speak-answer').onclick = speak;
+
+  /* ---------- Practice ---------- */
+
+  /** The list being practised, with what this device remembers of it. */
+  let current: VocabRecord | null = null;
+  interface Round {
+    words: Word[];
+    /** Places in the full list when only missed words are practised. */
+    indexes: number[] | null;
+    /** Its first queue entry is the question on screen, also after it was answered. */
+    session: Session;
+    /** The session after the answer; taken over by "next". */
+    after: Session | null;
+  }
+  let round: Round | null = null;
+  let stageNow: 0 | 1 = 0;
+  let answered = false;
+  let advance: number | undefined;
+  let askedAt = 0;
+  const choiceButtons = $$<HTMLButtonElement>('.choice', root);
+  const answerInput = el<HTMLInputElement>('answer');
+  const feedback = el('feedback');
+  const wordNow = () => round!.words[round!.session.queue[0]];
+
+  function open(set: VocabSet, focus = true) {
+    current = recordOf(set);
+    round = null;
+    const n = current.words.length;
+    el('start-title').textContent = current.title || s.untitled;
+    el('start-count').textContent = t(s.count, { n });
+    const { progress } = current;
+    button('resume').hidden = !progress;
+    if (progress) button('resume').textContent = t(s.resume, { x: doneCount(progress), n });
+    button('begin').textContent = progress ? s.restart : s.start;
+    button('begin').classList.toggle('primary', !progress);
+    show('start', focus);
+    // Voices may take a moment to be listed.
+    window.setTimeout(() => (el('no-voice').hidden = !!voice), 1500);
+  }
+
+  function startRound(indexes: number[] | null, resume: Session | null = null) {
+    if (!current) return;
+    const words = indexes ? indexes.map((i) => current!.words[i]) : current.words;
+    round = { words, indexes, session: resume ?? startSession(words.length, !!indexes), after: null };
+    if (!resume) saveRound(round.session);
+    show('play');
+    ask();
+  }
+
+  function saveRound(session: Session) {
+    if (!current || !round) return;
+    const latest = records().find((r) => r.id === current!.id) ?? current;
+    const { indexes } = round;
+    current = indexes ? recordDrill(latest, session, indexes, Date.now()) : recordRound(latest, session, Date.now());
+    saveRecords(putRecord(records(), current));
+  }
+
+  function drawProgress(session: Session) {
+    const { words } = round!;
+    const x = doneCount(session);
+    el('progress').textContent = t(s.progress, { x, n: words.length });
+    const bar = el<HTMLProgressElement>('bar');
+    bar.max = words.length;
+    bar.value = x;
+  }
+
+  function ask() {
+    const { words, session } = round!;
+    const index = session.queue[0],
+      word = words[index];
+    stageNow = session.stage[index] as 0 | 1;
+    answered = false;
+    askedAt = performance.now();
+    drawProgress(session);
+    hush();
+    el('stage').textContent = s.stages[stageNow];
+    el('ask').textContent = stageNow ? s.askSpelling : s.askMeaning;
+    const prompt = el('prompt');
+    prompt.textContent = stageNow ? word.zh : word.en;
+    prompt.lang = stageNow ? 'zh-TW' : 'en';
+    const parts = word.en.replace(/\([^)]*\)/g, ' ').trim().split(/\s+/).length;
+    el('phrase').hidden = !stageNow || parts < 2;
+    el('phrase').textContent = t(s.phrase, { n: parts });
+    el('choices').hidden = stageNow === 1;
+    el('spell').hidden = stageNow === 0;
+    button('give-up').hidden = false;
+    button('submit').disabled = false;
+    button('next').hidden = true;
+    feedback.replaceChildren();
+    drawVoice();
+    if (stageNow === 0) {
+      const choices = choicesFor(words, index);
+      choiceButtons.forEach((b, i) => {
+        b.hidden = i >= choices.length;
+        b.disabled = false;
+        b.className = 'choice';
+        $('span', b).textContent = choices[i] ?? '';
+        $('b', b).textContent = String(i + 1);
+        b.removeAttribute('aria-label');
+      });
+      prompt.focus({ preventScroll: true });
+    } else {
+      answerInput.value = '';
+      answerInput.readOnly = false;
+      answerInput.classList.remove('is-right', 'is-wrong');
+      answerInput.focus({ preventScroll: true });
+    }
+    toTop();
+  }
+
+  /** Counts and saves the answer at once, so leaving before "next" loses nothing. */
+  function settle(correct: boolean) {
+    answered = true;
+    round!.after = answer(round!.session, correct);
+    saveRound(round!.after);
+    drawProgress(round!.after);
+  }
+
+  function choose(i: number) {
+    const b = choiceButtons[i];
+    // A double tap must not answer the question that just replaced the last one.
+    if (answered || stageNow !== 0 || !b || b.hidden || performance.now() - askedAt < 250) return;
+    const { zh, en } = wordNow();
+    const text = (x: HTMLElement) => $('span', x).textContent;
+    const correct = text(b) === zh;
+    settle(correct);
+    for (const x of choiceButtons) {
+      x.disabled = true;
+      const mark = text(x) === zh ? 'right' : x === b ? 'wrong' : '';
+      if (mark) {
+        x.classList.add(`is-${mark}`);
+        $('b', x).textContent = mark === 'right' ? '✓' : '×';
+      }
+    }
+    if (correct) {
+      feedback.replaceChildren(make('p', s.right, 'verdict good'));
+      advance = window.setTimeout(next, 700);
+    } else {
+      const line = make('p', `${s.answer}：`);
+      const strong = make('strong', en);
+      strong.lang = 'en';
+      line.append(strong, `（${zh}）`);
+      feedback.replaceChildren(make('p', s.wrong, 'verdict poor'), line, make('p', s.again, 'after'));
+      offerNext(true);
+    }
+  }
+
+  function offerNext(focus: boolean) {
+    const b = button('next');
+    b.hidden = false;
+    if (focus) b.focus({ preventScroll: true });
+    b.scrollIntoView({ block: 'nearest' });
+  }
+
+  function compareLine(label: string, parts: DiffPart[], tag: 'del' | 'mark') {
+    const row = make('p', '', 'compare');
+    const text = make('span');
+    text.lang = 'en';
+    text.append(...parts.map((p) => (p.same ? p.text : make(tag, p.text))));
+    row.append(make('small', label), text);
+    return row;
+  }
+
+  function spell(typed: string, gaveUp = false) {
+    if (answered || stageNow !== 1) return;
+    const { words, session } = round!;
+    const word = wordNow();
+    const result = gaveUp ? 'wrong' : checkSpelling(words, session.queue[0], typed);
+    if (result === 'empty') {
+      feedback.replaceChildren(make('p', s.typeFirst));
+      answerInput.focus();
+      return;
+    }
+    if (result === 'other') {
+      const letters = word.en.match(/\p{L}/gu) ?? [];
+      feedback.replaceChildren(make('p', t(s.other, { word: typed.trim(), first: letters[0] ?? '', n: letters.length }), 'other'));
+      answerInput.select();
+      return;
+    }
+    settle(result === 'right');
+    answerInput.readOnly = true;
+    button('submit').disabled = true;
+    button('give-up').hidden = true;
+    if (result === 'right') {
+      answerInput.classList.add('is-right');
+      const line = make('p');
+      const strong = make('strong', word.en);
+      strong.lang = 'en';
+      line.append(strong, `（${word.zh}）`);
+      feedback.replaceChildren(make('p', s.right, 'verdict good'), line);
+    } else {
+      answerInput.classList.add('is-wrong');
+      const diff = spellingDiff(typed, word.en);
+      feedback.replaceChildren(
+        ...(gaveUp
+          ? [compareLine(s.answer, [{ text: word.en, same: true }], 'mark')]
+          : [make('p', s.wrong, 'verdict poor'), compareLine(s.yours, diff.typed, 'del'), compareLine(s.answer, diff.answer, 'mark')]),
+        make('p', s.again, 'after'),
+      );
+    }
+    drawVoice();
+    offerNext(true);
+  }
+
+  function next() {
+    if (!answered || !round?.after) return;
+    window.clearTimeout(advance);
+    round.session = round.after;
+    round.after = null;
+    if (round.session.queue.length) ask();
+    else finish();
+  }
+
+  /* ---------- Result ---------- */
+
+  function finish() {
+    const { words, session, indexes } = round!;
+    const n = words.length,
+      x = firstTryCount(session);
+    show('done');
+    el('done-title').textContent = current!.title || s.untitled;
+    el('score').textContent = t(indexes ? s.drillScore : s.score, { x, n });
+    el('perfect').hidden = x < n;
+    el('perfect').textContent = indexes ? s.drillPerfect : s.perfect;
+    el('missed-box').hidden = x === n;
+    el('missed').replaceChildren(
+      ...missedIndexes(session).map((i) => {
+        const item = make('li');
+        const en = make('strong', words[i].en);
+        en.lang = 'en';
+        item.append(en, make('span', words[i].zh));
+        return item;
+      }),
+    );
+    button('drill').hidden = x === n;
+    button('drill').textContent = t(s.drill, { n: n - x });
+    track('vocab_finish', { method: indexes ? 'drill' : 'full', count: n, score: x });
+  }
+
+  const nameInput = el<HTMLInputElement>('name');
+  const reportField = el<HTMLTextAreaElement>('report');
+  function report(): string {
+    const { words, session, indexes } = round!;
+    return reportText({
+      title: current!.title,
+      name: nameInput.value,
+      score: t(indexes ? s.drillReport : s.report, { n: words.length, x: firstTryCount(session) }),
+      missedLabel: s.missedLabel,
+      missed: missedIndexes(session).map((i) => words[i]),
+    });
+  }
+  /** The box for copying by hand belongs to one result; it never outlives it. */
+  function clearReport() {
+    el('report-box').hidden = true;
+    reportField.value = '';
+  }
+  nameInput.oninput = () => {
+    if (!el('report-box').hidden) reportField.value = report();
+  };
+  button('report-copy').onclick = async () => {
+    const shown = round;
+    const ok = await copyText(report()).catch(() => false);
+    if (shown !== round || panels.done.hidden) return;
+    if (ok) {
+      clearReport();
+      flashButton(button('report-copy'));
+      return;
+    }
+    el('report-box').hidden = false;
+    reportField.value = report();
+    reportField.focus();
+    reportField.select();
+  };
+
+  button('drill').onclick = () => {
+    const { session, indexes } = round!;
+    startRound(missedIndexes(session).map((i) => (indexes ? indexes[i] : i)));
+  };
+  button('redo').onclick = () => startRound(null);
+  button('begin').onclick = () => startRound(null);
+  button('resume').onclick = () => startRound(null, current?.progress);
+  button('next').onclick = next;
+  button('give-up').onclick = () => spell('', true);
+  button('leave').onclick = () => {
+    if (current) open(current);
+  };
+  choiceButtons.forEach((b, i) => (b.onclick = () => choose(i)));
+  el('spell').onsubmit = (e) => {
+    e.preventDefault();
+    if (answered) next();
+    else spell(answerInput.value);
+  };
+  answerInput.oninput = () => feedback.replaceChildren();
+  answerInput.onkeydown = (e) => {
+    // Enter that only confirms an input-method candidate is not an answer (Safari reports it as key code 229).
+    if (e.key === 'Enter' && (e.isComposing || e.keyCode === 229)) e.preventDefault();
+  };
+  document.addEventListener('keydown', (e) => {
+    if (panels.play.hidden || e.ctrlKey || e.metaKey || e.altKey || e.isComposing || e.keyCode === 229) return;
+    // One key press answers or moves on, never both.
+    if (e.key === 'Enter' && e.repeat) {
+      e.preventDefault();
+      return;
+    }
+    const target = e.target as HTMLElement;
+    if (target.closest('input, textarea, select, dialog')) return;
+    if (stageNow === 0 && !e.repeat && /^[1-4]$/.test(e.key)) {
+      e.preventDefault();
+      choose(Number(e.key) - 1);
+    } else if (e.key === 'Enter' && answered && !target.closest('button, a, summary')) {
+      e.preventDefault();
+      next();
+    }
+  });
+
+  /* ---------- Which panel ---------- */
+
+  function makeOwn() {
+    track('vocab_make_own');
+    // A shared link is left by loading the page again: the new page gets its normal frame, and the words in the address
+    // never become part of a history entry that other scripts on the page could report.
+    if (hashCode(location.hash) !== null) {
+      location.assign(location.pathname);
+      return;
+    }
+    round = null;
+    show('create');
+    listInput.focus({ preventScroll: true });
+  }
+  for (const id of ['start-own', 'done-own', 'broken-own']) button(id).onclick = makeOwn;
+
+  let routing = 0;
+  async function route(focus: boolean) {
+    const code = hashCode(location.hash);
+    const run = ++routing;
+    if (code === null) {
+      // Other in-page anchors (skip link) leave a running practice alone.
+      if (!focus || !location.hash) show('create', focus);
+      return;
+    }
+    const set = await decodeSet(code);
+    if (run !== routing) return;
+    round = null;
+    if (set) {
+      open(set, focus);
+      track('vocab_open', { count: set.words.length });
+    } else show('broken', focus);
+  }
+  window.addEventListener('hashchange', () => void route(true));
+
+  const draft = loadPref<{ title?: unknown; list?: unknown } | null>(DRAFT, null);
+  if (typeof draft?.title === 'string') titleInput.value ||= draft.title;
+  if (typeof draft?.list === 'string') listInput.value ||= draft.list;
+  drawParsed();
+  findVoice();
+  // The list of voices is often empty at first.
+  synth?.addEventListener?.('voiceschanged', findVoice);
+  void route(false);
+</script>
+
+<style>
+  .vl { max-width: 720px; margin-inline: auto; width: 100%; }
+  .is-opening #vl-create { visibility: hidden; }
+  .panel { display: grid; gap: 18px; min-width: 0; }
+  .panel > * { min-width: 0; }
+  .panel p, .panel ul { margin: 0; }
+  .panel h2 { font-size: 20px; outline: none; }
+  .panel h3 { font-size: 16px; }
+  .form { display: grid; gap: 14px; }
+  .form > * { min-width: 0; }
+  .tight { gap: 6px; }
+  .label { font-size: 14px; font-weight: 600; color: var(--text-2); }
+  /* The shared hint grey is too light for sentences people need to read. */
+  .hint.dark { color: var(--text-2); }
+  .grow { flex: 1 1 auto; }
+  .vl .btn { white-space: normal; }
+  .big { min-height: 52px; font-size: 17px; width: 100%; }
+
+  /* Buttons: the shared coral with white text, and the green "copied" label on it, are hard to read. */
+  .vl .btn.primary { background: color-mix(in oklab, var(--accent) 82%, black); border-color: transparent; color: var(--on-accent); }
+  .vl .btn.primary:hover { background: color-mix(in oklab, var(--accent) 72%, black); }
+  .vl .btn.primary:disabled { background: var(--surface-2); border-color: var(--border-strong); color: var(--text-2); opacity: 1; }
+  .vl .btn.primary.is-done { background: color-mix(in oklab, var(--success) 70%, black); color: #fff; }
+  .vl :global(.btn.strong), .vl .own { background: var(--accent-soft); border-color: color-mix(in oklab, var(--accent) 45%, white); color: color-mix(in oklab, var(--accent) 60%, black); }
+  .vl :global(.btn:focus-visible) { outline: 3px solid var(--ink); outline-offset: 2px; }
+  .vl .notice.error { color: color-mix(in oklab, var(--danger) 70%, black); }
+
+  .count { font-weight: 600; min-height: 1.65em; }
+  .count:empty { min-height: 0; margin-top: -14px !important; }
+  .bad { list-style: none; padding: 0; display: grid; gap: 8px; }
+  .bad :global(li) { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: var(--radius-sm); border: 1px solid color-mix(in oklab, var(--danger) 45%, white); background: color-mix(in oklab, var(--danger) 7%, white); }
+  .bad :global(li > div) { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 15px; }
+  .bad :global(li .btn) { flex: none; }
+  .bad :global(small) { display: block; font-size: 13px; color: color-mix(in oklab, var(--danger) 70%, black); }
+  #vl-skipped { overflow-wrap: anywhere; }
+  .preview { border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; }
+  .preview summary { padding: 10px 12px; font-weight: 600; cursor: pointer; }
+  .preview-scroll { max-height: 264px; overflow: auto; border-top: 1px solid var(--border); }
+  .preview table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 15px; }
+  .preview th { position: sticky; top: 0; background: var(--surface-2); text-align: left; font-size: 13px; padding: 6px 12px; color: var(--text-2); }
+  .preview :global(td) { padding: 7px 12px; border-top: 1px solid var(--border); overflow-wrap: anywhere; vertical-align: top; }
+
+  .made { display: grid; gap: 14px; padding: 18px; border-radius: var(--radius); border: 2px solid var(--ink); }
+  .made > * { min-width: 0; }
+  .qr { display: flex; align-items: center; gap: 18px; }
+  .qr canvas { width: 176px; height: auto; flex: none; border: 1px solid var(--border); border-radius: var(--radius-sm); image-rendering: pixelated; }
+  .vl .qr-side .btn { white-space: nowrap; }
+  .qr-side { display: grid; gap: 10px; justify-items: start; }
+  dialog { border: 0; border-radius: var(--radius); padding: 14px; width: min(94vw, calc(94dvh - 70px)); max-width: none; max-height: none; background: #fff; color: var(--text); }
+  dialog::backdrop { background: rgb(21 24 38 / 0.75); }
+  dialog canvas { display: block; width: 100%; height: auto; image-rendering: pixelated; margin-top: 8px; }
+
+  .records { display: grid; gap: 10px; padding-top: 20px; border-top: 1px solid var(--border); }
+  .records ul { list-style: none; padding: 0; display: grid; gap: 10px; }
+  .records :global(li) { display: grid; gap: 6px; padding: 12px 14px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); min-width: 0; }
+  .records :global(li strong) { overflow-wrap: anywhere; }
+  .records :global(.facts) { font-size: 14px; color: var(--text-2); }
+  .records :global(.is-armed), .records :global(.is-armed:hover) { background: color-mix(in oklab, var(--danger) 80%, black); border-color: transparent; color: #fff; }
+
+  .center { justify-items: center; text-align: center; padding-block: 20px; }
+  .center h2 { font-size: 26px; overflow-wrap: anywhere; }
+  .big-count { font-size: 18px; font-weight: 700; }
+  .stack { display: grid; gap: 10px; width: min(100%, 420px); }
+  .center > .big { width: min(100%, 420px); }
+
+  .panel#vl-play { gap: 14px; }
+  .top { gap: 6px 12px; }
+  .stage { font-size: 14px; font-weight: 600; padding: 3px 10px; border-radius: 99px; background: var(--ink); color: var(--on-ink); }
+  progress { appearance: none; width: 100%; height: 8px; border: 0; border-radius: 9px; overflow: hidden; background: var(--border); }
+  progress::-webkit-progress-bar { background: var(--border); }
+  progress::-webkit-progress-value { background: var(--success); transition: width 0.2s; }
+  progress::-moz-progress-bar { background: var(--success); }
+  .question { display: grid; gap: 8px; justify-items: center; text-align: center; padding: 18px 6px 10px; }
+  .question h2 { font-size: clamp(26px, 8vw, 38px); overflow-wrap: anywhere; max-width: 100%; }
+  .ask { color: var(--text-2); font-size: 15px; }
+  .speak { justify-self: center; min-height: 40px; }
+  .choices { display: grid; gap: 10px; }
+  .choice { display: flex; align-items: center; gap: 12px; min-height: 54px; padding: 10px 14px; font: inherit; font-size: 17px; font-weight: 600; text-align: left; color: var(--text); background: var(--surface); border: 2px solid var(--border-strong); border-radius: var(--radius); cursor: pointer; }
+  .choice span { min-width: 0; overflow-wrap: anywhere; }
+  .choice b { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 7px; background: var(--surface-2); color: var(--text-2); font-size: 15px; }
+  .choice:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+  .choice:disabled { cursor: default; color: var(--text-2); }
+  .choice.is-right { border-color: var(--success); background: color-mix(in oklab, var(--success) 14%, white); color: color-mix(in oklab, var(--success) 45%, black); }
+  .choice.is-wrong { border-color: var(--danger); background: color-mix(in oklab, var(--danger) 10%, white); color: color-mix(in oklab, var(--danger) 65%, black); }
+  .choice.is-right b { background: color-mix(in oklab, var(--success) 70%, black); color: #fff; }
+  .choice.is-wrong b { background: color-mix(in oklab, var(--danger) 80%, black); color: #fff; }
+  .spell { display: grid; gap: 8px; }
+  .spell > label { font-size: 14px; font-weight: 600; color: var(--text-2); }
+  .spell-row { display: flex; gap: 8px; }
+  .spell-row input { font-size: 20px; min-height: 50px; }
+  .spell-row .btn { flex: none; min-width: 76px; }
+  .spell-row .is-right { border-color: var(--success); background: color-mix(in oklab, var(--success) 14%, white); }
+  .spell-row .is-wrong { border-color: var(--danger); background: color-mix(in oklab, var(--danger) 10%, white); }
+  .spell .ghost { justify-self: center; }
+  #vl-feedback { display: grid; gap: 6px; text-align: center; min-height: 1.65em; overflow-wrap: anywhere; }
+  #vl-feedback :global(p) { margin: 0; }
+  #vl-feedback :global(.verdict) { font-size: 18px; font-weight: 700; }
+  #vl-feedback :global(.good) { color: color-mix(in oklab, var(--success) 70%, black); }
+  #vl-feedback :global(.poor) { color: color-mix(in oklab, var(--danger) 75%, black); }
+  #vl-feedback :global(.after) { font-size: 14px; color: var(--text-2); }
+  #vl-feedback :global(.compare small) { display: block; font-size: 13px; color: var(--text-2); }
+  #vl-feedback :global(.compare span) { font: 700 22px/1.4 var(--mono); }
+  #vl-feedback :global(del) { color: color-mix(in oklab, var(--danger) 75%, black); background: color-mix(in oklab, var(--danger) 14%, white); text-decoration: line-through; }
+  #vl-feedback :global(mark) { color: color-mix(in oklab, var(--success) 50%, black); background: color-mix(in oklab, var(--success) 24%, white); text-decoration: underline; text-underline-offset: 4px; }
+  .leave { justify-self: center; }
+
+  .result { text-align: center; display: grid; gap: 4px; padding: 20px 12px; border-radius: var(--radius); background: var(--accent-soft); overflow-wrap: anywhere; }
+  .result h2 { font-size: 24px; }
+  .result #vl-perfect { font-weight: 700; color: color-mix(in oklab, var(--success) 65%, black); }
+  #vl-missed-box { display: grid; gap: 8px; }
+  .missed { list-style: none; padding: 0; }
+  .missed :global(li) { display: flex; flex-wrap: wrap; gap: 2px 14px; padding: 8px 2px; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+  #vl-report { min-height: 120px; }
+  @media (min-width: 640px) {
+    .choices { grid-template-columns: 1fr 1fr; }
+  }
+  @media (max-width: 420px) {
+    .made { padding: 14px; }
+    .qr { gap: 12px; }
+    .qr canvas { width: 156px; }
+  }
+</style>

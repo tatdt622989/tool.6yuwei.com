@@ -232,11 +232,11 @@ const manifest = localePath(locale, '/manifest.webmanifest');
               new URLSearchParams(location.search).forEach(function (value, key) {
                 if (/^utm_[a-z_]+$/.test(key)) utm.append(key, value);
               });
-              // Links a tool makes for friends (a scratch card, an invite, a card pack, a workout, a bingo game) keep their data after
-              // #key=. They count as friend-share / referral, unless the link has its own tags (Shorts do).
+              // Links a tool makes for friends (a scratch card, an invite, a card pack, a workout, a bingo game, a word list)
+              // keep their data after #key=. They count as friend-share / referral, unless the link has its own tags (Shorts do).
               // A hash taken out of the address (privateHash) still says so here; only its key is looked at.
               var linkHash = (history.state && history.state.privateHash) || location.hash;
-              if (!utm.has('utm_source') && /^#(card|gift|quiz|hb|won|amida|ck|p|s|sr|plan|report|play)=/.test(linkHash)) {
+              if (!utm.has('utm_source') && /^#(card|gift|quiz|hb|won|amida|ck|p|s|sr|plan|report|play|vocab)=/.test(linkHash)) {
                 utm.set('utm_source', 'friend-share');
                 utm.set('utm_medium', 'referral');
               }

@@ -85,7 +85,7 @@ export default defineTool({
       a: '為了讓成績有意義，輸入框停用了貼上與拖放，只能用鍵盤輸入。',
     },
   ],
-  related: ['keyboard-tester', 'word-counter', 'cps-test', 'reaction-test', 'zh-convert'],
+  related: ['keyboard-tester', 'word-counter', 'cps-test', 'reaction-test', 'zh-convert', 'vocab-link'],
   priority: 80,
   updated: '2026-10-29',
 });

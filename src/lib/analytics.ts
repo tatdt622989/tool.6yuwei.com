@@ -71,6 +71,11 @@
 // gone | join: a phone got its card | win: that phone won | host_again: a guest went on to host a game). No code is sent.
 // bingo_theme: a topic was picked for theme bingo (item_id = A animals | F food | C countries | W English words | S N J E songs).
 
+// vocab-link sends vocab_create (a practice link was made; count = words, method = qr | link by its length), vocab_open
+// (someone opened such a link; count), vocab_finish (a round was completed; method = full | drill, count, score = right at
+// the first try), vocab_make_own (they went on to make their own) and share (content_type = vocab, method = native |
+// copy_link). Never the words or the title.
+
 type Params = Record<string, string | number | boolean | undefined>;
 
 declare global {

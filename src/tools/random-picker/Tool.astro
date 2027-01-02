@@ -2,11 +2,13 @@
 import { plural } from '../../i18n/format';
 import { localePath } from '../../i18n/locales';
 import { i18nAttrs, pickStrings, type ToolProps } from '../../i18n/tool';
+import vocabLink from '../vocab-link/i18n';
 import i18n from './i18n';
 
 type Props = ToolProps;
 const { locale = 'zh-TW' } = Astro.props;
 const s = pickStrings(i18n, locale);
+const vocab = vocabLink[locale]?.entry;
 ---
 
 <div class="tool" data-tool="random-picker" {...i18nAttrs(locale, s.client)}>
@@ -40,6 +42,7 @@ const s = pickStrings(i18n, locale);
     <div class="notice error" id="rp-store-error" role="alert" hidden></div>
     <p class="hint" id="rp-class-privacy">{s.classPrivacy}</p>
   </section>
+  {vocab && <p class="rp-more"><a href="/vocab-link/">{vocab}</a></p>}
 
   <div class="field" id="rp-list-field">
     <label for="rp-input">{s.inputLabel}</label>
@@ -762,6 +765,18 @@ const s = pickStrings(i18n, locale);
   .rp-class.is-empty {
     order: 1;
     gap: 6px;
+  }
+  .rp-class.is-empty + .rp-more {
+    order: 1;
+  }
+  .rp-more {
+    margin: 0;
+    font-size: 15px;
+  }
+  .rp-more a {
+    color: var(--text);
+    text-decoration: underline;
+    text-underline-offset: 4px;
   }
   .rp-class-title {
     font-size: 16px;

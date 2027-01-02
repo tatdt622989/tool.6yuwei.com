@@ -224,7 +224,7 @@ describe('share links', () => {
     expect(back.cards[1].emoji).toBe('🐶');
   });
   it('leaves room in the character table for later additions', async () => {
-    const { CHARSET_Y } = await import('./charset');
+    const { CHARSET_Y } = await import('../../lib/link-charset');
     const chars = [...CHARSET_Y];
     expect(new Set(chars).size).toBe(chars.length);
     expect(chars.length).toBeLessThan(4096 - 1000);

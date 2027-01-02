@@ -1,12 +1,14 @@
 ---
 import { t } from '../../i18n/format';
 import { i18nAttrs, pickStrings, type ToolProps } from '../../i18n/tool';
+import vocabLink from '../vocab-link/i18n';
 import i18n from './i18n';
 import JaPrompt from './JaPrompt.astro';
 
 type Props = ToolProps;
 const { locale = 'zh-TW' } = Astro.props;
 const s = pickStrings(i18n, locale);
+const vocab = vocabLink[locale]?.entry;
 const c = s.client;
 const def = c.lang[c.langs[0]]!;
 const opts = c.langs.map((l) => ({ value: l, label: c.lang[l]!.option }));
@@ -83,6 +85,7 @@ const opts = c.langs.map((l) => ({ value: l, label: c.lang[l]!.option }));
       <span class="visually-hidden" id="tt-r-summary"></span>
     </div>
   </section>
+  {vocab && <p class="tt-more"><a href="/vocab-link/">{vocab}</a></p>}
 
   <div class="tt-bests">
     <span class="label">{s.bestsLabel}</span>
@@ -735,6 +738,15 @@ const opts = c.langs.map((l) => ({ value: l, label: c.lang[l]!.option }));
       opacity: 0;
       transform: translateY(6px);
     }
+  }
+  .tt-more {
+    margin: 0;
+    font-size: 15px;
+  }
+  .tt-more a {
+    color: var(--text);
+    text-decoration: underline;
+    text-underline-offset: 4px;
   }
   .tt-bests {
     display: grid;
