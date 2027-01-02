@@ -783,6 +783,14 @@ export function normalizeDraft(raw: unknown): Draft {
   };
 }
 
+/** What starting a new draw would delete from this device: drawn winners, or only a list. */
+export type OwnDraw = 'results' | 'list';
+
+export function ownDraw(draft: Draft, session: Session | null): OwnDraw | null {
+  if (session && progress(session).done > 0) return 'results';
+  return session || draft.people.trim() || draft.prizes.trim() ? 'list' : null;
+}
+
 /* ---------- Names on screen ---------- */
 
 const WIDE = /[ᄀ-ᅟ⺀-꓏가-힣豈-﫿︰-﹏＀-｠￠-￦]/u;
@@ -882,4 +890,228 @@ export function fitNames(count: number, widestEm: number, width: number, height:
   const wrapped = tidiest(layouts);
   const best = wrapped.size >= oneLine.size * WRAP_GAIN ? wrapped : oneLine;
   return { columns: best.columns, lines: best.lines, size: Math.max(min, Math.min(best.size, max)) };
+}
+
+/* ---------- 3D ball machine: which prizes use it ---------- */
+
+export const LOOKS = ['roll', 'balls'] as const;
+/** How a prize is revealed: rolling names, or a ball out of the 3D machine. */
+export type Look = (typeof LOOKS)[number];
+export const isLook = (v: unknown): v is Look => typeof v === 'string' && (LOOKS as readonly string[]).includes(v);
+
+/**
+ * A stable key per prize: its name and how many prizes with that name come before it. The looks live in their own
+ * browser setting under these keys, so the prize list, the saved draw and the results link keep their format.
+ */
+export function prizeKeys(names: readonly string[]): string[] {
+  const seen = new Map<string, number>();
+  return names.map((name) => {
+    const nth = seen.get(name) ?? 0;
+    seen.set(name, nth + 1);
+    return `${name}\n${nth}`;
+  });
+}
+
+/** Keys kept in the setting; far more than one draw can have. */
+const MAX_BALL_KEYS = 300;
+
+/** Reads the setting from localStorage: the keys of the prizes that use the machine. Anything else counts as not set. */
+export function normalizeBallPrizes(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  return [...new Set(raw.filter((key): key is string => typeof key === 'string' && /\n\d+$/.test(key)))].slice(-MAX_BALL_KEYS);
+}
+
+/** Rolling names unless the host chose the machine for this prize. */
+export function lookOf(balls: readonly string[], names: readonly string[], index: number): Look {
+  const key = prizeKeys(names)[index];
+  return key !== undefined && balls.includes(key) ? 'balls' : 'roll';
+}
+
+export function withLook(balls: readonly string[], names: readonly string[], index: number, look: Look): string[] {
+  const key = prizeKeys(names)[index];
+  if (key === undefined) return [...balls];
+  const others = balls.filter((item) => item !== key);
+  return look === 'balls' ? [...others, key] : others;
+}
+
+/**
+ * Follows a prize whose line is being edited, so typing in the prize list does not lose its look. Several lines changing
+ * at once is a different list, which starts with rolling names.
+ */
+export function carryLooks(balls: readonly string[], before: readonly string[], after: readonly string[]): string[] {
+  if (before.length !== after.length) return [...balls];
+  const from = prizeKeys(before);
+  const to = prizeKeys(after);
+  const [was, is] = [new Set(from), new Set(to)];
+  const renamed = new Map<string, string>();
+  from.forEach((key, i) => {
+    if (key !== to[i] && !is.has(key) && !was.has(to[i])) renamed.set(key, to[i]);
+  });
+  if (renamed.size !== 1) return [...balls];
+  return [...new Set(balls.map((key) => renamed.get(key) ?? key))];
+}
+
+/** Drops the looks of prizes that are no longer on the list. */
+export function keepLooks(balls: readonly string[], names: readonly string[]): string[] {
+  const keys = new Set(prizeKeys(names));
+  return balls.filter((key) => keys.has(key));
+}
+
+/* ---------- 3D ball machine: what is in it ---------- */
+
+/** Most balls in the globe. With more people than this, the balls are only a sample. */
+export const MAX_BALLS = 24;
+
+export const isSampled = (people: number): boolean => people > MAX_BALLS;
+
+/**
+ * The people on the balls in the globe, the winners first in the order they come out, then others from the pool picked
+ * at random. With more winners than balls, the later winners are printed on balls that have already been out.
+ */
+export function globeBalls(pool: readonly number[], winners: readonly number[], random?: RandomSource): number[] {
+  const inGlobe = winners.slice(0, MAX_BALLS);
+  const won = new Set(winners);
+  const others = pool.filter((person) => !won.has(person));
+  return [...inGlobe, ...sample(others, MAX_BALLS - inGlobe.length, random)];
+}
+
+/** The characters of a text as a reader sees them, so an emoji or an accented letter is never cut in half. */
+export function graphemes(text: string): string[] {
+  if (typeof Intl !== 'undefined' && 'Segmenter' in Intl) {
+    return Array.from(new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text), (part) => part.segment);
+  }
+  return Array.from(text);
+}
+
+const BALL_LINES = 3;
+/** Longest line on a ball, in em, before a word is broken. */
+const BALL_LINE_EM = 8;
+/** Lines shorter than this gain nothing from being split. */
+const BALL_SHORT_EM = 4;
+
+/**
+ * A name as the lines printed on a ball: up to three, broken at spaces where possible. Only a name too long for
+ * three lines is cut, with 「…」 at the end; the opened ball and the winner list always show it in full.
+ */
+export function ballLines(name: string): string[] {
+  const words = name
+    .trim()
+    .split(/\s+/)
+    .flatMap((word) => {
+      const parts = Math.ceil(estimateEm(word) / BALL_LINE_EM);
+      if (parts <= 1) return [{ text: word, glue: ' ' }];
+      const chars = graphemes(word);
+      const size = Math.ceil(chars.length / parts);
+      return Array.from({ length: Math.ceil(chars.length / size) }, (_, i) => ({
+        text: chars.slice(i * size, (i + 1) * size).join(''),
+        glue: i === 0 ? ' ' : '',
+      }));
+    });
+  const width = Math.max(BALL_SHORT_EM, ...words.map((word) => estimateEm(word.text)), estimateEm(name.trim()) / BALL_LINES);
+  const lines: string[] = [];
+  for (const { text, glue } of words) {
+    const joined = lines.length > 0 ? lines[lines.length - 1] + glue + text : '';
+    if (joined && estimateEm(joined) <= width) lines[lines.length - 1] = joined;
+    else lines.push(text);
+  }
+  if (lines.length <= BALL_LINES) return lines;
+  const kept = lines.slice(0, BALL_LINES);
+  const tail = graphemes(kept[BALL_LINES - 1]);
+  if (estimateEm(kept[BALL_LINES - 1]) + 1 > BALL_LINE_EM) tail.pop();
+  kept[BALL_LINES - 1] = `${tail.join('')}…`;
+  return kept;
+}
+
+/* ---------- 3D ball machine: timing ---------- */
+
+/** The balls tumble this long before the first one leaves. The frame rate is measured inside this time. */
+export const TUMBLE_MS = 1800;
+const FIRST_BALL_MS = 4600;
+/** Each ball of a batch takes this share of the time of the one before. */
+const BALL_SPEEDUP = 0.7;
+const FAST_BALL_MS = 750;
+/** A batch never takes longer than this after the tumbling, whatever its size. */
+export const MAX_BATCH_MS = 40_000;
+/** The winner shows this far into a ball's turn. */
+const OPEN_AT = 0.68;
+
+/** One ball's turn, in ms after the tumbling: it leaves the globe, shows its winner, and makes room for the next. */
+export interface BallTurn {
+  start: number;
+  open: number;
+  end: number;
+}
+
+/** One turn per winner: the first ball takes its time, later ones come faster and faster. */
+export function ballSchedule(count: number): BallTurn[] {
+  const length = (i: number, floor: number) => Math.max(floor, FIRST_BALL_MS * BALL_SPEEDUP ** i);
+  const total = (floor: number) => Array.from({ length: count }, (_, i) => length(i, floor)).reduce((sum, ms) => sum + ms, 0);
+  let floor = FAST_BALL_MS;
+  if (total(floor) > MAX_BATCH_MS) {
+    let low = 0;
+    for (let i = 0; i < 30; i++) {
+      const mid = (low + floor) / 2;
+      if (total(mid) > MAX_BATCH_MS) floor = mid;
+      else low = mid;
+    }
+    floor = low;
+  }
+  const turns: BallTurn[] = [];
+  let start = 0;
+  for (let i = 0; i < count; i++) {
+    const ms = length(i, floor);
+    turns.push({ start, open: start + ms * OPEN_AT, end: start + ms });
+    start += ms;
+  }
+  return turns;
+}
+
+/* ---------- 3D ball machine: falling back to rolling names ---------- */
+
+/** Why a draw used rolling names although the prize is set to the machine. */
+export const FALLBACK_REASONS = ['reduced_motion', 'webgl', 'load_failed', 'low_fps', 'context_lost', 'long_frames'] as const;
+export type FallbackReason = (typeof FALLBACK_REASONS)[number];
+
+/** What rules the machine out before anything is loaded, or null. */
+export function blockedBy(device: { reducedMotion: boolean; webgl: boolean }): FallbackReason | null {
+  if (device.reducedMotion) return 'reduced_motion';
+  return device.webgl ? null : 'webgl';
+}
+
+export const MEASURE_MS = 1000;
+export const MIN_FPS = 20;
+export const LONG_FRAME_MS = 500;
+export const LONG_FRAMES = 3;
+
+/**
+ * Watches the time between frames: first the average over one second, then three long frames in a row.
+ * `push` returns the reason to stop, or null to carry on.
+ */
+export class FrameMonitor {
+  private frames = 0;
+  private elapsed = 0;
+  private long = 0;
+  /** True once the first second has been measured and was fast enough. */
+  measured = false;
+
+  push(ms: number): FallbackReason | null {
+    if (!this.measured) {
+      this.frames++;
+      this.elapsed += ms;
+      if (this.elapsed < MEASURE_MS) return null;
+      if ((this.frames * 1000) / this.elapsed < MIN_FPS) return 'low_fps';
+      this.measured = true;
+      return null;
+    }
+    this.long = ms > LONG_FRAME_MS ? this.long + 1 : 0;
+    return this.long >= LONG_FRAMES ? 'long_frames' : null;
+  }
+
+  /** The page was hidden, which pauses the frames: what was counted so far says nothing about the device. */
+  interrupt(): void {
+    this.long = 0;
+    if (this.measured) return;
+    this.frames = 0;
+    this.elapsed = 0;
+  }
 }

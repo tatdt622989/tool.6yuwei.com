@@ -3,6 +3,7 @@ import StageCredit from '../../components/StageCredit.astro';
 import Icon from '../../components/Icon.astro';
 import { localePath } from '../../i18n/locales';
 import { i18nAttrs, pickStrings, type ToolProps } from '../../i18n/tool';
+import MachineArt from './MachineArt.astro';
 import { LIMITS } from './logic';
 import i18n from './i18n';
 
@@ -49,10 +50,12 @@ const s = pickStrings(i18n, locale);
     {s.show && <canvas class="pd-guest-confetti" id="pd-guest-confetti" aria-hidden="true"></canvas>}
     <div class="pd-board" id="pd-guest-board"></div>
     <p class="hint pd-guest-note">{s.guestNote}</p>
-    <button class="btn primary pd-start" type="button" id="pd-make-own"><Icon name="Trophy" size={20} />{s.makeOwn}</button>
+    <button class="btn" type="button" id="pd-back-own" hidden>{s.backToOwn}</button>
+    <a class="btn primary pd-start" id="pd-next" href={`${localePath(locale, '/prize-draw/')}#new`}><Icon name="Trophy" size={20} />{s.nextDraw}</a>
   </section>
 
   <section class="pd-setup" id="pd-setup">
+    <button class="btn small pd-resume" type="button" id="pd-resume" hidden><Icon name="RotateCcw" size={16} />{s.backToOwn}</button>
     <div class="field">
       <div class="pd-label-row">
         <label for="pd-people">{s.peopleLabel}</label>
@@ -86,6 +89,47 @@ const s = pickStrings(i18n, locale);
       {s.commentLink && <p class="hint pd-comments"><a id="pd-comment-link" href={localePath(locale, '/comment-draw/')}>{s.commentLink}</a></p>}
     </div>
 
+    <section class="pd-demo" id="pd-demo" aria-labelledby="pd-demo-title">
+      <div class="pd-demo-art" id="pd-demo-art"><MachineArt /></div>
+      <div class="pd-demo-text">
+        <p class="pd-demo-title" id="pd-demo-title" role="heading" aria-level="2">{s.ballTitle}</p>
+        <p class="pd-demo-lead">{s.ballLead}</p>
+      </div>
+      <div class="pd-demo-result" id="pd-demo-result" role="status">
+        <p class="pd-demo-winner" id="pd-demo-winner"></p>
+        <p class="pd-demo-note" id="pd-demo-note"></p>
+      </div>
+      <button class="btn pd-demo-btn" type="button" id="pd-trial"><Icon name="Play" size={18} /><span id="pd-trial-label">{s.ballTrial}</span></button>
+      <div class="pd-ball-notes">
+        <p>{s.ballFair}</p>
+        <p id="pd-demo-sampled" hidden>{s.ballSampled}</p>
+      </div>
+      <div class="pd-stage is-hall" id="pd-demo-view" hidden>
+        <div class="pd-screen" id="pd-demo-screen" tabindex="-1">
+          <div class="pd-hall" aria-hidden="true"><div class="pd-ball-host" id="pd-demo-host"></div><div class="pd-halo"></div></div>
+          <canvas class="pd-confetti" id="pd-demo-confetti" aria-hidden="true"></canvas>
+          <div class="pd-bar">
+            <button class="btn small ghost pd-trial-close" type="button" id="pd-trial-close"><Icon name="X" size={16} />{s.trialClose}</button>
+          </div>
+          <div class="pd-head" id="pd-demo-head"><p class="pd-prize" id="pd-demo-prize"></p></div>
+          <div class="pd-show" id="pd-demo-show">
+            <p class="pd-ball-loading" id="pd-demo-loading">{s.client.ballLoading}</p>
+            <ol class="pd-names" id="pd-demo-names"><li class="pd-card" id="pd-demo-card"><span class="pd-card-name" id="pd-demo-name"></span></li></ol>
+          </div>
+          <div class="notice pd-fallback" id="pd-demo-fallback" role="status" hidden></div>
+          <div class="pd-controls" id="pd-demo-controls">
+            <p class="pd-trial-note" id="pd-trial-note" hidden></p>
+            <button class="btn pd-go pd-skip" type="button" id="pd-trial-skip" hidden><Icon name="SkipForward" size={18} />{s.ballSkip}</button>
+            <div class="pd-trial-next" id="pd-trial-next" hidden>
+              <button class="btn primary pd-go" type="button" id="pd-trial-done">{s.trialClose}</button>
+              <button class="btn pd-go" type="button" id="pd-trial-again">{s.client.ballTrialAgain}</button>
+            </div>
+            <p class="hint pd-small">{s.ballFair}</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <div class="field">
       <div class="pd-label-row">
         <label for="pd-prizes">{s.prizesLabel}</label>
@@ -95,16 +139,28 @@ const s = pickStrings(i18n, locale);
       <p class="hint pd-hint">{s.prizesHint}</p>
     </div>
 
+    <div class="pd-looks" id="pd-looks" hidden>
+      <p class="pd-looks-title" id="pd-looks-title">{s.looksHeading}</p>
+      <div class="pd-look-list" id="pd-look-list"></div>
+    </div>
+
     <label class="check"><input id="pd-no-repeat" type="checkbox" checked /> {s.noRepeat}</label>
 
     <div class="notice error" id="pd-error" role="alert" hidden></div>
+    <div class="pd-replace" id="pd-replace" role="group" aria-labelledby="pd-replace-text" tabindex="-1" hidden>
+      <p class="pd-replace-text" id="pd-replace-text"></p>
+      <div class="pd-replace-actions">
+        <button class="btn primary" type="button" id="pd-replace-back">{s.backToOwn}</button>
+        <button class="btn" type="button" id="pd-replace-start">{s.replaceStart}</button>
+      </div>
+    </div>
     <button class="btn primary pd-start" type="button" id="pd-start"><Icon name="Trophy" size={20} />{s.start}</button>
     <p class="pd-note"><Icon name="ShieldCheck" size={18} class="pd-note-icon" /><span>{s.privacyNote}</span></p>
   </section>
 
   <section class:list={['pd-stage', s.show && 'is-show']} id="pd-stage" hidden>
     <StageCredit slug="prize-draw" locale={locale} />
-    <div class="pd-screen" id="pd-screen">
+    <div class="pd-screen" id="pd-screen" tabindex="-1">
       {s.show && (
         <div class="pd-lights" aria-hidden="true">
           <span class="pd-rays"></span>
@@ -116,6 +172,7 @@ const s = pickStrings(i18n, locale);
           <span class="pd-flash"></span>
         </div>
       )}
+      <div class="pd-hall" id="pd-ball-view" aria-hidden="true" hidden><div class="pd-ball-host" id="pd-ball-host"></div><div class="pd-halo"></div></div>
       <canvas class="pd-confetti" id="pd-confetti" aria-hidden="true"></canvas>
 
       <div class="pd-bar">
@@ -124,12 +181,12 @@ const s = pickStrings(i18n, locale);
           <span class="pd-sound-icon" id="pd-sound-on"><Icon name="Volume2" size={16} /></span>
           <span class="pd-sound-icon" id="pd-sound-off" hidden><Icon name="VolumeX" size={16} /></span>
         </button>
-        <button class="btn small ghost" type="button" id="pd-fs" hidden><Icon name="Maximize" size={16} /><span class="pd-fs-label" id="pd-fs-label">{s.client.fullscreen}</span></button>
+        <button class="btn small ghost" type="button" id="pd-fs"><span class="pd-sound-icon" id="pd-fs-on"><Icon name="Maximize" size={16} /></span><span class="pd-sound-icon" id="pd-fs-off" hidden><Icon name="Minimize" size={16} /></span><span class="pd-fs-label" id="pd-fs-label">{s.client.fullscreen}</span></button>
       </div>
 
       <div class="pd-picker" id="pd-picker" role="radiogroup" aria-label={s.pickerAria}></div>
 
-      <div class="pd-head">
+      <div class="pd-head" id="pd-head">
         {s.show && <p class="pd-top" id="pd-top" hidden>{s.show.top}</p>}
         <p class="pd-prize" id="pd-prize" role="heading" aria-level="2"></p>
         <p class="pd-sub" id="pd-sub"></p>
@@ -137,21 +194,36 @@ const s = pickStrings(i18n, locale);
 
       <div class="pd-show" id="pd-show">
         {s.show && <div class="pd-wall" data-wall aria-hidden="true" hidden></div>}
+        <div class="pd-ready-art" id="pd-ready-art" hidden><MachineArt /></div>
         <p class="pd-ready" id="pd-ready"></p>
+        <p class="pd-ball-loading" id="pd-ball-loading" hidden>{s.client.ballLoading}</p>
         {s.show && <div class="pd-wall" data-wall aria-hidden="true" hidden></div>}
         <ol class="pd-names" id="pd-names"></ol>
       </div>
 
+      <div class="notice pd-fallback" id="pd-fallback" role="status" hidden></div>
       <div class="notice error pd-stage-error" id="pd-stage-error" role="alert" hidden></div>
 
-      <div class="pd-controls">
-        <div class="seg" id="pd-batch" role="radiogroup" aria-label={s.batchAria}>
-          <label><input type="radio" name="pd-batch" value="one" checked /><span>{s.batchOne}</span></label>
-          <label><input type="radio" name="pd-batch" value="all" /><span>{s.batchAll}</span></label>
+      <div class="pd-controls" id="pd-controls">
+        <div class="pd-options" id="pd-options">
+          <div class="seg" id="pd-look" role="radiogroup" aria-label={s.looksHeading}>
+            <label><input type="radio" name="pd-look" value="roll" checked /><span>{s.lookRoll}</span></label>
+            <label><input type="radio" name="pd-look" value="balls" /><span>{s.lookBalls}</span></label>
+          </div>
+          <div class="seg" id="pd-batch" role="radiogroup" aria-label={s.batchAria}>
+            <label><input type="radio" name="pd-batch" value="one" checked /><span>{s.batchOne}</span></label>
+            <label><input type="radio" name="pd-batch" value="all" /><span>{s.batchAll}</span></label>
+          </div>
         </div>
         <button class="btn primary pd-go" type="button" id="pd-go">{s.client.draw}</button>
+        <button class="btn pd-go pd-skip" type="button" id="pd-skip" hidden><Icon name="SkipForward" size={20} />{s.ballSkip}</button>
+        <p class="hint pd-skip-hint" id="pd-skip-hint" hidden>{s.ballSkipHint}</p>
         <p class="pd-finished" id="pd-finished" hidden>{s.allDone}</p>
         <p class="hint pd-key-hint" id="pd-key-hint">{s.keyHint}</p>
+        <div class="pd-ball-notes" id="pd-ball-notes" hidden>
+          <p id="pd-ball-fair">{s.ballFair}</p>
+          <p id="pd-ball-sampled" hidden>{s.ballSampled}</p>
+        </div>
       </div>
       <p class="visually-hidden" id="pd-live" aria-live="polite"></p>
     </div>
@@ -235,6 +307,15 @@ const s = pickStrings(i18n, locale);
       <span class="pd-chip-body"><span class="pd-chip-name"></span><span class="pd-chip-count"></span></span>
     </label>
   </template>
+  <template id="pd-look-tpl">
+    <div class="pd-look-row">
+      <span class="pd-look-name"></span>
+      <div class="seg" role="radiogroup">
+        <label><input type="radio" value="roll" /><span>{s.lookRollDefault}</span></label>
+        <label><input type="radio" value="balls" /><span>{s.lookBalls}</span></label>
+      </div>
+    </div>
+  </template>
   <template id="pd-card-tpl">
     <li class="pd-card">
       <span class="pd-card-name"></span>
@@ -278,29 +359,41 @@ const s = pickStrings(i18n, locale);
   import { readI18n } from '../../i18n/client';
   import { plural, t } from '../../i18n/format';
   import { confetti } from '../birthday-candles/confetti';
-  import { countDuplicates, parseEntries } from '../random-picker/logic';
+  import { countDuplicates, parseEntries, randomIndex } from '../random-picker/logic';
+  import { BallShow, preloadBalls, type ShowOutcome } from './ball-show';
+  import { FullView } from './full-view';
   import type { Strings } from './i18n';
   import { DrawSounds } from './sound';
   import {
     addBonusPrize,
+    ballSchedule,
+    carryLooks,
     checkSetup,
     cleanQuantity,
     decodeSnapshot,
     defaultPrize,
     drawWinners,
     eligible,
+    EMPTY_DRAFT,
     estimateEm,
     fitNames,
     fitsQr,
     formatResults,
+    globeBalls,
     isBatch,
     isFinished,
+    isLook,
+    isSampled,
     isTopPrize,
+    keepLooks,
     LIMITS,
+    lookOf,
     lookupShare,
     lookupWins,
+    normalizeBallPrizes,
     normalizeDraft,
     normalizeSession,
+    ownDraw,
     ownWins,
     parsePrizes,
     progress,
@@ -321,7 +414,11 @@ const s = pickStrings(i18n, locale);
     WALL_GAP_EM,
     wallRows,
     winnerCount,
+    withLook,
     type Draft,
+    type FallbackReason,
+    type Look,
+    type OwnDraw,
     type Session,
     type SharedPrize,
     type ShareOptions,
@@ -341,6 +438,11 @@ const s = pickStrings(i18n, locale);
   const SESSION_KEY = `prize-draw:${locale}:session`;
   const SOUND_KEY = 'prize-draw:sound';
   const SHARED_KEY = 'prize-draw:shared';
+  /** Which prizes use the ball machine. A setting of this browser only: never part of the draw or of a link. */
+  const BALLS_KEY = `prize-draw:${locale}:balls`;
+  /** The form of a new draw, kept in this tab only while this device still holds an earlier draw. */
+  const FRESH_KEY = `prize-draw:${locale}:fresh`;
+  const FRESH_HASH = '#new';
   const CONFETTI = ['#f0522e', '#f5c24b', '#12936a', '#2f7de1', '#e84f86', '#7a5cf0', '#ffffff'];
   /** On the red stage, colours that stand out against it. */
   const SHOW_CONFETTI = ['#ffd166', '#fff3d6', '#ff9a5c', '#7fe0b8', '#8ecbff', '#ffffff'];
@@ -351,8 +453,15 @@ const s = pickStrings(i18n, locale);
   const PARTY_DELAY_MS = 900;
   /** A second press right after a reveal is ignored, so a double tap cannot draw twice. */
   const COOLDOWN_MS = 600;
+  /** In a batch, a ball that takes less than this leaves the last name up until its own shows. */
+  const QUICK_TURN_MS = 1400;
+  /** The press that starts a draw can come as a double tap; it must not skip the animation as well. */
+  const SKIP_GUARD_MS = 400;
   /** Largest name on a full screen, as a share of its height. */
   const FULLSCREEN_NAME_SHARE = 0.22;
+  /** The same for a single winner of the ball machine, and how wide a name still goes on one line there, in em. */
+  const HALL_NAME_SHARE = 0.27;
+  const HALL_LINE_EM = 7;
   const MIN_NAME_PX = 14;
   /** On the page: the height the names aim to stay within, and the size below which they grow past it instead. */
   const PAGE_NAMES_MIN_HEIGHT = 200;
@@ -379,9 +488,112 @@ const s = pickStrings(i18n, locale);
   const prizesCount = $('#pd-prizes-count', root);
   const errorEl = $('#pd-error', root);
   const clashNote = root.querySelector<HTMLElement>('#pd-ticket-clash');
+  const demoSampled = $('#pd-demo-sampled', root);
 
-  let draft: Draft = normalizeDraft(loadPref<unknown>(DRAFT_KEY, null));
-  const saveDraft = debounce(() => savePref(DRAFT_KEY, draft), 300);
+  const storedDraft = () => normalizeDraft(loadPref<unknown>(DRAFT_KEY, null));
+  const storedLooks = () => normalizeBallPrizes(loadPref<unknown>(BALLS_KEY, null));
+  const storedSession = () => normalizeSession(loadPref<unknown>(SESSION_KEY, null));
+
+  let draft: Draft = storedDraft();
+  let ballPrizes = storedLooks();
+  /** The form is for a new draw and must leave the one saved on this device as it is. */
+  let fresh = false;
+  try {
+    const typed = JSON.parse(sessionStorage.getItem(FRESH_KEY) ?? 'null');
+    if (typed) {
+      fresh = true;
+      draft = normalizeDraft(typed.draft);
+      ballPrizes = normalizeBallPrizes(typed.balls);
+    }
+  } catch {
+    /* storage unavailable */
+  }
+
+  function saveForm() {
+    if (!fresh) return savePref(DRAFT_KEY, draft);
+    try {
+      sessionStorage.setItem(FRESH_KEY, JSON.stringify({ draft, balls: ballPrizes }));
+    } catch {
+      /* storage unavailable */
+    }
+  }
+  const saveFormSoon = debounce(saveForm, 300);
+
+  function endFresh() {
+    fresh = false;
+    try {
+      sessionStorage.removeItem(FRESH_KEY);
+    } catch {
+      /* storage unavailable */
+    }
+  }
+
+  /** From here on the form is this device's own draw, in place of any earlier one. */
+  function adoptForm() {
+    endFresh();
+    saveForm();
+    saveLooks(ballPrizes);
+  }
+
+  /* ---------- How each prize is revealed ---------- */
+  /** The visitor has pressed the trial since the page opened. */
+  let tried = false;
+  const ballShow = new BallShow();
+
+  function saveLooks(next: string[]) {
+    ballPrizes = next;
+    if (fresh) saveForm();
+    else savePref(BALLS_KEY, ballPrizes);
+  }
+
+  function chooseLook(names: string[], index: number, look: Look, source: 'setup' | 'stage') {
+    if (lookOf(ballPrizes, names, index) === look) return;
+    saveLooks(withLook(ballPrizes, names, index, look));
+    if (look === 'balls') trackEvent('prize_balls_on', { source });
+    else trackEvent('prize_balls_off', { source, after_trial: tried });
+  }
+
+  const looksEl = $('#pd-looks', root);
+  const lookList = $('#pd-look-list', root);
+  /** The prizes the rows on the form stand for. */
+  let lookNames: string[] = [];
+
+  function renderLooks(names: string[]) {
+    if (names.join('\n') !== lookNames.join('\n')) {
+      const carried = carryLooks(ballPrizes, lookNames, names);
+      if (carried.join() !== ballPrizes.join()) saveLooks(carried);
+      lookNames = names;
+      lookList.replaceChildren(
+        ...names.slice(0, LIMITS.prizes).map((name, i) => {
+          const row = clone('#pd-look-tpl');
+          $('.pd-look-name', row).textContent = name;
+          $('.seg', row).setAttribute('aria-label', t(s.lookAria, { prize: name }));
+          for (const input of $$<HTMLInputElement>('input', row)) {
+            input.name = `pd-look-${i}`;
+            input.id = `pd-look-${i}-${input.value}`;
+          }
+          return row;
+        }),
+      );
+    }
+    looksEl.hidden = names.length === 0;
+    [...lookList.children].forEach((row, i) => {
+      const look = lookOf(ballPrizes, names, i);
+      for (const input of row.querySelectorAll('input')) input.checked = input.value === look;
+    });
+  }
+
+  lookList.addEventListener('change', (event) => {
+    const input = event.target as HTMLInputElement;
+    const index = [...lookList.children].findIndex((row) => row.contains(input));
+    if (index >= 0 && isLook(input.value)) chooseLook(lookNames, index, input.value, 'setup');
+  });
+
+  /** Another draw's prizes come into the form: their rows start over, so no look is carried across. */
+  function clearLooks() {
+    lookNames = [];
+    lookList.replaceChildren();
+  }
 
   function readForm(): Draft {
     return { people: peopleInput.value, prizes: prizesInput.value, noRepeat: noRepeatInput.checked, dedupe: dedupeInput.checked };
@@ -409,6 +621,8 @@ const s = pickStrings(i18n, locale);
     prizesCount.textContent = prizes.length
       ? plural(locale, prizes.length, s.prizeCount) + s.countJoin + plural(locale, totalSlots(prizes), s.slotCount)
       : '';
+    demoSampled.hidden = !isSampled(people);
+    renderLooks(prizes.map((prize) => prize.name));
     if (!clashNote || !lookup) return;
     // 「7」 and 「007」 are two people in the draw but one ticket on a guest's phone: fine to draw, no look-up link.
     const clash = ticketClash(entries);
@@ -418,8 +632,11 @@ const s = pickStrings(i18n, locale);
 
   function onFormChange() {
     draft = readForm();
-    saveDraft();
+    // Nothing of their own to protect: the form is saved like any other.
+    if (fresh && !ownDraw(storedDraft(), storedSession())) adoptForm();
+    else saveFormSoon();
     showError('');
+    askReplace(null);
     renderSetup();
   }
   setupEl.addEventListener('input', onFormChange);
@@ -465,9 +682,23 @@ const s = pickStrings(i18n, locale);
     }
   }
 
-  $('#pd-start', root).addEventListener('click', () => {
+  /* ---------- Starting ---------- */
+  const startBtn = $<HTMLButtonElement>('#pd-start', root);
+  const replaceEl = $('#pd-replace', root);
+
+  /** Takes the place of the start button while an earlier draw on this device would be lost. */
+  function askReplace(kept: OwnDraw | null) {
+    replaceEl.hidden = !kept;
+    startBtn.hidden = !!kept;
+    if (!kept) return;
+    $('#pd-replace-text', replaceEl).textContent = kept === 'results' ? s.replaceResults : s.replaceList;
+    replaceEl.focus({ preventScroll: true });
+    replaceEl.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+  }
+
+  function start(replace: boolean) {
     draft = readForm();
-    savePref(DRAFT_KEY, draft);
+    saveForm();
     const people = parseEntries(draft.people, draft.dedupe, split);
     const prizes = parsePrizes(draft.prizes);
     const error = checkSetup(people.length, prizes, draft.noRepeat);
@@ -483,12 +714,20 @@ const s = pickStrings(i18n, locale);
       );
       return;
     }
+    // Read again here: another tab may have started a draw since this form was opened.
+    const kept = ownDraw(fresh ? storedDraft() : EMPTY_DRAFT, storedSession());
+    if (kept && !replace) return askReplace(kept);
     session = startSession(people, prizes, draft.noRepeat, session?.batch);
     saveSession();
+    adoptForm();
+    saveLooks(keepLooks(ballPrizes, prizes.map((prize) => prize.name)));
+    if (ballPrizes.length > 0) preloadBalls();
     showStage();
     goBtn.focus({ preventScroll: true });
     stage.scrollIntoView({ block: 'start', behavior: 'instant' });
-  });
+  }
+  startBtn.addEventListener('click', () => start(false));
+  $('#pd-replace-start', root).addEventListener('click', () => start(true));
 
   /* ---------- Stage ---------- */
   /** What the big area shows instead of the "ready" line: some winners of one prize. */
@@ -507,14 +746,25 @@ const s = pickStrings(i18n, locale);
   const readyEl = $('#pd-ready', root);
   const namesEl = $('#pd-names', root);
   const stageError = $('#pd-stage-error', root);
-  const batchEl = $('#pd-batch', root);
   const batchRadios = $$<HTMLInputElement>('input[name="pd-batch"]', root);
   const goBtn = $<HTMLButtonElement>('#pd-go', root);
   const finishedEl = $('#pd-finished', root);
   const keyHint = $('#pd-key-hint', root);
   const liveEl = $('#pd-live', root);
   const board = $('#pd-board', root);
-  const confettiCanvas = $<HTMLCanvasElement>('#pd-confetti', root);
+  const optionsEl = $('#pd-options', root);
+  const lookRadios = $$<HTMLInputElement>('input[name="pd-look"]', root);
+  const readyArt = $('#pd-ready-art', root);
+  const ballView = $('#pd-ball-view', root);
+  const ballHost = $('#pd-ball-host', root);
+  const ballLoading = $('#pd-ball-loading', root);
+  const ballNotes = $('#pd-ball-notes', root);
+  const ballSampled = $('#pd-ball-sampled', root);
+  const headEl = $('#pd-head', root);
+  const controlsEl = $('#pd-controls', root);
+  const skipBtn = $<HTMLButtonElement>('#pd-skip', root);
+  const skipHint = $('#pd-skip-hint', root);
+  const fallbackEl = $('#pd-fallback', root);
 
   let session: Session | null = null;
   let view: View | null = null;
@@ -522,12 +772,17 @@ const s = pickStrings(i18n, locale);
   let busy = false;
   /** A one-off message under the names, cleared by the next action. */
   let message = '';
+  /** Says that this draw used rolling names instead of the ball machine; cleared by the next action. */
+  let fallbackNote = '';
   /** The names on screen, in card order; the type is sized for these. */
   let shownNames: string[] = [];
   let stopConfetti = () => {};
   const topEl = root.querySelector<HTMLElement>('#pd-top');
   const walls = $$('[data-wall]', root);
   const sounds = new DrawSounds(loadPref(SOUND_KEY, true));
+
+  const sessionNames = () => session?.prizes.map((prize) => prize.name) ?? [];
+  const fallbackText = (reason: FallbackReason) => (reason === 'reduced_motion' ? s.ballFallbackMotion : s.ballFallback);
 
   function saveSession() {
     savePref(SESSION_KEY, session);
@@ -538,7 +793,7 @@ const s = pickStrings(i18n, locale);
     stage.classList.toggle('is-busy', on);
     goBtn.setAttribute('aria-disabled', String(on || !canPress()));
     for (const input of $$<HTMLInputElement>('input', picker)) input.disabled = on;
-    for (const input of batchRadios) input.disabled = on;
+    for (const input of [...batchRadios, ...lookRadios]) input.disabled = on;
   }
 
   /** The main button draws, or moves on once the selected prize is finished. */
@@ -587,6 +842,7 @@ const s = pickStrings(i18n, locale);
     prizeEl.textContent = prize.name;
     if (topEl) topEl.hidden = !(isTopPrize(session, current) && session.prizes.length > 1);
     const showing = view && view.prize === current ? view : null;
+    stage.classList.toggle('no-note', !showing?.note);
     subEl.textContent =
       showing?.note ||
       (left === 0 ? plural(locale, prize.quantity, s.prizeDone) : t(s.prizeLeft, { total: n(prize.quantity), left: n(left) }));
@@ -596,11 +852,21 @@ const s = pickStrings(i18n, locale);
     const notice = message || (left > 0 && pool === 0 ? s.poolEmpty : '');
     stageError.textContent = notice;
     stageError.hidden = notice === '';
+    fallbackEl.textContent = fallbackNote;
+    fallbackEl.hidden = fallbackNote === '';
+    const look = lookOf(ballPrizes, sessionNames(), current);
+    for (const input of lookRadios) input.checked = input.value === look;
+    // The lights go down for a prize the ball machine draws.
+    stage.classList.toggle('is-hall', look === 'balls');
+    ballView.hidden = look !== 'balls';
+    ballNotes.hidden = look !== 'balls';
+    ballSampled.hidden = !isSampled(session.participants.length);
+    stage.classList.toggle('is-prize-done', left === 0);
 
     for (const input of batchRadios) input.checked = input.value === session.batch;
     const finished = isFinished(session);
     goBtn.hidden = finished;
-    batchEl.hidden = finished;
+    optionsEl.hidden = finished;
     keyHint.hidden = finished;
     finishedEl.hidden = !finished;
     goBtn.textContent = left === 0 && !finished ? t(s.next, { prize: session.prizes[defaultPrize(session)].name }) : s.draw;
@@ -658,6 +924,9 @@ const s = pickStrings(i18n, locale);
     namesEl.replaceChildren(...cards);
     readyEl.hidden = cards.length > 0;
     renderWall(cards.length === 0);
+    stage.classList.toggle('is-one', cards.length === 1);
+    stage.classList.toggle('is-revealed', cards.length > 0 && !rolling);
+    readyArt.hidden = cards.length > 0 || lookOf(ballPrizes, sessionNames(), current) !== 'balls';
     layoutNames();
     return cards;
   }
@@ -715,40 +984,65 @@ const s = pickStrings(i18n, locale);
     return count <= 12 ? 32 : 24;
   }
 
-  function layoutNames() {
-    const card = namesEl.querySelector<HTMLElement>('.pd-card');
-    const width = namesEl.clientWidth;
-    const count = shownNames.length;
+  /** The height a screen leaves for its names next to everything else on it. */
+  function roomFor(show: HTMLElement): number {
+    const screen = show.parentElement!;
+    const style = getComputedStyle(screen);
+    let room = screen.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+    for (const item of screen.children) {
+      if (item === show || getComputedStyle(item).position === 'absolute') continue;
+      const { offsetHeight } = item as HTMLElement;
+      if (offsetHeight > 0) room -= offsetHeight + parseFloat(style.rowGap);
+    }
+    return Math.max(0, room);
+  }
+
+  /** Sizes the cards of one list for the names on them: on the stage and in the trial. */
+  function layoutCards(view: HTMLElement, show: HTMLElement, names: HTMLElement, texts: string[]) {
+    // While the balls are out only the card of the winner just announced is there.
+    const card = names.querySelector<HTMLElement>('.pd-card.is-now') ?? names.querySelector<HTMLElement>('.pd-card');
+    const width = names.clientWidth;
+    const count = texts.length;
     if (!card || width === 0 || count === 0) return;
-    const fullscreen = stage.classList.contains('is-fullscreen');
+    const fullscreen = view.classList.contains('is-fullscreen');
+    const hall = view.classList.contains('is-hall');
     const px = (value: string) => parseFloat(value) || 0;
-    const list = getComputedStyle(namesEl);
+    const list = getComputedStyle(names);
     const box = getComputedStyle(card);
     const label = $('.pd-card-name', card);
+    const redrawHeight = card.querySelector<HTMLElement>('.pd-redraw')?.offsetHeight ?? 0;
+    const single = hall && count === 1;
+    const widest = widestEm(texts, label);
+    const screenMax = window.innerHeight * (single ? HALL_NAME_SHARE : FULLSCREEN_NAME_SHARE);
     const options = {
-      wordEm: widestEm(shownNames.flatMap(unbreakableParts), label),
+      // A single winner's name stays on one line unless it is a long one.
+      wordEm: single && widest <= HALL_LINE_EM ? widest : widestEm(texts.flatMap(unbreakableParts), label),
       gap: px(list.columnGap),
       padX: px(box.paddingLeft) + px(box.paddingRight) + px(box.borderLeftWidth) + px(box.borderRightWidth),
-      extraY: px(box.paddingTop) + px(box.paddingBottom) + px(box.borderTopWidth) + px(box.borderBottomWidth) + px(box.rowGap) + $('.pd-redraw', card).offsetHeight,
-      max: fullscreen ? window.innerHeight * FULLSCREEN_NAME_SHARE : pageNameMax(count, width),
+      extraY: px(box.paddingTop) + px(box.paddingBottom) + px(box.borderTopWidth) + px(box.borderBottomWidth) + px(box.rowGap) + redrawHeight,
+      max: fullscreen ? screenMax : pageNameMax(count, width),
       min: MIN_NAME_PX,
     };
     // On the page the names aim for about half a screen, so the draw button stays close; when that would
     // make them too small to read, the block grows downward instead.
-    const height = fullscreen ? showEl.clientHeight : Math.max(PAGE_NAMES_MIN_HEIGHT, Math.min(PAGE_NAMES_MAX_HEIGHT, window.innerHeight * 0.5));
-    const widest = widestEm(shownNames, label);
+    const onPage = Math.max(PAGE_NAMES_MIN_HEIGHT, Math.min(PAGE_NAMES_MAX_HEIGHT, window.innerHeight * 0.5));
+    // A single winner in the hall stands in the middle with the prize: its block is only as tall as the name.
+    const height = !fullscreen ? onPage : single ? roomFor(show) : show.clientHeight;
     let fit = fitNames(count, widest, width, height, options);
     if (!fullscreen && fit.size < PAGE_NAME_MIN_PX) fit = fitNames(count, widest, width, Infinity, { ...options, max: PAGE_NAME_MIN_PX });
-    namesEl.style.setProperty('--pd-cols', String(fit.columns));
-    namesEl.style.setProperty('--pd-size', `${fit.size}px`);
+    names.style.setProperty('--pd-cols', String(fit.columns));
+    names.style.setProperty('--pd-size', `${fit.size}px`);
     if (!fullscreen) return;
     // The fit works from estimates of how names wrap; if the real text still overflows the screen, step down.
     let size = fit.size;
-    for (let i = 0; i < 16 && size > MIN_NAME_PX && showEl.scrollHeight > showEl.clientHeight + 1; i++) {
+    const overflows = () => (single ? names.offsetHeight > height + 1 : show.scrollHeight > show.clientHeight + 1);
+    for (let i = 0; i < 16 && size > MIN_NAME_PX && overflows(); i++) {
       size = Math.max(MIN_NAME_PX, Math.floor(size * 0.94));
-      namesEl.style.setProperty('--pd-size', `${size}px`);
+      names.style.setProperty('--pd-size', `${size}px`);
     }
   }
+
+  const layoutNames = () => layoutCards(stage, showEl, namesEl, shownNames);
   new ResizeObserver(() => {
     layoutNames();
     revealChip();
@@ -757,6 +1051,12 @@ const s = pickStrings(i18n, locale);
   /* ---------- Drawing ---------- */
   const wait = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
 
+  function settleCard(card: HTMLElement, name: string) {
+    $('.pd-card-name', card).textContent = name;
+    card.classList.remove('is-rolling');
+    card.classList.add('is-set');
+  }
+
   /**
    * Rolls names over the cards, then stops them one by one on `finals`. Display only: the winners were
    * already drawn with crypto randomness. Skipped when the visitor prefers reduced motion.
@@ -764,9 +1064,7 @@ const s = pickStrings(i18n, locale);
   function roll(cards: HTMLElement[], finals: string[], pool: string[], top: boolean): Promise<void> {
     const labels = cards.map((card) => $('.pd-card-name', card));
     const settle = (i: number) => {
-      labels[i].textContent = finals[i];
-      cards[i].classList.remove('is-rolling');
-      cards[i].classList.add('is-set');
+      settleCard(cards[i], finals[i]);
       if (show && cards.length > 1 && i < cards.length - 1) sounds.play('stop');
     };
     if (reducedMotion.matches || pool.length < 2) {
@@ -778,7 +1076,7 @@ const s = pickStrings(i18n, locale);
     }
     const { base, stagger, slowdown } = rollPlan(cards.length, top);
     if (show) {
-      stage.classList.add('is-rolling');
+      cards[0].closest('.pd-stage')?.classList.add('is-rolling');
       sounds.drumroll(base + stagger * (cards.length - 1));
     }
     const start = performance.now();
@@ -802,28 +1100,115 @@ const s = pickStrings(i18n, locale);
     });
   }
 
-  function celebrate(big: boolean, top: boolean) {
+  /** Sound, lights and confetti for a winner, on the stage or in the trial. */
+  function celebrate(big: boolean, top: boolean, view = stage) {
     sounds.play(big ? 'fanfare' : 'reveal');
     if (show) {
       sounds.applause(big ? 5200 : 2600);
-      stage.classList.add('is-won');
-      stage.classList.toggle('is-top-won', top);
+      view.classList.add('is-won');
+      view.classList.toggle('is-top-won', top);
     }
     if (reducedMotion.matches) return;
     stopConfetti();
-    stopConfetti = confetti(confettiCanvas, show ? SHOW_CONFETTI : CONFETTI, big ? 4800 : 2800);
+    stopConfetti = confetti($<HTMLCanvasElement>('.pd-confetti', view), show ? SHOW_CONFETTI : CONFETTI, big ? 4800 : 2800);
   }
 
-  function clearShow() {
+  function clearShow(view = stage) {
     stopConfetti();
-    stage.classList.remove('is-rolling', 'is-won', 'is-top-won');
+    view.classList.remove('is-rolling', 'is-won', 'is-top-won');
   }
 
-  /** Plays out a result that is already saved in the session: roll, reveal, then update the rest of the stage. */
-  async function reveal(next: View, poolNames: string[], big: boolean, top = false) {
+  /**
+   * Finishes a ball draw the machine could not show, with rolling names. Winners it had already announced stay put,
+   * and the names settle even if the browser has stopped drawing frames.
+   */
+  async function rollInstead(cards: HTMLElement[], finals: string[], pool: string[], shown: number, top = false) {
+    cards.slice(0, shown).forEach((card, i) => settleCard(card, finals[i]));
+    if (shown < cards.length) {
+      const { base, stagger } = rollPlan(cards.length - shown, top);
+      const longest = base + stagger * (cards.length - shown) + 1500;
+      await Promise.race([roll(cards.slice(shown), finals.slice(shown), pool, top), wait(longest)]);
+    }
+    cards.forEach((card, i) => settleCard(card, finals[i]));
+  }
+
+  let skipFrom = 0;
+
+  function skipBalls() {
+    if (performance.now() >= skipFrom) ballShow.skip();
+  }
+
+  /** How much of a screen the text above and the buttons below the machine cover. */
+  function insetsOf(screen: HTMLElement, head: HTMLElement, controls: HTMLElement) {
+    const box = screen.getBoundingClientRect();
+    return {
+      top: Math.max(0, head.getBoundingClientRect().bottom - box.top),
+      bottom: Math.max(0, box.bottom - controls.getBoundingClientRect().top),
+    };
+  }
+
+  /** Shows a saved result with the ball machine; the cards of the winners appear as their balls open. */
+  async function playBalls(next: View, pool: number[], cards: HTMLElement[], rolling: string, onLast: () => void): Promise<ShowOutcome> {
+    const { participants, prizes } = session!;
+    const winners = next.slots.map((slot) => participants[prizes[next.prize].slots[slot].person]);
+    const everyone = shownNames;
+    const many = winners.length > 1;
+    if (goBtn === document.activeElement) screenEl.focus({ preventScroll: true });
+    stage.classList.add('is-playing');
+    stage.classList.remove('is-one');
+    ballLoading.hidden = skipBtn.hidden = skipHint.hidden = false;
+    goBtn.hidden = keyHint.hidden = true;
+    skipFrom = performance.now() + SKIP_GUARD_MS;
+    const outcome = await ballShow.play(ballHost, {
+      balls: globeBalls(pool, next.slots.map((slot) => prizes[next.prize].slots[slot].person)).map((person) => participants[person]),
+      winners,
+      font: getComputedStyle(prizeEl).fontFamily,
+      insets: () => insetsOf(screenEl, headEl, controlsEl),
+      onStart: () => {
+        ballLoading.hidden = true;
+        ballHost.classList.add('is-live');
+      },
+      onClack: () => sounds.play('clack'),
+      onReveal: (i) => {
+        sounds.play('pop');
+        cards.forEach((card, k) => card.classList.toggle('is-now', k === i));
+        settleCard(cards[i], winners[i]);
+        shownNames = [winners[i]];
+        if (many) subEl.textContent = t(s.ballCount, { i: n(i + 1), n: n(winners.length) });
+        stage.classList.add('is-revealed', 'is-one');
+        layoutNames();
+        if (i === winners.length - 1) onLast();
+      },
+      onNext: (i) => {
+        // Once the balls come this fast, the names follow each other without a break.
+        const { start, end } = ballSchedule(winners.length)[i + 1];
+        if (end - start < QUICK_TURN_MS) return;
+        stage.classList.remove('is-revealed', 'is-one');
+        subEl.textContent = rolling;
+      },
+    });
+    for (const card of cards) card.classList.remove('is-now');
+    shownNames = everyone;
+    ballHost.classList.remove('is-live');
+    ballLoading.hidden = skipBtn.hidden = skipHint.hidden = true;
+    goBtn.hidden = keyHint.hidden = false;
+    stage.classList.remove('is-playing');
+    stage.classList.toggle('is-one', !many);
+    stage.classList.toggle('is-revealed', outcome.status !== 'fallback');
+    layoutNames();
+    return outcome;
+  }
+
+  /**
+   * Plays out a result that is already saved in the session: roll or balls, reveal, then update the rest of the stage.
+   * `pool` is everyone who could have won, as positions in the participant list.
+   */
+  async function reveal(next: View, pool: number[], big: boolean, top = false) {
     if (!session) return;
+    const poolNames = pool.map((person) => session!.participants[person]);
     view = next;
-    message = '';
+    message = fallbackNote = '';
+    fallbackEl.hidden = true;
     clearShow();
     setBusy(true);
     prizeEl.textContent = session.prizes[next.prize].name;
@@ -831,12 +1216,39 @@ const s = pickStrings(i18n, locale);
     stageError.hidden = true;
     liveEl.textContent = '';
     const cards = renderShow(true);
-    await roll(cards, shownNames, poolNames, top);
+    let celebrated = false;
+    const cheer = () => {
+      if (!celebrated) celebrate(big, top);
+      celebrated = true;
+    };
+    if (lookOf(ballPrizes, sessionNames(), next.prize) === 'balls') {
+      sounds.unlock();
+      if (autoFull) await stageFull.enter();
+      const outcome = await playBalls(next, pool, cards, subEl.textContent ?? '', cheer);
+      if (outcome.status === 'fallback') {
+        trackEvent('prize_balls_fallback', { source: 'draw', reason: outcome.reason });
+        fallbackNote = fallbackEl.textContent = fallbackText(outcome.reason);
+        fallbackEl.hidden = false;
+        layoutNames();
+        // Nothing has been on screen yet without WebGL, so the top prize keeps its long roll; later on, no second wait.
+        await rollInstead(cards, shownNames, poolNames, outcome.shown, top && outcome.reason === 'webgl');
+      } else {
+        cards.forEach((card, i) => settleCard(card, shownNames[i]));
+        // Someone opened a results link over the draw: the winners are saved, and there is nobody to cheer for.
+        if (outcome.status === 'aborted') celebrated = true;
+        else trackEvent('prize_balls_draw', { method: outcome.status === 'skipped' ? 'skip' : 'full' });
+      }
+    } else {
+      await roll(cards, shownNames, poolNames, top);
+    }
     stage.classList.remove('is-rolling');
+    stage.classList.add('is-revealed');
     renderChrome();
+    layoutNames();
     liveEl.textContent = t(s.announce, { prize: session.prizes[next.prize].name, names: shownNames.join(s.nameSeparator) });
-    celebrate(big, top);
-    if (!root.contains(document.activeElement) || document.activeElement === document.body) goBtn.focus({ preventScroll: true });
+    cheer();
+    const focused = document.activeElement;
+    if (!root.contains(focused) || focused === document.body || focused === screenEl) goBtn.focus({ preventScroll: true });
     await wait(COOLDOWN_MS);
     setBusy(false);
   }
@@ -845,7 +1257,7 @@ const s = pickStrings(i18n, locale);
     if (!session || busy || !session.prizes[index]) return;
     session = { ...session, current: index };
     view = null;
-    message = '';
+    message = fallbackNote = '';
     saveSession();
     clearShow();
     render();
@@ -864,19 +1276,18 @@ const s = pickStrings(i18n, locale);
     }
     const pool = eligible(session, current);
     if (pool.length === 0) return;
-    const poolNames = pool.map((person) => session!.participants[person]);
     // Decided here, at the moment of the press, and saved before anything moves on screen.
     const result = drawWinners(session, current, session.batch === 'all' ? remainingOf(prize) : 1);
     if (result.slots.length === 0) return;
     session = result.session;
     saveSession();
     const top = !!show && isTopPrize(session, current);
-    void reveal({ prize: current, slots: result.slots, note: '' }, poolNames, top || remainingOf(session.prizes[current]) === 0, top);
+    void reveal({ prize: current, slots: result.slots, note: '' }, pool, top || remainingOf(session.prizes[current]) === 0, top);
   }
 
   function redraw(prizeIndex: number, slotIndex: number) {
     if (!session || busy) return;
-    const poolNames = eligible(session, prizeIndex).map((person) => session!.participants[person]);
+    const pool = eligible(session, prizeIndex);
     const result = redrawSlot(session, prizeIndex, slotIndex);
     if (!result) {
       message = s.redrawEmpty;
@@ -887,7 +1298,7 @@ const s = pickStrings(i18n, locale);
     session = { ...result.session, current: prizeIndex };
     saveSession();
     bringScreenIntoView();
-    void reveal({ prize: prizeIndex, slots: [slotIndex], note: t(s.redrawNote, { name: absentName }) }, poolNames, false);
+    void reveal({ prize: prizeIndex, slots: [slotIndex], note: t(s.redrawNote, { name: absentName }) }, pool, false);
   }
 
   function bringScreenIntoView() {
@@ -914,10 +1325,32 @@ const s = pickStrings(i18n, locale);
     });
   }
 
+  for (const input of lookRadios) {
+    input.addEventListener('change', () => {
+      if (!session || busy || !isLook(input.value)) return;
+      chooseLook(sessionNames(), session.current, input.value, 'stage');
+      if (input.value === 'balls') preloadBalls();
+      render();
+    });
+  }
+
+  skipBtn.addEventListener('click', skipBalls);
+  screenEl.addEventListener('click', (event) => {
+    if (ballShow.playing && !(event.target as Element).closest('button, a, label, input')) skipBalls();
+  });
+
   // Space and Enter press the main button from anywhere on the stage, so the host does not have to aim.
+  let keyHeld = false;
   document.addEventListener('keydown', (event) => {
-    if (stage.hidden || goBtn.hidden || qrIsOpen() || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
+    // While the balls are out, the same keys skip the rest; the press that started the draw has to be let go first.
+    const playing = ballShow.playing;
+    if (stage.hidden || (goBtn.hidden && !playing) || qrIsOpen() || event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.key !== ' ' && event.key !== 'Enter') return;
+    if (event.repeat) {
+      // Held down after starting a draw or skipping: without this the page would scroll away from the draw.
+      if (keyHeld || (playing && event.target === screenEl)) event.preventDefault();
+      return;
+    }
     const target = event.target as Element | null;
     // After choosing a prize or a draw mode the focus sits on that radio button, where the keys still count.
     const onStageRadio = target instanceof HTMLInputElement && target.type === 'radio' && stage.contains(target);
@@ -926,7 +1359,139 @@ const s = pickStrings(i18n, locale);
     const rect = screenEl.getBoundingClientRect();
     if (rect.bottom < KEYS_NEED_VISIBLE_PX || rect.top > window.innerHeight - KEYS_NEED_VISIBLE_PX) return;
     event.preventDefault();
-    press();
+    keyHeld = true;
+    if (playing) skipBalls();
+    else press();
+  });
+  document.addEventListener('keyup', () => {
+    keyHeld = false;
+  });
+  window.addEventListener('blur', () => {
+    keyHeld = false;
+  });
+
+  /* ---------- Trial with sample names ---------- */
+  const demoView = $('#pd-demo-view', root);
+  const demoScreen = $('#pd-demo-screen', root);
+  const demoHost = $('#pd-demo-host', root);
+  const demoHead = $('#pd-demo-head', root);
+  const demoPrize = $('#pd-demo-prize', root);
+  const demoShow = $('#pd-demo-show', root);
+  const demoNames = $('#pd-demo-names', root);
+  const demoLoading = $('#pd-demo-loading', root);
+  const demoCard = $('#pd-demo-card', root);
+  const demoName = $('#pd-demo-name', root);
+  const demoControls = $('#pd-demo-controls', root);
+  const demoFallback = $('#pd-demo-fallback', root);
+  const demoWinner = $('#pd-demo-winner', root);
+  const demoNote = $('#pd-demo-note', root);
+  const trialBtn = $<HTMLButtonElement>('#pd-trial', root);
+  const trialLabel = $('#pd-trial-label', root);
+  const trialSkip = $<HTMLButtonElement>('#pd-trial-skip', root);
+  const trialNote = $('#pd-trial-note', root);
+  const trialNext = $('#pd-trial-next', root);
+  const trialDone = $<HTMLButtonElement>('#pd-trial-done', root);
+  let trialRunning = false;
+  let trialWinner = '';
+
+  const layoutTrial = () => layoutCards(demoView, demoShow, demoNames, trialWinner ? [trialWinner] : []);
+
+  /** The trial only exists on the full screen: leaving it goes back to the form, with the result under the button. */
+  const trialFull = new FullView(demoView, (on) => {
+    demoView.classList.toggle('is-fullscreen', on);
+    if (on) return layoutTrial();
+    ballShow.skip();
+    stopConfetti();
+    demoView.hidden = true;
+    if (!setupEl.hidden) trialBtn.focus({ preventScroll: true });
+  });
+  new ResizeObserver(layoutTrial).observe(demoShow);
+
+  /** One round with the built-in sample names. Reads and writes nothing of the visitor's own lists or draw. */
+  async function runTrial() {
+    if (trialRunning || busy) return;
+    trialRunning = tried = true;
+    trackEvent('prize_balls_trial');
+    sounds.unlock();
+    clearShow(demoView);
+    const people = s.samplePeople;
+    const winner = randomIndex(people.length);
+    const prize = parsePrizes(s.samplePrizes[0])[0].name;
+    let opened = false;
+    const show = () => {
+      opened = true;
+      demoView.classList.add('is-revealed', 'is-one');
+      layoutTrial();
+      if (trialFull.on) celebrate(true, false, demoView);
+    };
+
+    trialWinner = people[winner];
+    demoWinner.textContent = demoNote.textContent = '';
+    demoPrize.textContent = prize;
+    demoName.textContent = ' ';
+    demoCard.classList.remove('is-set');
+    demoView.classList.remove('is-revealed', 'is-one');
+    demoView.classList.add('is-playing');
+    demoCard.classList.add('is-now');
+    demoFallback.hidden = trialNote.hidden = trialNext.hidden = true;
+    demoView.hidden = demoLoading.hidden = trialSkip.hidden = false;
+    await trialFull.enter();
+    demoScreen.focus({ preventScroll: true });
+    skipFrom = performance.now() + SKIP_GUARD_MS;
+    const outcome = await ballShow.play(demoHost, {
+      balls: globeBalls(people.map((_, i) => i), [winner]).map((person) => people[person]),
+      winners: [trialWinner],
+      font: getComputedStyle(demoPrize).fontFamily,
+      insets: () => insetsOf(demoScreen, demoHead, demoControls),
+      onStart: () => {
+        demoLoading.hidden = true;
+        demoHost.classList.add('is-live');
+      },
+      onClack: () => sounds.play('clack'),
+      onReveal: () => {
+        sounds.play('pop');
+        settleCard(demoCard, trialWinner);
+        show();
+      },
+      onNext: () => {},
+    });
+    demoHost.classList.remove('is-live');
+    demoView.classList.remove('is-playing');
+    demoLoading.hidden = trialSkip.hidden = true;
+    if (outcome.status === 'aborted') {
+      trialRunning = false;
+      trialFull.leave();
+      return;
+    }
+    if (outcome.status === 'fallback') {
+      trackEvent('prize_balls_fallback', { source: 'trial', reason: outcome.reason });
+      demoFallback.textContent = fallbackText(outcome.reason);
+      demoFallback.hidden = false;
+      demoView.classList.add('is-one');
+      if (!opened) demoCard.classList.add('is-rolling');
+      layoutTrial();
+      await rollInstead([demoCard], [trialWinner], people, opened ? 1 : 0);
+    } else settleCard(demoCard, trialWinner);
+    if (!opened) show();
+    trialRunning = false;
+    demoWinner.textContent = t(s.ballTrialWinner, { name: trialWinner });
+    demoNote.textContent = trialNote.textContent = t(s.ballTrialNote, { prize });
+    trialLabel.textContent = s.ballTrialAgain;
+    trialNote.hidden = trialNext.hidden = false;
+    if (document.activeElement === demoScreen) trialDone.focus({ preventScroll: true });
+  }
+
+  trialBtn.addEventListener('click', () => void runTrial());
+  $('#pd-trial-again', root).addEventListener('click', () => void runTrial());
+  for (const button of [trialDone, $('#pd-trial-close', root)]) button.addEventListener('click', () => trialFull.leave());
+  trialSkip.addEventListener('click', skipBalls);
+  demoScreen.addEventListener('click', (event) => {
+    if (ballShow.playing && !(event.target as Element).closest('button')) skipBalls();
+  });
+  demoScreen.addEventListener('keydown', (event) => {
+    if (event.target !== demoScreen || (event.key !== ' ' && event.key !== 'Enter')) return;
+    event.preventDefault();
+    if (!event.repeat && ballShow.playing) skipBalls();
   });
 
   /* ---------- Redraw (two presses) ---------- */
@@ -976,7 +1541,7 @@ const s = pickStrings(i18n, locale);
     if (quantity > spare) return showBonusError(t(s.bonusErrorPool, { left: n(spare), count: n(quantity) }));
     session = addBonusPrize(session, name, quantity);
     view = null;
-    message = '';
+    message = fallbackNote = '';
     clearShow();
     saveSession();
     bonusName.value = '';
@@ -1312,6 +1877,10 @@ const s = pickStrings(i18n, locale);
     findLabel.textContent = ticketText ? ticketText.ticketLabel : nameLabel;
     findInput.placeholder = ticketText ? ticketText.ticketPlaceholder : namePlaceholder;
     findInput.inputMode = ticketText ? 'numeric' : 'text';
+    ballShow.abort();
+    stageFull.leave();
+    trialFull.leave();
+    backOwnBtn.hidden = !session;
     setupEl.hidden = true;
     stage.hidden = true;
     guestEl.hidden = false;
@@ -1349,14 +1918,40 @@ const s = pickStrings(i18n, locale);
     }
   }
 
-  $('#pd-make-own', root).addEventListener('click', () => {
-    trackEvent('prize_make_own');
+  const backOwnBtn = $<HTMLButtonElement>('#pd-back-own', root);
+  const resumeBtn = $<HTMLButtonElement>('#pd-resume', root);
+
+  /** The draw saved on this device was never touched by the link: go back to it. */
+  function backToOwn() {
     leaveShared();
-    // The guest's own draw, if there is one, was never touched: go back to it.
+    endFresh();
+    draft = storedDraft();
+    ballPrizes = storedLooks();
+    session = storedSession();
+    clearLooks();
     if (session) showStage();
     else showSetup();
     root.scrollIntoView({ block: 'start', behavior: 'instant' });
-  });
+  }
+  backOwnBtn.addEventListener('click', backToOwn);
+  resumeBtn.addEventListener('click', backToOwn);
+  $('#pd-replace-back', root).addEventListener('click', backToOwn);
+
+  // The link goes to this same page with #new, which openFresh() below answers with an empty form.
+  $('#pd-next', root).addEventListener('click', () => trackEvent('prize_make_own'));
+
+  /** An empty form for a new draw. Whatever is saved on this device stays saved until the new one starts. */
+  function openFresh() {
+    history.replaceState(null, '', location.pathname + location.search);
+    leaveShared();
+    fresh = true;
+    draft = { ...EMPTY_DRAFT };
+    ballPrizes = [];
+    saveForm();
+    clearLooks();
+    showSetup();
+    root.scrollIntoView({ block: 'start', behavior: 'instant' });
+  }
 
   /* ---------- Starting over ---------- */
   const restartBtn = $<HTMLButtonElement>('#pd-restart', root);
@@ -1365,7 +1960,7 @@ const s = pickStrings(i18n, locale);
     pressTwice(restartBtn, s.restart, s.restartArm, () => {
       session = null;
       view = null;
-      message = '';
+      message = fallbackNote = '';
       saveSession();
       clearShow();
       showSetup();
@@ -1374,31 +1969,37 @@ const s = pickStrings(i18n, locale);
   });
 
   /* ---------- Full screen ---------- */
-  const fsBtn = $<HTMLButtonElement>('#pd-fs', root);
   const fsLabel = $('#pd-fs-label', root);
   /** Closing the QR code with Esc took the stage out of full screen too; the next press of the main button puts it back. */
   let stageWasFullscreen = false;
 
   /** A page may only ask for full screen while handling a press, so this waits for one. */
   function resumeFullscreen() {
-    if (stageWasFullscreen && !document.fullscreenElement) void stage.requestFullscreen().catch(() => {});
+    if (stageWasFullscreen) void stageFull.enter();
     stageWasFullscreen = false;
   }
   // A second Esc means the host does want to be out of full screen.
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') stageWasFullscreen = false;
   });
-  fsBtn.hidden = !(document.fullscreenEnabled && typeof stage.requestFullscreen === 'function');
-  fsBtn.addEventListener('click', () => {
-    if (document.fullscreenElement === stage) void document.exitFullscreen();
-    else void stage.requestFullscreen().catch(() => {});
-  });
-  document.addEventListener('fullscreenchange', () => {
-    const on = document.fullscreenElement === stage;
+  const fsOnIcon = $('#pd-fs-on', root);
+  const fsOffIcon = $('#pd-fs-off', root);
+  /** The ball machine opens the full screen by itself, unless the host has left it in the middle of a show. */
+  let autoFull = true;
+  const stageFull = new FullView(stage, (on) => {
     fsLabel.textContent = on ? s.exitFullscreen : s.fullscreen;
+    fsOnIcon.hidden = on;
+    fsOffIcon.hidden = !on;
     stage.classList.toggle('is-fullscreen', on);
+    if (!on && ballShow.playing) autoFull = false;
+    if (on) stage.scrollTo({ top: 0 });
     layoutNames();
     revealChip();
+  });
+  $('#pd-fs', root).addEventListener('click', () => {
+    if (stageFull.on) return stageFull.leave();
+    autoFull = true;
+    void stageFull.enter();
   });
 
   /* ---------- Sound on and off ---------- */
@@ -1423,20 +2024,24 @@ const s = pickStrings(i18n, locale);
   /* ---------- Views ---------- */
   function showSetup() {
     stageWasFullscreen = false;
-    if (document.fullscreenElement === stage) void document.exitFullscreen();
+    stageFull.leave();
+    ballShow.abort();
     stage.hidden = true;
     setupEl.hidden = false;
     linkError.hidden = true;
+    resumeBtn.hidden = !fresh || !ownDraw(storedDraft(), storedSession());
+    askReplace(null);
     writeForm();
     renderSetup();
   }
 
   function showStage() {
+    ballShow.abort();
     setupEl.hidden = true;
     stage.hidden = false;
     linkError.hidden = true;
     view = null;
-    message = '';
+    message = fallbackNote = '';
     showError('');
     render();
   }
@@ -1450,7 +2055,7 @@ const s = pickStrings(i18n, locale);
       return;
     }
     if (result.status === 'invalid') leaveShared();
-    if (session) showStage();
+    if (session && !fresh) showStage();
     else showSetup();
     linkError.hidden = result.status !== 'invalid';
   }
@@ -1458,6 +2063,7 @@ const s = pickStrings(i18n, locale);
   // A link opened while the page is already showing: keep it out of the address bar here too.
   window.addEventListener('hashchange', () => {
     const hash = location.hash;
+    if (hash === FRESH_HASH) return openFresh();
     if (!hash.startsWith('#won=')) return;
     history.replaceState(null, '', location.pathname + location.search);
     try {
@@ -1468,8 +2074,9 @@ const s = pickStrings(i18n, locale);
     route(hash);
   });
 
-  session = normalizeSession(loadPref<unknown>(SESSION_KEY, null));
-  route(root.dataset.shared ?? '');
+  session = storedSession();
+  if (location.hash === FRESH_HASH) openFresh();
+  else route(root.dataset.shared ?? '');
 </script>
 
 <style>
@@ -1653,6 +2260,419 @@ const s = pickStrings(i18n, locale);
     color: var(--accent);
   }
 
+  .pd-resume {
+    justify-self: start;
+  }
+  .pd-replace {
+    display: grid;
+    gap: 14px;
+    padding: 16px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+  }
+  .pd-replace:focus {
+    outline: none;
+  }
+  .pd-replace-text {
+    margin: 0;
+    color: var(--text);
+    line-height: 1.6;
+  }
+  .pd-replace-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .pd-replace-actions .btn {
+    flex: 1 1 220px;
+    min-height: 48px;
+    white-space: normal;
+  }
+
+  /* ---------- Ball machine: the card on the form ---------- */
+  .pd-demo {
+    display: grid;
+    grid-template-columns: 124px minmax(0, 1fr);
+    gap: 12px 18px;
+    align-items: center;
+    min-width: 0;
+    padding: 18px;
+    color: #fff3df;
+    background: radial-gradient(circle at 20% 30%, #a02b35, #6d1a27 50%, #380d18);
+    border-radius: var(--radius);
+  }
+  .pd-demo > :not(.pd-demo-art, .pd-demo-text) {
+    grid-column: 1 / -1;
+  }
+  .pd-demo-art {
+    aspect-ratio: 1;
+  }
+  .pd-demo-text {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+  }
+  .pd-demo-title {
+    margin: 0;
+    font-family: var(--display);
+    font-size: 20px;
+    font-weight: 800;
+    line-height: 1.35;
+    color: #ffdf94;
+  }
+  .pd-demo-lead {
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.6;
+  }
+  .pd-demo-btn {
+    justify-self: center;
+    min-width: min(100%, 280px);
+    min-height: 50px;
+    font-size: 16px;
+    white-space: normal;
+  }
+  .pd-demo-result {
+    display: grid;
+    gap: 2px;
+    text-align: center;
+  }
+  .pd-demo-result:not(:has(p:not(:empty))) {
+    display: none;
+  }
+  .pd-demo-winner {
+    margin: 0;
+    font-size: 19px;
+    font-weight: 800;
+    color: #ffdf94;
+  }
+  .pd-demo-note {
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.6;
+  }
+  .pd-ball-notes {
+    display: grid;
+    gap: 2px;
+    font-size: 13px;
+    line-height: 1.6;
+    text-align: center;
+  }
+  .pd-ball-notes p {
+    margin: 0;
+  }
+  .pd-fallback {
+    margin: 0;
+    color: var(--ink);
+    text-align: center;
+    background: #fff1cc;
+    border-color: #e5b94e;
+  }
+
+  /* ---------- The hall: a dark wine-red room with gold light, for prizes the ball machine draws ---------- */
+  .is-hall {
+    --focus: 0 0 0 3px #2a0a13, 0 0 0 6px #ffdf94;
+  }
+  .is-hall .pd-screen {
+    isolation: isolate;
+    min-height: clamp(520px, 74vh, 760px);
+    overflow: hidden;
+    color: #fff3df;
+    background: radial-gradient(circle at 50% 46%, #a02b35, #6d1a27 48%, #2a0a13);
+    border-radius: var(--radius);
+  }
+  .is-hall .pd-screen > :not(.pd-hall, .pd-confetti, .pd-lights) {
+    position: relative;
+    z-index: 2;
+  }
+  /* Paper falls behind the name, so the name can be read from the first moment. */
+  .is-hall .pd-confetti {
+    z-index: 1;
+  }
+  .pd-hall {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    overflow: hidden;
+  }
+  .pd-ball-host {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    transition: opacity 0.5s;
+  }
+  .pd-ball-host.is-live {
+    opacity: 1;
+  }
+  .pd-ball-host :global(.pd-ball-canvas) {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  /* The camera follows the ball up close: the prize and the notes keep a dark ground in front of it. */
+  .is-playing .pd-hall::before {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    content: '';
+    background:
+      linear-gradient(180deg, rgb(44 10 20 / 0.92) 13%, transparent 29%),
+      linear-gradient(0deg, rgb(44 10 20 / 0.92) 13%, transparent 30%);
+  }
+  /* The room darkens around the winner. */
+  .pd-hall::after {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    content: '';
+    background: radial-gradient(ellipse at 50% 46%, rgb(74 14 26 / 0.72), rgb(30 6 13 / 0.94) 75%);
+    opacity: 0;
+    transition: opacity 0.7s 0.35s;
+  }
+  .is-revealed .pd-hall::after {
+    opacity: 1;
+  }
+  .pd-halo {
+    position: absolute;
+    top: 46%;
+    left: 50%;
+    z-index: 1;
+    width: 150vmax;
+    aspect-ratio: 1;
+    background: repeating-conic-gradient(rgb(255 214 130 / 0.17) 0 5deg, transparent 9deg 16deg, rgb(255 214 130 / 0.17) 20deg);
+    mask-image: radial-gradient(circle, #000 4%, transparent 52%);
+    opacity: 0;
+    transform: translate(-50%, -50%);
+    transition: opacity 0.9s 0.2s;
+  }
+  .is-revealed .pd-halo {
+    opacity: 1;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .is-revealed .pd-halo {
+      animation: pd-halo-turn 90s linear infinite;
+    }
+  }
+  @keyframes pd-halo-turn {
+    from {
+      transform: translate(-50%, -50%) rotate(0deg);
+    }
+    to {
+      transform: translate(-50%, -50%) rotate(360deg);
+    }
+  }
+  .pd-ball-loading {
+    margin: auto;
+    font-size: clamp(18px, 5vw, 28px);
+    font-weight: 700;
+    text-align: center;
+  }
+
+  /* One winner: the prize and the name stand together in the middle, without a box. */
+  .is-hall.is-one .pd-head {
+    margin-top: auto;
+  }
+  .is-hall.is-one .pd-show {
+    flex: 0 1 auto;
+    min-height: 0;
+  }
+  .is-hall.is-one .pd-controls {
+    margin-top: auto;
+  }
+  .is-hall .pd-prize {
+    color: #ffdf94;
+  }
+  .is-hall.is-one .pd-prize {
+    display: grid;
+    grid-template-columns: minmax(20px, 1fr) auto minmax(20px, 1fr);
+    gap: 0.6em;
+    align-items: center;
+    font-size: clamp(20px, 5.4vw, 32px);
+  }
+  .is-hall.is-one .pd-prize::before,
+  .is-hall.is-one .pd-prize::after {
+    height: 2px;
+    content: '';
+    background: linear-gradient(90deg, transparent, #f0bf55);
+  }
+  .is-hall.is-one .pd-prize::after {
+    transform: scaleX(-1);
+  }
+  .is-hall .pd-screen :is(.pd-sub, .pd-ready, .pd-progress, .hint) {
+    color: #f6dcc0;
+  }
+  .is-hall .pd-card {
+    color: #fff3df;
+    background: linear-gradient(160deg, rgb(255 232 190 / 0.16), rgb(255 232 190 / 0.05));
+    border-color: rgb(240 191 85 / 0.6);
+    box-shadow: 0 10px 30px -12px rgb(0 0 0 / 0.6);
+  }
+  .is-hall.is-one .pd-card {
+    padding: 0.2em 0 0;
+    background: none;
+    border-color: transparent;
+    box-shadow: none;
+  }
+  .is-hall .pd-card-name {
+    color: #fff6dc;
+  }
+  .is-hall .pd-card.is-set .pd-card-name {
+    padding-block: 0.04em;
+    color: transparent;
+    background: linear-gradient(180deg, #fffef6 18%, #ffeab0 52%, #f2bd4f 92%);
+    background-clip: text;
+  }
+  .is-hall.is-one .pd-card.is-set .pd-card-name {
+    line-height: 1.18;
+    filter: drop-shadow(0 0.03em 0 #7c3a10) drop-shadow(0 0.08em 0.16em rgb(0 0 0 / 0.55));
+  }
+  .is-hall .pd-card.is-rolling .pd-card-name {
+    color: #f6dcc0;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .is-hall.is-one .pd-card.is-set {
+      animation: pd-rise 0.75s cubic-bezier(0.18, 1.25, 0.4, 1) backwards;
+    }
+    .is-hall.is-one .pd-prize {
+      animation: pd-unfold 0.6s 0.25s ease-out backwards;
+    }
+  }
+  /* The name grows out of the ball that has just opened below the middle. */
+  @keyframes pd-rise {
+    from {
+      opacity: 0;
+      transform: translateY(22vh) scale(0.15);
+    }
+  }
+  @keyframes pd-unfold {
+    from {
+      opacity: 0;
+      transform: scaleX(0.6);
+    }
+  }
+
+  /* Buttons and switches in the hall */
+  .is-hall .pd-screen .btn.ghost {
+    color: #ffe9cf;
+  }
+  .is-hall .pd-screen .btn.ghost:hover {
+    background: rgb(255 240 215 / 0.16);
+  }
+  .is-hall .pd-screen .btn.is-armed {
+    color: #fff;
+    background: #b3132c;
+    border-color: #ff9aa8;
+  }
+  .is-hall .pd-go {
+    color: #fff3df;
+    background: rgb(70 18 30 / 0.86);
+    border-color: rgb(255 226 170 / 0.5);
+  }
+  .is-hall .pd-go:hover {
+    background: #7a2434;
+  }
+  .is-hall .pd-go.primary,
+  .pd-demo-btn {
+    color: #3a0f1a;
+    background: linear-gradient(180deg, #ffe7a8, #f2bd4f);
+    border-color: #ffe7a8;
+    box-shadow: 0 10px 28px -10px rgb(0 0 0 / 0.7);
+  }
+  .is-hall .pd-go.primary:hover,
+  .pd-demo-btn:hover {
+    background: linear-gradient(180deg, #fff1c9, #f8cc69);
+  }
+  .is-hall .seg {
+    background: rgb(20 4 9 / 0.45);
+    border-color: rgb(255 226 170 / 0.28);
+  }
+  .is-hall .seg span {
+    color: #f6dcc0;
+  }
+  .is-hall .seg input:checked + span {
+    color: #3a0f1a;
+    background: #ffe7b4;
+    box-shadow: none;
+  }
+  .is-hall .pd-chip-body,
+  .is-hall .pd-chip.is-done .pd-chip-body {
+    color: #ffe9cf;
+    background: rgb(20 4 9 / 0.45);
+    border-color: rgb(255 226 170 / 0.35);
+  }
+  .is-hall .pd-chip-count {
+    color: inherit;
+  }
+  .is-hall .pd-chip input:checked + .pd-chip-body {
+    color: #3a0f1a;
+    background: #ffe7b4;
+    border-color: #ffe7b4;
+  }
+  .is-hall :is(.seg, .pd-chip) input:focus-visible + span {
+    box-shadow: var(--focus);
+  }
+  .is-hall .pd-skip {
+    min-width: 0;
+    min-height: 48px;
+    font-size: 16px;
+  }
+  .pd-trial-close {
+    margin-left: auto;
+  }
+  .pd-trial-next {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
+    width: 100%;
+  }
+  .pd-trial-note,
+  .pd-small {
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.6;
+    text-align: center;
+  }
+
+  /* ---------- Which look each prize uses ---------- */
+  .pd-looks {
+    display: grid;
+    gap: 6px;
+    min-width: 0;
+  }
+  .pd-looks-title {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-2);
+  }
+  .pd-look-list {
+    max-height: 380px;
+    padding: 0 12px;
+    overflow-y: auto;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+  }
+  .pd-look-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 12px;
+    padding: 8px 0;
+  }
+  .pd-look-row + .pd-look-row {
+    border-top: 1px solid var(--border);
+  }
+  .pd-look-name {
+    flex: 1 1 160px;
+    min-width: 0;
+    font-size: 15px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+
   /* ---------- Stage ---------- */
   .pd-stage {
     min-width: 0;
@@ -1666,6 +2686,7 @@ const s = pickStrings(i18n, locale);
     gap: 14px;
     min-width: 0;
     padding: 16px 12px 20px;
+    outline: none;
   }
   .pd-confetti {
     position: absolute;
@@ -1779,6 +2800,9 @@ const s = pickStrings(i18n, locale);
     font-weight: 800;
     line-height: 1.25;
     color: var(--accent);
+    /* Breaks at a space first, so a Chinese or Japanese word is not cut in two. */
+    word-break: keep-all;
+    text-wrap: balance;
     overflow-wrap: anywhere;
   }
   .pd-sub {
@@ -1794,6 +2818,24 @@ const s = pickStrings(i18n, locale);
     flex-direction: column;
     min-width: 0;
     min-height: clamp(150px, 30vh, 230px);
+  }
+  .is-hall .pd-show {
+    flex: 1 1 auto;
+  }
+  /* While the balls are out: no cards, or only the one of the winner whose ball has just opened. */
+  .is-playing:not(.is-revealed) .pd-names,
+  .is-playing .pd-card:not(.is-now),
+  .is-playing .pd-redraw,
+  .is-playing :is(.pd-picker, .pd-options) {
+    display: none;
+  }
+  .pd-ready-art {
+    width: min(70%, 230px, 24vh);
+    min-height: 0;
+    margin: auto auto 0;
+  }
+  .pd-ready-art:not([hidden]) + .pd-ready {
+    margin-top: 6px;
   }
   .pd-ready {
     margin: auto;
@@ -1825,11 +2867,11 @@ const s = pickStrings(i18n, locale);
     align-content: center;
     gap: 2px;
     min-width: 0;
-    padding: 10px 8px 6px;
-    background: var(--surface);
-    border: 1px solid var(--border);
+    padding: 12px 10px 8px;
+    background: linear-gradient(180deg, #fff, #fff8e9);
+    border: 1px solid #ecd6a4;
     border-radius: var(--radius);
-    box-shadow: var(--shadow);
+    box-shadow: 0 10px 26px -14px rgb(120 70 10 / 0.35);
   }
   .pd-card-name {
     max-width: 100%;
@@ -1850,7 +2892,7 @@ const s = pickStrings(i18n, locale);
     visibility: hidden;
   }
   .pd-card.is-set {
-    border-color: color-mix(in oklab, var(--accent) 55%, transparent);
+    border-color: #d9a441;
   }
   @media (prefers-reduced-motion: no-preference) {
     .pd-card.is-set {
@@ -1896,8 +2938,21 @@ const s = pickStrings(i18n, locale);
     min-height: 56px;
     padding-inline: 28px;
     font-size: 20px;
+    word-break: keep-all;
+    text-wrap: balance;
     white-space: normal;
     overflow-wrap: anywhere;
+  }
+  .pd-options {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .pd-skip-hint {
+    margin: 0;
+    text-align: center;
   }
   .pd-go[aria-disabled='true'] {
     opacity: 0.5;
@@ -1946,6 +3001,29 @@ const s = pickStrings(i18n, locale);
   }
   .is-show .pd-below {
     padding-top: 16px;
+  }
+  /* A prize the ball machine draws: the same lights, in the darker hall. They rest while the machine has the screen. */
+  .is-show.is-hall .pd-screen {
+    background: radial-gradient(circle at 50% 46%, #a02b35, #6d1a27 48%, #2a0a13);
+  }
+  .is-hall.is-playing .pd-lights,
+  .is-hall .pd-lights .pd-rays {
+    visibility: hidden;
+  }
+  /* The tag would push the prize off the dark ground in front of the balls; the line below already says it. */
+  .is-hall.is-playing .pd-top {
+    display: none;
+  }
+  /* The machine and the names share the wait, so the button stays within reach. */
+  .is-hall .pd-wall {
+    flex: none;
+  }
+  .is-hall .pd-wall .pd-run:nth-child(2) {
+    display: none;
+  }
+  .is-show.is-hall .pd-ready-art {
+    width: min(50%, 170px, 18vh);
+    margin: 0 auto;
   }
   .pd-lights {
     position: absolute;
@@ -2067,24 +3145,24 @@ const s = pickStrings(i18n, locale);
   .is-show.is-rolling .pd-controls {
     opacity: 0;
   }
-  .is-show .pd-card {
+  .is-show:not(.is-hall) .pd-card {
     --muted: #7a4a3c;
     --text-2: #6b2a22;
     --surface-2: #ffe9bf;
     background: #fff8e6;
     border: 2px solid #ffd166;
   }
-  .is-show .pd-card.is-rolling {
+  .is-show:not(.is-hall) .pd-card.is-rolling {
     background: #3f060d;
     border-color: #c0705f;
   }
-  .is-show .pd-card.is-rolling .pd-card-name {
+  .is-show:not(.is-hall) .pd-card.is-rolling .pd-card-name {
     color: #ffe2a0;
   }
-  .is-show.is-top-won .pd-card {
+  .is-show:not(.is-hall).is-top-won .pd-card {
     background: #ffd166;
   }
-  .is-show .pd-card .btn.is-armed {
+  .is-show:not(.is-hall) .pd-card .btn.is-armed {
     background: #fff8e6;
   }
   .is-show .pd-stage-error {
@@ -2132,13 +3210,13 @@ const s = pickStrings(i18n, locale);
     .is-show .pd-ready {
       animation: pd-breathe 2.4s ease-in-out infinite;
     }
-    .is-show.is-rolling .pd-card.is-rolling {
+    .is-show:not(.is-hall).is-rolling .pd-card.is-rolling {
       animation: pd-breathe 0.6s ease-in-out infinite;
     }
-    .is-show.is-won .pd-card {
+    .is-show:not(.is-hall).is-won .pd-card {
       animation: pd-glow 1.8s ease-in-out infinite;
     }
-    .is-show .pd-card.is-set {
+    .is-show:not(.is-hall) .pd-card.is-set {
       animation: pd-pop-big 0.6s cubic-bezier(0.2, 1.5, 0.4, 1);
     }
   }
@@ -2437,13 +3515,33 @@ const s = pickStrings(i18n, locale);
 
   /* ---------- Full screen: read from the back of a room, so everything scales with the screen ---------- */
   .pd-stage.is-fullscreen {
+    /* The browser sizes a real full screen; these are for the iPhone, where the stage covers the page instead. */
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    width: 100%;
+    max-width: none;
+    height: 100%;
+    max-height: none;
+    margin: 0;
+    padding: 0;
     overflow: auto;
+    border: 0;
     border-radius: 0;
   }
   .pd-stage.is-fullscreen .pd-screen {
     height: 100vh;
+    height: 100dvh;
+    min-height: 0;
     gap: 1.8vh;
-    padding: 2.4vh 4vw 3.2vh;
+    padding: max(2.4vh, env(safe-area-inset-top)) max(4vw, env(safe-area-inset-right)) max(3.2vh, env(safe-area-inset-bottom)) max(4vw, env(safe-area-inset-left));
+    border-radius: 0;
+  }
+  .is-hall.is-fullscreen {
+    scrollbar-width: none;
+  }
+  .is-hall.is-fullscreen.is-playing {
+    overflow: hidden;
   }
   .pd-stage.is-fullscreen .pd-progress {
     font-size: max(14px, 2.2vh);
@@ -2475,6 +3573,11 @@ const s = pickStrings(i18n, locale);
     padding: 0.6vh 2vh;
     font-size: max(14px, 2.1vh);
   }
+  .pd-stage.is-fullscreen .pd-chip-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   .pd-stage.is-fullscreen .pd-chip-count {
     font-size: max(12px, 1.7vh);
   }
@@ -2490,22 +3593,88 @@ const s = pickStrings(i18n, locale);
     min-height: 0;
     overflow: auto;
   }
+  /* With the prize finished there is nothing left to set: the winner has the screen. */
+  .is-hall.is-fullscreen.is-prize-done .pd-options,
+  .is-hall.is-fullscreen.is-prize-done.is-one.no-note .pd-sub {
+    display: none;
+  }
+  .is-hall.is-fullscreen .pd-skip {
+    min-width: 0;
+    min-height: max(44px, 5.4vh);
+    padding-inline: 3vh;
+    font-size: max(16px, 2.2vh);
+  }
+  .pd-stage.is-fullscreen .pd-ready-art {
+    flex: 0 1 44vh;
+    width: min(44vh, 70vw);
+  }
+  .pd-stage.is-fullscreen .pd-ball-loading {
+    font-size: max(18px, min(4.4vh, 5vw));
+  }
+  .pd-stage.is-fullscreen .pd-ball-notes {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0 18px;
+  }
+  .pd-stage.is-fullscreen .pd-ball-notes[hidden] {
+    display: none;
+  }
+  .pd-stage.is-fullscreen :is(.pd-ball-notes, .pd-skip-hint, .pd-small) {
+    font-size: max(13px, 1.9vh);
+  }
+  /* A phone on its side has no keyboard, and the machine needs the height. */
+  @media (max-height: 480px) {
+    .pd-stage.is-fullscreen :is(.pd-skip-hint, .pd-key-hint) {
+      display: none;
+    }
+    .pd-stage.is-fullscreen .pd-go {
+      min-height: 46px;
+    }
+  }
+  .pd-stage.is-fullscreen .pd-trial-note {
+    font-size: max(14px, 2.2vh);
+  }
+  .is-hall.is-fullscreen.is-one .pd-prize {
+    font-size: min(6.4vh, 6.4vw);
+  }
+  .is-hall.is-fullscreen.is-one .pd-show {
+    flex: 0 1 auto;
+    overflow: visible;
+  }
+  .pd-stage.is-fullscreen .pd-fallback {
+    font-size: max(14px, 2.2vh);
+  }
   .pd-stage.is-fullscreen .pd-ready {
     font-size: min(6vh, 8vw);
   }
   .pd-stage.is-fullscreen .pd-top {
     font-size: max(15px, 2.8vh);
   }
+  .pd-stage.is-show.is-hall.is-fullscreen .pd-ready-art {
+    flex: 0 1 30vh;
+    width: min(30vh, 60vw);
+  }
+  /* The rolling cards swell a little past their box. */
+  .is-show.is-fullscreen.is-rolling .pd-show {
+    overflow: visible;
+  }
   .pd-stage.is-fullscreen .pd-wall {
     gap: 0.6vh;
     font-size: min(4vh, 7vw);
   }
   /* A long prize name leaves less room: one row of names on each side then, never half a row. */
-  .pd-stage.is-show.is-fullscreen .pd-show {
+  .pd-stage.is-show.is-fullscreen:not(.is-one) .pd-show {
     container-type: size;
   }
   @container (max-height: 37vh) {
     .pd-wall .pd-run:nth-child(2) {
+      display: none;
+    }
+  }
+  /* With the machine in between there is only room for the names above it. */
+  @container (max-height: 37vh) {
+    .is-hall .pd-wall ~ .pd-wall {
       display: none;
     }
   }

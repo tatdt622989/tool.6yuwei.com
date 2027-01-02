@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   addBonusPrize,
+  ballLines,
+  ballSchedule,
+  blockedBy,
+  carryLooks,
   checkSetup,
   CSV_BOM,
   csvCell,
@@ -13,12 +17,25 @@ import {
   findWins,
   fitNames,
   formatResults,
+  FrameMonitor,
+  globeBalls,
   isFinished,
+  isLook,
+  isSampled,
+  keepLooks,
   LIMITS,
+  LONG_FRAME_MS,
+  lookOf,
+  MAX_BALLS,
+  MAX_BATCH_MS,
+  MEASURE_MS,
+  normalizeBallPrizes,
   normalizeDraft,
   normalizeSession,
+  ownDraw,
   parsePrizeLine,
   parsePrizes,
+  prizeKeys,
   progress,
   redrawSlot,
   remainingOf,
@@ -29,8 +46,10 @@ import {
   spareCapacity,
   startSession,
   totalSlots,
+  TUMBLE_MS,
   unbreakableParts,
   winnerNames,
+  withLook,
   type RandomSource,
   type Session,
   isTopPrize,
@@ -499,6 +518,26 @@ describe('normalizeSession', () => {
     const session = normalizeSession({ ...fresh(), batch: 'weird', current: 42 })!;
     expect(session.batch).toBe('one');
     expect(session.current).toBe(2);
+  });
+});
+
+describe('ownDraw: what a new draw would delete from this device', () => {
+  const empty = normalizeDraft(null);
+
+  it('is nothing on a device that never had a draw, whatever its boxes say', () => {
+    expect(ownDraw(empty, null)).toBeNull();
+    expect(ownDraw({ people: ' \n', prizes: '\n', noRepeat: false, dedupe: false }, null)).toBeNull();
+  });
+
+  it('is a list as soon as names or prizes are filled in, and while nobody has won yet', () => {
+    expect(ownDraw({ ...empty, people: '小明' }, null)).toBe('list');
+    expect(ownDraw({ ...empty, prizes: '頭獎' }, null)).toBe('list');
+    expect(ownDraw(empty, fresh())).toBe('list');
+  });
+
+  it('is results from the first winner on', () => {
+    expect(ownDraw(empty, drawWinners(fresh(), 0, 1, seeded(1)).session)).toBe('results');
+    expect(ownDraw({ ...empty, people: '小明' }, drawEverything(fresh(), seeded(2)))).toBe('results');
   });
 });
 
@@ -1066,5 +1105,222 @@ describe('the show on the big screen', () => {
     const tickets = [{ name: '三獎 禮券', left: 0, winners: ['7', '17'] }];
     expect(ownWins(tickets, '007', true)).toEqual([{ name: '7', prize: '三獎 禮券' }]);
     expect(ownWins(tickets, '1', true)).toEqual([]);
+  });
+});
+
+describe('how a prize is revealed', () => {
+  const names = ['頭獎', '二獎', '二獎', '普獎'];
+
+  it('is rolling names until the host chooses the machine', () => {
+    expect(names.map((_, i) => lookOf([], names, i))).toEqual(['roll', 'roll', 'roll', 'roll']);
+    const balls = withLook([], names, 0, 'balls');
+    expect(names.map((_, i) => lookOf(balls, names, i))).toEqual(['balls', 'roll', 'roll', 'roll']);
+    expect(withLook(balls, names, 0, 'roll')).toEqual([]);
+    expect(lookOf(balls, names, 9)).toBe('roll');
+    expect(withLook(balls, names, 9, 'balls')).toEqual(balls);
+    expect(['roll', 'balls', 'slots', null].map(isLook)).toEqual([true, true, false, false]);
+  });
+
+  it('tells prizes with the same name apart', () => {
+    expect(new Set(prizeKeys(names)).size).toBe(4);
+    const balls = withLook([], names, 2, 'balls');
+    expect(names.map((_, i) => lookOf(balls, names, i))).toEqual(['roll', 'roll', 'balls', 'roll']);
+  });
+
+  it('does not list a prize twice, and keeps the look when prizes are put in another order', () => {
+    const balls = withLook(withLook([], names, 0, 'balls'), names, 0, 'balls');
+    expect(balls).toHaveLength(1);
+    expect(lookOf(balls, ['普獎', '頭獎'], 1)).toBe('balls');
+    expect(lookOf(balls, ['普獎', '頭獎'], 0)).toBe('roll');
+  });
+
+  it('reads the setting back after a reload and treats anything broken as not set', () => {
+    const balls = withLook([], names, 1, 'balls');
+    expect(normalizeBallPrizes(JSON.parse(JSON.stringify(balls)))).toEqual(balls);
+    for (const raw of [null, undefined, 'balls', 3, {}, [1, null, '頭獎']]) expect(normalizeBallPrizes(raw)).toEqual([]);
+  });
+
+  it('follows a prize while its line is being edited, but not when the list is replaced', () => {
+    const balls = withLook([], names, 0, 'balls');
+    const renamed = ['頭獎 現金', '二獎', '二獎', '普獎'];
+    expect(lookOf(carryLooks(balls, names, renamed), renamed, 0)).toBe('balls');
+    const other = ['A', 'B', 'C', 'D'];
+    expect(other.map((_, i) => lookOf(carryLooks(balls, names, other), other, i))).toEqual(['roll', 'roll', 'roll', 'roll']);
+    expect(carryLooks(balls, names, names.slice(1))).toEqual(balls);
+  });
+
+  it('forgets prizes that are no longer in the draw', () => {
+    const balls = withLook(withLook([], names, 0, 'balls'), names, 3, 'balls');
+    expect(keepLooks(balls, ['普獎', '新獎'])).toEqual(prizeKeys(['普獎']));
+  });
+});
+
+describe('balls in the globe', () => {
+  const crowd = Array.from({ length: 60 }, (_, i) => i);
+
+  it('holds 24 at most, and says they are a sample only above that', () => {
+    expect(MAX_BALLS).toBe(24);
+    expect([1, 24, 25, 10_000].map(isSampled)).toEqual([false, false, true, true]);
+    expect(globeBalls(crowd.slice(0, 5), [3], seeded(1))).toHaveLength(5);
+    expect(globeBalls(crowd.slice(0, 24), [3], seeded(1))).toHaveLength(24);
+    expect(globeBalls(crowd.slice(0, 25), [3], seeded(1))).toHaveLength(24);
+  });
+
+  it('always has the winners, first and in the order they come out, and nobody twice', () => {
+    for (let seed = 0; seed < 50; seed++) {
+      const balls = globeBalls(crowd, [57, 2, 31], seeded(seed));
+      expect(balls.slice(0, 3)).toEqual([57, 2, 31]);
+      expect(new Set(balls).size).toBe(24);
+    }
+  });
+
+  it('keeps the winner’s ball whoever wins, on lists of 25 people and more', () => {
+    for (const size of [25, 26, 60]) {
+      for (const winner of crowd.slice(0, size)) expect(globeBalls(crowd.slice(0, size), [winner], seeded(winner))[0]).toBe(winner);
+    }
+  });
+
+  it('fills the globe with the first winners when there are more winners than balls', () => {
+    expect(globeBalls(crowd, crowd.slice(0, 40), seeded(2))).toEqual(crowd.slice(0, 24));
+  });
+
+  it('shows the same winner as the saved draw, the CSV and the results link, ten draws in a row', () => {
+    const people = Array.from({ length: 25 }, (_, i) => `員工${i + 1}號`);
+    let session = startSession(people, [{ name: '頭獎', quantity: 10 }], true);
+    for (let i = 0; i < 10; i++) {
+      const pool = eligible(session, 0);
+      const { session: next, slots } = drawWinners(session, 0, 1, seeded(i));
+      const winners = slots.map((slot) => next.prizes[0].slots[slot].person);
+      const [first] = globeBalls(pool, winners, seeded(i + 100));
+      session = next;
+      expect(slots).toEqual([i]);
+      expect(pool).toContain(first);
+      expect(winnerNames(session, session.prizes[0])[i]).toBe(people[first]);
+      expect(resultsCsv(session, CSV_LABELS)).toContain(`頭獎,${i + 1},${people[first]},中獎`);
+      const url = shareUrl('https://example.com/prize-draw/', session)!;
+      const shared = decodeResults(url.slice(url.indexOf('#')));
+      expect(shared.status === 'ok' && shared.prizes[0].winners[i]).toBe(people[first]);
+    }
+    expect(new Set(allWinners(session)).size).toBe(10);
+  });
+});
+
+describe('ballLines', () => {
+  it('prints short names and ticket numbers whole', () => {
+    expect(ballLines('王小明')).toEqual(['王小明']);
+    expect(ballLines(' A-0123 ')).toEqual(['A-0123']);
+  });
+
+  it('breaks at spaces', () => {
+    expect(ballLines('Alexandra Montgomery')).toEqual(['Alexandra', 'Montgomery']);
+    expect(ballLines('業務部 王小明')).toEqual(['業務部', '王小明']);
+  });
+
+  it('never uses more than three lines, and marks a name it had to cut', () => {
+    const lines = ballLines('很長的部門名稱與職稱以及員工編號還有王小明本人的完整姓名全部寫在同一行');
+    expect(lines).toHaveLength(3);
+    expect(lines[2].endsWith('…')).toBe(true);
+    for (const line of lines) expect(estimateEm(line)).toBeLessThanOrEqual(9);
+  });
+
+  it('does not cut an emoji or a combined character in half', () => {
+    const family = '👨‍👩‍👧';
+    const text = ballLines(family.repeat(20)).join('').replace('…', '');
+    expect(text.replaceAll(family, '')).toBe('');
+  });
+});
+
+describe('ballSchedule', () => {
+  it('opens every ball once, one after the other, each no slower than the one before', () => {
+    const turns = ballSchedule(8);
+    expect(turns).toHaveLength(8);
+    turns.forEach((turn, i) => {
+      expect(turn.open).toBeGreaterThan(turn.start);
+      expect(turn.end).toBeGreaterThan(turn.open);
+      if (i === 0) return;
+      expect(turn.start).toBeCloseTo(turns[i - 1].end);
+      expect(turn.end - turn.start).toBeLessThanOrEqual(turns[i - 1].end - turns[i - 1].start);
+    });
+  });
+
+  it('keeps the largest batch within its limit', () => {
+    for (const count of [1, 24, 25, 100, LIMITS.quantity]) {
+      const turns = ballSchedule(count);
+      expect(turns).toHaveLength(count);
+      expect(turns.at(-1)!.end).toBeLessThanOrEqual(MAX_BATCH_MS + 1);
+    }
+  });
+
+  it('measures the frame rate before the first ball leaves', () => {
+    expect(TUMBLE_MS).toBeGreaterThan(MEASURE_MS);
+  });
+});
+
+describe('falling back to rolling names', () => {
+  const feed = (monitor: FrameMonitor, frames: number[]) => frames.map((ms) => monitor.push(ms)).find((reason) => reason) ?? null;
+  const measured = () => {
+    const monitor = new FrameMonitor();
+    feed(monitor, Array(60).fill(17));
+    expect(monitor.measured).toBe(true);
+    return monitor;
+  };
+
+  it('does not start with reduced motion or without WebGL', () => {
+    expect(blockedBy({ reducedMotion: false, webgl: true })).toBeNull();
+    expect(blockedBy({ reducedMotion: true, webgl: true })).toBe('reduced_motion');
+    expect(blockedBy({ reducedMotion: false, webgl: false })).toBe('webgl');
+  });
+
+  it('stops below 20 frames per second over the first second, not at 20', () => {
+    expect(feed(new FrameMonitor(), Array(20).fill(50))).toBeNull();
+    expect(feed(new FrameMonitor(), Array(19).fill(1000 / 19 + 0.01))).toBe('low_fps');
+    expect(feed(new FrameMonitor(), [1200])).toBe('low_fps');
+  });
+
+  it('judges the average, not a single slow frame, and only after a whole second', () => {
+    expect(feed(new FrameMonitor(), [300, ...Array(44).fill(16)])).toBeNull();
+    expect(feed(new FrameMonitor(), Array(9).fill(100))).toBeNull();
+    expect(feed(new FrameMonitor(), Array(10).fill(100))).toBe('low_fps');
+  });
+
+  it('stops after three frames in a row over 500 ms', () => {
+    expect(LONG_FRAME_MS).toBe(500);
+    expect(feed(measured(), [501, 501])).toBeNull();
+    expect(feed(measured(), [501, 501, 501])).toBe('long_frames');
+    expect(feed(measured(), [500, 500, 500, 500])).toBeNull();
+    expect(feed(measured(), [900, 900, 16, 900, 900, 16])).toBeNull();
+  });
+
+  it('starts counting again after the page was hidden', () => {
+    const monitor = new FrameMonitor();
+    feed(monitor, Array(9).fill(100));
+    monitor.interrupt();
+    expect(feed(monitor, Array(60).fill(17))).toBeNull();
+    const later = measured();
+    feed(later, [900, 900]);
+    later.interrupt();
+    expect(feed(later, [900, 900])).toBeNull();
+  });
+});
+
+describe('data formats', () => {
+  it('still reads a results link made before the ball machine existed', () => {
+    const old =
+      '#won=eyJ2IjoxLCJwIjpbWyLpoK3njY4g54--6YeR5LiA6JCsIiwwLCLlsI_mmI4iXSxbIuS6jOeNjiDmsKPngrjpjYsiLDEsIuWwj-e-jiJdLFsi5pmu542OIOemruWIuCIsM11dfQ';
+    expect(decodeResults(old)).toEqual({
+      status: 'ok',
+      prizes: [
+        { name: '頭獎 現金一萬', left: 0, winners: ['小明'] },
+        { name: '二獎 氣炸鍋', left: 1, winners: ['小美'] },
+        { name: '普獎 禮券', left: 3, winners: [] },
+      ],
+    });
+  });
+
+  it('keeps the look of a prize out of the draw and the saved form', () => {
+    const session = drawWinners(fresh(), 0, 1, seeded(1)).session;
+    expect(Object.keys(session).sort()).toEqual(['batch', 'current', 'drawn', 'noRepeat', 'participants', 'prizes']);
+    expect(Object.keys(session.prizes[0]).sort()).toEqual(['bonus', 'name', 'quantity', 'slots']);
+    expect(Object.keys(normalizeDraft(null)).sort()).toEqual(['dedupe', 'noRepeat', 'people', 'prizes']);
   });
 });

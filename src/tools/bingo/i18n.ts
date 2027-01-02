@@ -35,6 +35,8 @@ export interface Strings {
   checkLabel: string;
   checkButton: string;
   live: LiveMarkup;
+  /** Link to prize-draw, on the locales that have it. */
+  drawLink?: string;
   client: {
     live: LiveClient;
     /** BCP 47 tag for the spoken call. */
@@ -116,6 +118,7 @@ export default defineToolI18n<Strings>({
     checkLabel: '卡片編號',
     checkButton: '對獎',
     live: liveMarkup['zh-TW'],
+    drawLink: '還要抽獎品？用尾牙抽獎，從名單直接抽出得主',
     client: {
       live: liveClient['zh-TW'],
       voiceLang: 'zh-TW',
@@ -181,6 +184,7 @@ export default defineToolI18n<Strings>({
     checkLabel: 'Card number',
     checkButton: 'Check card',
     live: liveMarkup.en,
+    drawLink: 'Giving away prizes too? Draw winners from a list of names',
     client: {
       live: liveClient.en,
       voiceLang: 'en-US',
@@ -252,6 +256,7 @@ export default defineToolI18n<Strings>({
     checkLabel: 'カード番号',
     checkButton: '確認する',
     live: liveMarkup.ja,
+    drawLink: '景品の抽選もするなら「抽選ツール」で名簿から当選者を選べます',
     client: {
       live: liveClient.ja,
       voiceLang: 'ja-JP',

@@ -90,6 +90,17 @@ export const SOUNDS = {
     bell(ctx, out, 2093, chord, 1.3, 0.12);
     bell(ctx, out, 2637, chord + 0.12, 1.2, 0.1);
   },
+  /** Two plastic balls touching, or a ball passing a joint of the track; called many times in a row. */
+  clack(ctx, out, at) {
+    const hz = 620 + Math.random() * 520;
+    tone(ctx, out, hz, at, 0.05, 0.075, 'triangle', hz * 0.7);
+    hiss(ctx, out, at, 0.03, 0.05, 3200, 2400, 1.5, 0.002);
+  },
+  /** A ball twisting open. */
+  pop(ctx, out, at) {
+    tone(ctx, out, 260, at, 0.14, 0.24, 'sine', 780);
+    hiss(ctx, out, at + 0.02, 0.12, 0.12, 2600, 5200, 0.8);
+  },
 } satisfies Record<string, Sound>;
 
 export type SoundName = keyof typeof SOUNDS;
@@ -138,6 +149,28 @@ export class DrawSounds {
     if (this.master) this.master.gain.value = on ? LEVEL : 0;
   }
 
+  /** Starts the audio inside a press, for sounds that only follow after something has loaded. */
+  unlock(): void {
+    if (!this.on) return;
+    try {
+      this.running();
+    } catch {
+      /* audio unavailable */
+    }
+  }
+
+  private running(): AudioContext {
+    if (!this.ctx) {
+      this.ctx = new AudioContext();
+      this.master = this.ctx.createGain();
+      this.master.gain.value = LEVEL;
+      this.master.connect(this.ctx.destination);
+    }
+    // 'suspended' before the first press; iOS also reports 'interrupted' after a call or a locked screen.
+    if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
+    return this.ctx;
+  }
+
   play(name: SoundName): void {
     this.run((ctx, out, at) => SOUNDS[name](ctx, out, at));
   }
@@ -172,14 +205,8 @@ export class DrawSounds {
   private run(sound: Sound): void {
     if (!this.on) return;
     try {
-      if (!this.ctx) {
-        this.ctx = new AudioContext();
-        this.master = this.ctx.createGain();
-        this.master.gain.value = LEVEL;
-        this.master.connect(this.ctx.destination);
-      }
-      if (this.ctx.state === 'suspended') void this.ctx.resume();
-      sound(this.ctx, this.master!, this.ctx.currentTime + 0.005);
+      const ctx = this.running();
+      sound(ctx, this.master!, ctx.currentTime + 0.005);
     } catch {
       /* audio unavailable */
     }

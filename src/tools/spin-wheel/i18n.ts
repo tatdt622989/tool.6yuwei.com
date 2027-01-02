@@ -16,6 +16,8 @@ export interface Strings {
   /** Link to comment-draw; empty in languages that tool does not have. */
   commentLink: string;
   classNote: string;
+  /** Link to prize-draw, on the locales that have it. */
+  drawLink?: string;
   speedLabel: string;
   speedFast: string;
   speedNormal: string;
@@ -80,6 +82,7 @@ export default defineToolI18n<Strings>({
     copyHistory: '複製紀錄',
     clearHistory: '清除紀錄',
     historyEmpty: '轉動後的結果會依序記錄在這裡，只儲存在你的瀏覽器。',
+    drawLink: '獎品很多？改用尾牙抽獎，一次排好所有獎項',
     client: {
       count: { other: '共 {n} 個選項' },
       weighted: '（含權重）',
@@ -123,6 +126,7 @@ export default defineToolI18n<Strings>({
     clearHistory: 'Clear history',
     historyEmpty: 'Each result is listed here in order. It is saved only in your browser.',
     fsIconOnly: true,
+    drawLink: 'Lots of prizes? Run them all in one prize draw',
     client: {
       count: { one: '{n} entry', other: '{n} entries' },
       weighted: ' (weighted)',
@@ -168,6 +172,7 @@ export default defineToolI18n<Strings>({
     copyHistory: '履歴をコピー',
     clearHistory: '履歴を消去',
     historyEmpty: '回した結果はここに順番に記録されます。データはブラウザ内にのみ保存されます。',
+    drawLink: '景品がたくさんあるなら「抽選ツール」でまとめて抽選',
     client: {
       count: { other: '全 {n} 項目' },
       weighted: '（重み付きあり）',

@@ -2,6 +2,7 @@
 import StageCredit from '../../components/StageCredit.astro';
 import Icon from '../../components/Icon.astro';
 import { t } from '../../i18n/format';
+import { localePath } from '../../i18n/locales';
 import { i18nAttrs, pickStrings, type ToolProps } from '../../i18n/tool';
 import LivePanel from './LivePanel.astro';
 import LivePhone from './LivePhone.astro';
@@ -111,6 +112,7 @@ const PER_PAGE = [1, 2, 4, 6];
     <button class="btn" type="button" id="bg-reset" disabled>{s.client.reset}</button>
     <button class="btn ghost" type="button" id="bg-reset-cancel" hidden>{s.cancel}</button>
   </div>
+  {s.drawLink && <p class="hint bg-draw-link bg-local"><a id="bg-draw-link" href={localePath(locale, '/prize-draw/')}>{s.drawLink}</a></p>}
 
   <details class="bg-panel bg-local" id="bg-cards">
     <summary>{s.cardsTitle}</summary>
@@ -1298,6 +1300,15 @@ const PER_PAGE = [1, 2, 4, 6];
   }
 
   /* ---------- Settings, cards and checking ---------- */
+  .bg-draw-link {
+    margin: 0;
+  }
+  .bg-draw-link a {
+    color: var(--text);
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
   /* The local caller's settings step aside while a live game has the stage. */
   .tool[data-live] > .bg-local {
     display: none;

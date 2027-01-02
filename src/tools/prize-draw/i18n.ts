@@ -55,9 +55,42 @@ export interface Strings {
   guestFindLabel: string;
   guestFindPlaceholder: string;
   guestNote: string;
-  makeOwn: string;
+  /** Guest page: opens the tool with an empty form. */
+  nextDraw: string;
+  /** Goes back to the draw saved on this device. */
+  backToOwn: string;
+  replaceStart: string;
   linkError: string;
+  ballTitle: string;
+  ballLead: string;
+  ballTrial: string;
+  ballSkip: string;
+  ballSkipHint: string;
+  /** Leaves the full-screen trial. */
+  trialClose: string;
+  /** The winner is decided before the animation. */
+  ballFair: string;
+  /** Shown with more people than balls. */
+  ballSampled: string;
+  /** Choosing how prizes are revealed, on the form and on the stage. */
+  looksHeading: string;
+  lookRollDefault: string;
+  lookRoll: string;
+  lookBalls: string;
   client: {
+    /** {prize} */
+    lookAria: string;
+    ballLoading: string;
+    /** Which winner of a batch is out: {i} of {n} */
+    ballCount: string;
+    ballTrialAgain: string;
+    /** End of a trial: {name} */
+    ballTrialWinner: string;
+    /** {prize} */
+    ballTrialNote: string;
+    /** The device cannot show the machine. */
+    ballFallback: string;
+    ballFallbackMotion: string;
     /** The chat app behind the share button. */
     chat: 'line' | 'whatsapp';
     /** Message that carries the link: {url} */
@@ -111,6 +144,9 @@ export interface Strings {
     bonusErrorPool: string;
     restart: string;
     restartArm: string;
+    /** Before a new draw takes the place of the one saved on this device. */
+    replaceResults: string;
+    replaceList: string;
     fullscreen: string;
     exitFullscreen: string;
     soundOn: string;
@@ -204,7 +240,9 @@ export default defineToolI18n<Strings>({
     guestFindLabel: '輸入名字，查你有沒有中獎',
     guestFindPlaceholder: '王小明',
     guestNote: '這份名單來自傳連結給你的人，領獎請以主辦人的公告為準。',
-    makeOwn: '我也要辦抽獎',
+    nextDraw: '下一場也用這台抽',
+    backToOwn: '回到我原本的抽獎',
+    replaceStart: '刪掉原本的，開始抽獎',
     linkError: '這個連結不完整，看不到中獎名單。請對方再傳一次。',
     tickets: {
       fromLabel: '起號',
@@ -219,7 +257,27 @@ export default defineToolI18n<Strings>({
     show: {
       top: '最大獎',
     },
+    ballTitle: '用 3D 彩球機抽大獎',
+    ballLead: '名字變成彩球在球艙裡翻滾，掉出一顆，轉開就是得主。輸入獎項後，每個獎項都可以選要不要用。',
+    ballTrial: '用範例名單試轉一次',
+    ballSkip: '跳過動畫',
+    ballSkipHint: '點畫面或按空白鍵也能跳過。',
+    trialClose: '回到設定',
+    ballFair: '得主在按下抽獎時就已決定，動畫只負責呈現。',
+    ballSampled: '球艙內的彩球僅為示意，所有人的中獎機會相同。',
+    looksHeading: '每個獎項的開獎畫面',
+    lookRollDefault: '名字滾動（預設）',
+    lookRoll: '名字滾動',
+    lookBalls: '3D 彩球機',
     client: {
+      lookAria: '「{prize}」的開獎畫面',
+      ballLoading: '彩球機準備中…',
+      ballCount: '第 {i} / {n} 位',
+      ballTrialAgain: '再試轉一次',
+      ballTrialWinner: '示範得主：{name}',
+      ballTrialNote: '示範獎項是「{prize}」。這是範例名單，不會寫進你的名單和中獎紀錄。',
+      ballFallback: '已改用名字滾動。這台裝置目前跑不動 3D 彩球機，不影響抽獎結果。',
+      ballFallbackMotion: '已改用名字滾動，因為這台裝置開啟了「減少動態」，不影響抽獎結果。',
       chat: 'line',
       shareMessage: '抽獎結果出來了！點開查你有沒有中獎：\n{url}',
       shareHint: '大家點開就能查自己有沒有中獎。連結裡只有獎項和得獎者，拿到連結的人都看得到。',
@@ -264,6 +322,8 @@ export default defineToolI18n<Strings>({
       bonusErrorPool: '還能中獎的只剩 {left} 人，不夠抽 {count} 個名額。',
       restart: '重新開始',
       restartArm: '再按一次，清除所有中獎紀錄',
+      replaceResults: '這台裝置上還有你原本的抽獎。現在開始新的，原本的名單和中獎紀錄就會刪掉。想留中獎紀錄，先回去下載 CSV。',
+      replaceList: '這台裝置上還有你原本填好的名單和獎項。現在開始新的，原本的就會刪掉。',
       fullscreen: '全螢幕',
       exitFullscreen: '離開全螢幕',
       soundOn: '開啟音效',
@@ -344,9 +404,31 @@ export default defineToolI18n<Strings>({
     guestFindLabel: 'Type your name to see if you won',
     guestFindPlaceholder: 'Alex Johnson',
     guestNote: 'This list comes from the person who sent you the link. Check with the organizer before you collect a prize.',
-    makeOwn: 'Run your own prize draw',
+    nextDraw: 'Use this for your next draw',
+    backToOwn: 'Back to my own draw',
+    replaceStart: 'Delete it and start',
     linkError: 'This link is incomplete, so the winners can’t be shown. Ask for the link again.',
+    ballTitle: 'Draw the big prizes with a 3D ball machine',
+    ballLead: 'Names tumble as balls in a glass globe, one rolls out, and it twists open to show the winner. Once your prizes are in, pick which ones use it.',
+    ballTrial: 'Try it with sample names',
+    ballSkip: 'Skip animation',
+    ballSkipHint: 'You can also click the screen or press Space to skip.',
+    trialClose: 'Back to setup',
+    ballFair: 'The winner is decided the moment you press Draw. The animation only shows the result.',
+    ballSampled: 'The balls in the globe are just a sample. Everyone has the same chance of winning.',
+    looksHeading: 'How each prize is revealed',
+    lookRollDefault: 'Rolling names (default)',
+    lookRoll: 'Rolling names',
+    lookBalls: '3D ball machine',
     client: {
+      lookAria: 'How “{prize}” is revealed',
+      ballLoading: 'Getting the ball machine ready…',
+      ballCount: 'Winner {i} of {n}',
+      ballTrialAgain: 'Try it again',
+      ballTrialWinner: 'Sample winner: {name}',
+      ballTrialNote: 'The sample prize was “{prize}”. Nothing was added to your lists or your winners.',
+      ballFallback: 'Switched to rolling names. This device can’t run the 3D ball machine right now. The result is not affected.',
+      ballFallbackMotion: 'Switched to rolling names because this device is set to reduce motion. The result is not affected.',
       chat: 'whatsapp',
       shareMessage: 'The prize draw results are in! See if you won:\n{url}',
       shareHint: 'Everyone can open the link and look up their name. It holds only the prizes and the winners, and anyone with the link can see them.',
@@ -393,6 +475,8 @@ export default defineToolI18n<Strings>({
       bonusErrorPool: 'Only {left} more people can win, which isn’t enough for {count} winners.',
       restart: 'Start over',
       restartArm: 'Press again to clear all winners',
+      replaceResults: 'Your earlier draw is still saved on this device. Starting this one deletes its name list and winners. To keep the winners, go back and download the CSV first.',
+      replaceList: 'The names and prizes you entered earlier are still saved on this device. Starting this draw deletes them.',
       fullscreen: 'Full screen',
       exitFullscreen: 'Exit full screen',
       soundOn: 'Turn sound on',
@@ -442,9 +526,31 @@ export default defineToolI18n<Strings>({
     guestFindLabel: '名前を入力して当選を確認',
     guestFindPlaceholder: '佐藤 健',
     guestNote: 'このリストはリンクを送った人が作成したものです。景品の受け取りは主催者の案内に従ってください。',
-    makeOwn: '自分も抽選会を開く',
+    nextDraw: '次の抽選会もこのツールで',
+    backToOwn: '自分の抽選会に戻る',
+    replaceStart: '前の内容を消して始める',
     linkError: 'リンクが途中で切れているため、当選者を表示できません。もう一度送ってもらってください。',
+    ballTitle: '目玉景品は 3D 抽選マシンで',
+    ballLead: '名前入りのボールが球の中で舞い、転がり出た 1 個が開いて当選者を発表します。景品を入力すると、使うかどうかを景品ごとに選べます。',
+    ballTrial: 'サンプルの名前で試してみる',
+    ballSkip: '演出をスキップ',
+    ballSkipHint: '画面をタップするか、スペースキーでもスキップできます。',
+    trialClose: '設定に戻る',
+    ballFair: '当選者は抽選ボタンを押した時点で決まっています。演出は結果を見せるだけです。',
+    ballSampled: 'マシンの中のボールはイメージです。当選確率は全員同じです。',
+    looksHeading: '景品ごとの抽選演出',
+    lookRollDefault: '名前ルーレット（標準）',
+    lookRoll: '名前ルーレット',
+    lookBalls: '3D 抽選マシン',
     client: {
+      lookAria: '「{prize}」の抽選演出',
+      ballLoading: '抽選マシンを準備しています…',
+      ballCount: '{n} 名中 {i} 人目',
+      ballTrialAgain: 'もう一度試す',
+      ballTrialWinner: 'サンプルの当選者：{name}',
+      ballTrialNote: 'サンプルの景品は「{prize}」です。参加者リストや当選結果には何も追加されません。',
+      ballFallback: '名前ルーレットに切り替えました。この端末では今、3D 抽選マシンを表示できません。抽選結果に影響はありません。',
+      ballFallbackMotion: 'この端末で「視差効果を減らす」などの動きを減らす設定がオンのため、名前ルーレットに切り替えました。抽選結果に影響はありません。',
       chat: 'line',
       shareMessage: '抽選結果が出ました！当選しているか確認してみてください：\n{url}',
       shareHint: 'リンクを開くと、自分の名前で当選を確認できます。リンクに入るのは景品と当選者だけで、リンクを知っている人は誰でも見られます。',
@@ -490,6 +596,8 @@ export default defineToolI18n<Strings>({
       bonusErrorPool: '当選できる人は残り {left} 人のため、{count} 名分は追加できません。',
       restart: '最初からやり直す',
       restartArm: 'もう一度押すと当選結果をすべて消去します',
+      replaceResults: 'この端末には前の抽選会が残っています。新しく始めると、前の参加者リストと当選結果は消えます。当選結果を残したいときは、先に戻って CSV をダウンロードしてください。',
+      replaceList: 'この端末には、前に入力した参加者と景品が残っています。新しく始めると、前の内容は消えます。',
       fullscreen: '全画面',
       exitFullscreen: '全画面を終了',
       soundOn: 'サウンドをオンにする',

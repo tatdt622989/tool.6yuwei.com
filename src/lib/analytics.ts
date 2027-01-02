@@ -21,7 +21,12 @@
 // gift_make_own (a guest started their own draw).
 //
 // prize-draw sends prize_open (someone opened a link to the winners) and prize_make_own (they went on to the tool
-// itself); share with content_type = tool_result is the host sending that link.
+// itself); share with content_type = tool_result is the host sending that link. Its 3D ball machine sends prize_balls_on
+// and prize_balls_off (a prize was switched to the machine, or back to rolling names; source = setup | stage, and for
+// off after_trial = whether the trial had been played on this visit), prize_balls_trial (the trial was pressed),
+// prize_balls_draw (a real draw was shown by the machine; method = full | skip) and prize_balls_fallback (it could not
+// be shown and names rolled instead; source = draw | trial, reason = see FALLBACK_REASONS in its logic.ts). No names,
+// ticket numbers, prizes or links are sent.
 //
 // comment-draw sends comment_check_open (someone opened a lookup link; method = ok | broken), comment_make_own (they went
 // on to the tool itself) and share with content_type = tool_result when the host copies that link. No account, comment
