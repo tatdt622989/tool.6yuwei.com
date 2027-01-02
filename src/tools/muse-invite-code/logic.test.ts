@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ToolMeta } from '../types';
 import i18n from './i18n';
-import { REASONS, SEE_ALSO, ageOf, anotherCodeHelps, isValidCode, lastCopied, nextCode, normalizeCode, pickCode, withCopied, withShared } from './logic';
+import { REASONS, SEE_ALSO, ageOf, anotherCodeHelps, isValidCode, lastCopied, nextCode, normalizeCode, pickCode, whyNoCode, withCopied, withShared } from './logic';
 import metaZh from './meta';
 import metaEn from './meta.en';
 import metaEs from './meta.es';
@@ -49,6 +49,38 @@ describe('pickCode', () => {
   it('skips codes already tried and returns null when none are left', () => {
     expect(pickCode(codes, ['BBBBBB', 'DDDDDD'], () => 0)?.code).toBe('FFFFFF');
     expect(pickCode(codes, codes.map((c) => c.code))).toBeNull();
+  });
+});
+
+describe('whyNoCode', () => {
+  const codes = [{ code: 'AAAAAA' }, { code: 'BBBBBB' }];
+
+  it('says the library cannot be reached when nothing could be loaded', () => {
+    expect(whyNoCode([], [], true)).toBe('offline');
+    expect(whyNoCode([], ['AAAAAA'], true)).toBe('offline');
+  });
+
+  it('says the library is empty when it answered with no codes', () => {
+    expect(whyNoCode([], [], false)).toBe('empty');
+    expect(whyNoCode([], ['AAAAAA'], false)).toBe('empty');
+  });
+
+  it('says every code was tried only when every listed one was, also after a refresh that failed', () => {
+    expect(whyNoCode(codes, ['ZZZZZZ', 'BBBBBB', 'AAAAAA'], false)).toBe('noneLeft');
+    expect(whyNoCode(codes, ['AAAAAA', 'BBBBBB'], true)).toBe('noneLeft');
+  });
+
+  it('says the rest is used up when some or all of the listed codes were never tried', () => {
+    expect(whyNoCode(codes, [], false)).toBe('restUsedUp');
+    expect(whyNoCode(codes, ['AAAAAA'], false)).toBe('restUsedUp');
+    expect(whyNoCode(codes, ['ZZZZZZ'], true)).toBe('restUsedUp');
+  });
+
+  it('has its own words for each reason in every language', () => {
+    for (const locale of ['zh-TW', 'en', 'ja', 'es'] as const) {
+      const { offline, empty, noneLeft, restUsedUp } = i18n[locale]!.client;
+      expect(new Set([offline, empty, noneLeft, restUsedUp]).size).toBe(4);
+    }
   });
 });
 

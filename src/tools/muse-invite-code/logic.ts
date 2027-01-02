@@ -31,6 +31,15 @@ export function pickCode<T extends Pickable>(codes: T[], tried: string[], random
   return pool[Math.floor(random() * pool.length)] ?? pool[0];
 }
 
+/**
+ * What to say when there is no code to hand out. "Tried them all" is only true when every listed code was tried;
+ * otherwise the ones left over are used up or reported as not working.
+ */
+export function whyNoCode(codes: { code: string }[], tried: string[], offline: boolean): 'offline' | 'empty' | 'noneLeft' | 'restUsedUp' {
+  if (!codes.length) return offline ? 'offline' : 'empty';
+  return codes.every((c) => tried.includes(c.code)) ? 'noneLeft' : 'restUsedUp';
+}
+
 /** `tried` with `code` as the most recent copy: a code copied again moves to the end instead of keeping its old place. */
 export function withCopied(tried: string[], code: string): string[] {
   return [...tried.filter((c) => c !== code), code];

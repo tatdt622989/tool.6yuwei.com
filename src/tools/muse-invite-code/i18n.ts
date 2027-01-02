@@ -63,6 +63,8 @@ export interface Strings {
     full: string;
     copied: string;
     noneLeft: string;
+    /** No code left to hand out, though some were never tried. */
+    restUsedUp: string;
     thanks: string;
     justNow: string;
     copies: string;
@@ -149,6 +151,7 @@ export default defineToolI18n<Strings>({
       full: '這組邀請碼在這裡已經被複製 30 次，可能已經用完，所以不會再放進邀請碼庫。',
       copied: '已複製 {code}，到 Muse 的「設定」兌換',
       noneLeft: '每一組你都試過了，按「重新整理」看看有沒有新的。',
+      restUsedUp: '沒試過的邀請碼可能都用完或失效了，按「重新整理」看看有沒有新的。',
       thanks: '謝謝回報！',
       justNow: '剛剛',
       copies: '複製 {n} 次',
@@ -233,6 +236,7 @@ export default defineToolI18n<Strings>({
       full: 'This code has already been copied 30 times here and may be used up, so it stays out of the library.',
       copied: 'Copied {code}. Redeem it in Muse Settings',
       noneLeft: 'You have tried every code. Press Refresh to look for new ones.',
+      restUsedUp: 'The codes you haven’t tried look used up or invalid. Press Refresh to look for new ones.',
       thanks: 'Thanks for reporting!',
       justNow: 'just now',
       copies: 'copied {n}×',
@@ -317,6 +321,7 @@ export default defineToolI18n<Strings>({
       full: 'このコードはここですでに 30 回コピーされていて、使い切られた可能性があるため、一覧には載せません。',
       copied: '{code} をコピーしました。Muse の［設定］で入力',
       noneLeft: 'すべてのコードを試しました。「更新」で新しいコードを探してください。',
+      restUsedUp: 'まだ試していないコードは、使い切りか無効のようです。「更新」で新しいコードを探してください。',
       thanks: '報告ありがとうございます！',
       justNow: 'たった今',
       copies: '{n} 回コピー',
@@ -401,6 +406,7 @@ export default defineToolI18n<Strings>({
       full: 'Este código ya se copió 30 veces aquí y puede que esté agotado, así que no se agrega a la lista.',
       copied: 'Copiaste {code}. Canjéalo en la configuración de Muse',
       noneLeft: 'Ya probaste todos los códigos. Toca Actualizar para buscar nuevos.',
+      restUsedUp: 'Los códigos que no has probado parecen agotados o no válidos. Toca Actualizar para buscar nuevos.',
       thanks: '¡Gracias por avisar!',
       justNow: 'hace un momento',
       copies: 'copiado {n}×',

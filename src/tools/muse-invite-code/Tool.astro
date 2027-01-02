@@ -1,5 +1,6 @@
 ---
 // Public Muse invite code library: codes from api.6yuwei.com/muse-codes/ (6yuwei_api docs/MuseCodes-API.md).
+import { t } from '../../i18n/format';
 import { i18nAttrs, pickStrings, type ToolProps } from '../../i18n/tool';
 import i18n from './i18n';
 import { REASONS, SEE_ALSO, anotherCodeHelps } from './logic';
@@ -13,10 +14,10 @@ const s = pickStrings(i18n, locale);
   <section class="ml-lib">
     <div class="row between">
       <h2 class="ml-h">{s.libraryTitle}</h2>
-      <span class="ml-count" id="ml-count"></span>
+      <span class="ml-count" id="ml-count" data-reserve={t(s.client.count, { n: 88 })}></span>
     </div>
     <div class="row">
-      <button class="btn primary" type="button" id="ml-random">{s.random}</button>
+      <button class="btn primary" type="button" id="ml-random" disabled>{s.random}</button>
       <button class="btn" type="button" id="ml-refresh">{s.refresh}</button>
       <button class="btn ghost" type="button" id="ml-share">{s.sharePage}</button>
     </div>
@@ -169,6 +170,13 @@ const s = pickStrings(i18n, locale);
     display: grid;
     gap: 12px;
   }
+  /* The shared disabled look fades white text on coral until neither can be read */
+  .ml-lib #ml-random:disabled {
+    color: var(--text-2);
+    background: var(--surface-2);
+    border-color: var(--border-strong);
+    opacity: 1;
+  }
   .ml-h {
     margin: 0;
     font-size: 20px;
@@ -177,6 +185,16 @@ const s = pickStrings(i18n, locale);
     font-size: 14px;
     font-weight: 600;
     color: var(--accent);
+    min-height: 1lh;
+  }
+  /* Takes the width of the count from the start: where it needs a line of its own, the buttons do not move once it loads */
+  .ml-count::after {
+    display: block;
+    height: 0;
+    overflow: hidden;
+    visibility: hidden;
+    white-space: nowrap;
+    content: attr(data-reserve);
   }
   .ml-grid {
     display: grid;
@@ -706,13 +724,15 @@ const s = pickStrings(i18n, locale);
     left: 50%;
     bottom: calc(20px + env(safe-area-inset-bottom));
     z-index: 50;
+    /* Without it the text gets only half the screen, because of left: 50% */
+    width: max-content;
     max-width: calc(100vw - 32px);
     padding: 10px 16px;
     font-size: 15px;
     font-weight: 600;
     color: #fff;
     background: rgb(24 25 28 / 0.92);
-    border-radius: 999px;
+    border-radius: 22px;
     transform: translateX(-50%);
     box-shadow: 0 6px 20px rgb(0 0 0 / 0.2);
   }
@@ -728,7 +748,7 @@ const s = pickStrings(i18n, locale);
   import { t } from '../../i18n/format';
   import { LOCALE_INFO } from '../../i18n/locales';
   import type { Strings } from './i18n';
-  import { ageOf, isValidCode, lastCopied, nextCode, normalizeCode, pickCode, withCopied, withShared } from './logic';
+  import { ageOf, isValidCode, lastCopied, nextCode, normalizeCode, pickCode, whyNoCode, withCopied, withShared } from './logic';
   import { MAX_COPIES, drawNext, listLibrary, reportCode, shareCode, type PoolCode, type Report } from './pool';
 
   const TRIED_KEY = 'muse-invite-code:tried';
@@ -766,6 +786,7 @@ const s = pickStrings(i18n, locale);
   const reported = loadPref<Record<string, Report>>(REPORTED_KEY, {});
   const relative = new Intl.RelativeTimeFormat(LOCALE_INFO[locale].intl, { numeric: 'auto' });
   let codes: PoolCode[] = [];
+  let offline = false;
 
   /* ---------- Feedback ---------- */
   let toastTimer: number | undefined;
@@ -1053,18 +1074,22 @@ const s = pickStrings(i18n, locale);
     loadedAt = Date.now();
     countEl.textContent = s.loading;
     refreshBtn.disabled = true;
+    randomBtn.disabled = true;
     try {
       const library = await listLibrary();
       codes = library.codes;
-      countEl.textContent = t(s.count, { n: library.live });
+      offline = false;
+      countEl.textContent = countEl.dataset.reserve = t(s.count, { n: library.live });
       showMsg(msg, codes.length ? '' : s.empty);
       render();
       fetchNext();
     } catch {
+      offline = true;
       countEl.textContent = '';
       showMsg(msg, s.offline, 'error');
     } finally {
       refreshBtn.disabled = false;
+      randomBtn.disabled = false;
     }
   }
 
@@ -1092,10 +1117,11 @@ const s = pickStrings(i18n, locale);
 
   randomBtn.addEventListener('click', () => {
     const usable = codes.filter((c) => reported[c.code] !== 'dead' && c.served < MAX_COPIES);
-    const ahead = next && !tried.includes(next.code) && reported[next.code] !== 'dead' ? next : null;
+    // With nothing listed, a code fetched for an earlier list no longer counts
+    const ahead = codes.length && next && !tried.includes(next.code) && reported[next.code] !== 'dead' ? next : null;
     const pick = ahead ?? pickCode(usable, tried);
     if (!pick) {
-      showToast(s.noneLeft);
+      showToast(s[whyNoCode(codes, tried, offline)]);
       return;
     }
     const card = cardOf(pick.code);
