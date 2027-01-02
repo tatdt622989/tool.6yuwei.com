@@ -112,5 +112,5 @@ export default defineTool({
   ],
   related: ['gift-exchange-game', 'friendship-quiz', 'scratch-card', 'bingo', 'prize-draw', 'spin-wheel'],
   priority: 85,
-  updated: '2026-12-27',
+  updated: '2026-12-29',
 });

@@ -15,6 +15,7 @@ import {
   nextPicker,
   normalizeDraft,
   normalizeRound,
+  parseNames,
   openAll,
   openEnvelope,
   resultRows,
@@ -167,6 +168,12 @@ describe('splitAmounts', () => {
   it('works with the browser random source', () => {
     const amounts = splitAmounts({ total: 8800, count: 20, minimum: 100, unit: 100 });
     expect(sum(amounts)).toBe(8800);
+  });
+});
+
+describe('parseNames', () => {
+  it('takes one name per line and cuts each to 20 characters', () => {
+    expect(parseNames(`小明、小美\n${'長'.repeat(30)}`)).toEqual(['小明', '小美', '長'.repeat(20)]);
   });
 });
 

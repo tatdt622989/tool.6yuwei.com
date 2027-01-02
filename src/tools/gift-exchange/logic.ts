@@ -3,7 +3,7 @@
 //
 // Link format: <page URL>#gift=<base64url(UTF-8 JSON)>. A link holds only its owner's name and result,
 // so opening one link never exposes anyone else's. Everything after # stays in the browser.
-import { cleanLine, fromBase64Url, randomIndex, toBase64Url, type RandomSource, type ThemeId } from '../scratch-card/logic';
+import { charCount, cleanLine, fromBase64Url, randomIndex, toBase64Url, type RandomSource, type ThemeId } from '../scratch-card/logic';
 
 export type { RandomSource };
 
@@ -40,13 +40,13 @@ export const FRAGMENT_KEY = 'gift=';
 
 /** Limits in code points (an emoji or a CJK character counts as one). */
 export const LIMITS = {
-  name: 20,
+  name: 40,
   minNames: 3,
   maxNames: 100,
   title: 30,
   budget: 20,
   note: 100,
-  /** Longest fragment accepted when decoding (characters after #). A full legit invite is under 1,200. */
+  /** Longest fragment accepted when decoding (characters after #). The longest legit invite is under 2,000. */
   fragment: 2048,
 } as const;
 
@@ -113,6 +113,17 @@ export const OCCASION_STYLE: Record<Occasion, OccasionStyle> = {
 
 export const occasionStyle = (occasion: Occasion | ''): OccasionStyle => (occasion ? OCCASION_STYLE[occasion] : DEFAULT_STYLE);
 
+/** Every event name an occasion can fill in, across the languages given. */
+export const occasionTitles = (languages: Partial<Record<Occasion, { title: string }>>[]): string[] => [
+  ...new Set(languages.flatMap((occasions) => Object.values(occasions).map((item) => item.title))),
+];
+
+/** Event name after picking an occasion: one the visitor typed stays, one an occasion filled in is replaced. */
+export const titleAfterPick = (current: string, picked: string, filled: string[]): string => {
+  const title = current.trim();
+  return !title || filled.includes(title) ? picked : current;
+};
+
 /** Two people who must not draw each other, by name so the pair survives edits to the list. */
 export type Pair = [string, string];
 
@@ -132,10 +143,11 @@ export const EMPTY_DETAILS: Details = { title: '', budget: '', date: '', note: '
 // Spaces are not separators: 'Mary Jane' is one person.
 const NAME_SEPARATORS = /\r\n|\r|\n|[,，、;；]/;
 
-export function parseNames(text: string): string[] {
+/** Names are kept whole, however long, so checkNames can point at the ones to shorten. Pass `max` to cut them instead. */
+export function parseNames(text: string, max = Infinity): string[] {
   return text
     .split(NAME_SEPARATORS)
-    .map((name) => cleanLine(name, LIMITS.name))
+    .map((name) => cleanLine(name, max))
     .filter(Boolean);
 }
 
@@ -154,11 +166,15 @@ export function duplicateNames(names: string[]): string[] {
   return [...repeated.values()];
 }
 
-export type NamesError = 'few' | 'many' | 'duplicate' | null;
+/** Names over the limit, in list order. */
+export const longNames = (names: string[]): string[] => names.filter((name) => charCount(name) > LIMITS.name);
+
+export type NamesError = 'few' | 'many' | 'long' | 'duplicate' | null;
 
 export function checkNames(names: string[]): NamesError {
   if (names.length < LIMITS.minNames) return 'few';
   if (names.length > LIMITS.maxNames) return 'many';
+  if (longNames(names).length) return 'long';
   return duplicateNames(names).length ? 'duplicate' : null;
 }
 
@@ -361,14 +377,35 @@ export function normalizeDraft(raw: unknown): Draft {
   const pairs = Array.isArray(o.pairs)
     ? o.pairs
         .filter((p): p is Pair => Array.isArray(p) && p.length === 2 && p.every((name) => typeof name === 'string'))
-        .map(([a, b]): Pair => [cleanLine(a, LIMITS.name), cleanLine(b, LIMITS.name)])
+        .map(([a, b]): Pair => [cleanLine(a, Infinity), cleanLine(b, Infinity)])
     : [];
   return {
-    namesText: typeof o.namesText === 'string' ? o.namesText.slice(0, 8000) : '',
+    namesText: typeof o.namesText === 'string' ? o.namesText.slice(0, 16000) : '',
     mode: isMode(o.mode) ? o.mode : 'link',
     pairs,
     details: normalizeDetails(o.details),
   };
+}
+
+/* ---------- Saved in the browser ---------- */
+
+/** One draft and one draw per browser, whichever language the page is in. */
+export const SAVED_KEYS = { draft: 'gift-exchange:draft', session: 'gift-exchange:session' } as const;
+
+/** Each language used to keep its own copy, under these keys. */
+const OLD_LOCALES = ['zh-TW', 'en', 'ja', 'es'];
+const oldKey = (what: keyof typeof SAVED_KEYS, locale: string) => `gift-exchange:${locale}${what === 'session' ? ':session' : ''}`;
+
+/**
+ * The saved draft or draw. Until something is saved under the shared key, a copy from before is used:
+ * this language's first, then any other. A cleared draw is stored as null and stays cleared.
+ */
+export function readSaved(what: keyof typeof SAVED_KEYS, locale: string, load: (key: string, fallback: unknown) => unknown): unknown {
+  for (const key of [SAVED_KEYS[what], oldKey(what, locale), ...OLD_LOCALES.map((other) => oldKey(what, other))]) {
+    const value = load(key, undefined);
+    if (value !== undefined) return value;
+  }
+  return null;
 }
 
 /* ---------- Personal links ---------- */

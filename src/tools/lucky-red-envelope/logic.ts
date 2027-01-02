@@ -4,10 +4,10 @@
 //
 // Link format: <page URL>#hb=<base64url(UTF-8 JSON)>. A link holds one envelope: its amount and, when
 // the host typed names, its owner. Everything after # stays in the browser.
-import { duplicateNames, parseNames, shuffled } from '../gift-exchange/logic';
+import { duplicateNames, parseNames as splitNames, shuffled } from '../gift-exchange/logic';
 import { cleanLine, fromBase64Url, randomIndex, toBase64Url, type RandomSource } from '../scratch-card/logic';
 
-export { duplicateNames, parseNames };
+export { duplicateNames };
 export type { RandomSource };
 
 const defaultRandom: RandomSource = (array) => {
@@ -29,6 +29,9 @@ export const LIMITS = {
   /** Longest fragment accepted when decoding (characters after #). A full legit link is under 300. */
   fragment: 1024,
 } as const;
+
+/** One name per line or list separator, each cut to the limit. */
+export const parseNames = (text: string): string[] => splitNames(text, LIMITS.name);
 
 export const UNITS = [1, 10, 100] as const;
 export type Unit = (typeof UNITS)[number];

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { fromBase64Url, THEMES } from '../scratch-card/logic';
 import i18n from './i18n';
@@ -16,19 +17,24 @@ import {
   inviteUrl,
   isFinished,
   LIMITS,
+  longNames,
   markSent,
   normalizeDetails,
   normalizeDraft,
   normalizeSession,
   parseNames,
+  readSaved,
   OCCASION_STYLE,
   OCCASIONS,
+  occasionTitles,
   occasionStyle,
   resultRows,
+  SAVED_KEYS,
   sessionInvite,
   shuffled,
   skipTurn,
   startSession,
+  titleAfterPick,
   type RandomSource,
   type Session,
 } from './logic';
@@ -93,9 +99,15 @@ describe('parseNames', () => {
     expect(parseNames('小明\n小美、阿傑,雅婷，志豪;怡君；Mary Jane')).toEqual([...NAMES, 'Mary Jane']);
   });
 
-  it('drops blanks and control characters, trims and cuts long names', () => {
-    expect(parseNames('  小明  \r\n\r\n\n‮小美\n')).toEqual(['小明', '小美']);
-    expect(parseNames('長'.repeat(30))[0]).toHaveLength(LIMITS.name);
+  it('drops blanks and control characters, and trims', () => {
+    expect(parseNames('  小明  \r\n\r\n\n\u202e小美\n')).toEqual(['小明', '小美']);
+  });
+
+  it('keeps long names whole, and cuts them only when asked to', () => {
+    const full = ['María Fernanda González López', 'Christopher Montgomery', 'Bo'];
+    expect(parseNames(full.join('\n'))).toEqual(full);
+    expect(parseNames('長'.repeat(300))).toEqual(['長'.repeat(300)]);
+    expect(parseNames('長'.repeat(300), 20)).toEqual(['長'.repeat(20)]);
   });
 });
 
@@ -109,6 +121,54 @@ describe('checkNames and duplicateNames', () => {
   it('treats case and full-width forms as the same name', () => {
     expect(duplicateNames(['Amy', 'amy', 'Bob', 'Ｂｏｂ', 'Cat'])).toEqual(['amy', 'Ｂｏｂ']);
     expect(checkNames(['Amy', 'amy', 'Bob'])).toBe('duplicate');
+  });
+});
+
+describe('name length', () => {
+  const N40 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFGHIJKLMN';
+  const N41 = `${N40}O`;
+
+  it('takes 40 characters and stops at 41, naming the one that is too long', () => {
+    expect(LIMITS.name).toBe(40);
+    expect(checkNames([N40, 'Ben', 'Cat'])).toBeNull();
+    expect(checkNames([N41, 'Ben', 'Cat'])).toBe('long');
+    expect(longNames(parseNames(`${N40}\n${N41}\nBen`))).toEqual([N41]);
+  });
+
+  it('counts characters, not bytes or code units', () => {
+    expect(checkNames(['😀'.repeat(40), '長'.repeat(40), 'Cat'])).toBeNull();
+    expect(longNames(['😀'.repeat(41), '長'.repeat(41), 'Cat'])).toHaveLength(2);
+  });
+
+  it('tells apart long names that start the same, and still catches real repeats', () => {
+    const smith = 'Alexandria Montgomery-Smith';
+    const jones = 'Alexandria Montgomery-Jones';
+    expect(checkNames([smith, jones, 'Ben', 'Cat'])).toBeNull();
+    expect(checkNames([jones, jones, 'Ben', 'Cat'])).toBe('duplicate');
+    expect(duplicateNames([jones, jones, 'Ben', 'Cat'])).toEqual([jones]);
+  });
+
+  it('carries a 40-character name through a saved draw, a pair and a link', () => {
+    const session = startSession('link', [N40, 'Ben', 'Cat', 'Dan'], [[N40, 'Ben']], EMPTY_DETAILS, seeded(10))!;
+    expect(session.targets[0]).not.toBe(1);
+    expect(normalizeSession(JSON.parse(JSON.stringify(session)))).toEqual(session);
+    expect(normalizeDraft({ pairs: [[N40, 'Ben']] }).pairs).toEqual([[N40, 'Ben']]);
+    for (let person = 0; person < 4; person++) {
+      const invite = sessionInvite(session, person);
+      expect(decodeInvite(encodeInvite(invite))).toEqual({ status: 'ok', invite });
+    }
+  });
+
+  it('keeps every name of the longest possible list in the saved draft', () => {
+    const namesText = Array.from({ length: LIMITS.maxNames }, (_, i) => '😀'.repeat(37) + String(i).padStart(3, '0')).join('\n');
+    expect(normalizeDraft({ namesText }).namesText).toBe(namesText);
+  });
+
+  it('says which name and how long it may be, in every language', () => {
+    for (const [locale, strings] of Object.entries(i18n)) {
+      expect(strings.client.errorLong, locale).toContain('{names}');
+      expect(strings.client.errorLong, locale).toContain('{max}');
+    }
   });
 });
 
@@ -302,6 +362,16 @@ describe('personal links', () => {
     expect(decodeInvite(encodeInvite(invite))).toEqual({ status: 'ok', invite });
   });
 
+  it('fits the longest invite into the fragment limit', () => {
+    // A stray half of an emoji is written as \ud83d, the most bytes a character can take.
+    for (const char of ['😀', '長', '"', '\ud83d']) {
+      const details = { title: char.repeat(LIMITS.title), budget: char.repeat(LIMITS.budget), date: '2027-01-23', note: char.repeat(LIMITS.note), occasion: 'friendship' as const };
+      const longest = { name: char.repeat(LIMITS.name), target: char.repeat(LIMITS.name - 1) + 'x', details };
+      expect(encodeInvite(longest).length).toBeLessThanOrEqual(LIMITS.fragment);
+      expect(decodeInvite(encodeInvite(longest))).toEqual({ status: 'ok', invite: longest });
+    }
+  });
+
   it('holds only one result, in a URL-safe form', () => {
     const session = startSession('link', NAMES, [], EMPTY_DETAILS, seeded(9))!;
     const fragment = encodeInvite(sessionInvite(session, 0));
@@ -366,5 +436,122 @@ describe('occasions', () => {
       for (const { title } of items) expect(normalizeDetails({ title }).title, locale).toBe(title);
       expect(strings.client.inviteMessageTitled, locale).toMatch(/\{name\}.*\{title\}[\s\S]*\{url\}/);
     }
+  });
+
+  const filled = occasionTitles(Object.values(i18n).map((strings) => strings.client.occasions));
+
+  it('replaces a name filled in by an occasion, from whichever language it came', () => {
+    expect(titleAfterPick('跨年交換禮物', 'Christmas gift exchange', filled)).toBe('Christmas gift exchange');
+    for (const from of Object.values(i18n)) {
+      for (const { title } of Object.values(from.client.occasions)) {
+        expect(filled).toContain(title);
+        for (const to of Object.values(i18n)) {
+          const picked = to.client.occasions.christmas!.title;
+          expect(titleAfterPick(title, picked, filled)).toBe(picked);
+        }
+        expect(titleAfterPick(` ${title} `, '', filled)).toBe('');
+      }
+    }
+  });
+
+  it('fills an empty name and keeps one the visitor typed', () => {
+    expect(titleAfterPick('', '聖誕交換禮物', filled)).toBe('聖誕交換禮物');
+    expect(titleAfterPick('  ', '聖誕交換禮物', filled)).toBe('聖誕交換禮物');
+    expect(titleAfterPick('三年二班交換禮物', '聖誕交換禮物', filled)).toBe('三年二班交換禮物');
+    expect(titleAfterPick('跨年交換禮物 2027', 'Christmas gift exchange', filled)).toBe('跨年交換禮物 2027');
+    expect(titleAfterPick('三年二班交換禮物', '', filled)).toBe('三年二班交換禮物');
+  });
+});
+
+// The inline script in Tool.astro that takes an invite out of the address bar before anything else runs.
+describe('keeping an opened invite', () => {
+  const KEY = 'gift-exchange:invite';
+  const HASH = '#gift=abc';
+  const ORIGIN = 'https://tool.6yuwei.com';
+  const source = /<script is:inline>([\s\S]*?)<\/script>/.exec(readFileSync(new URL('./Tool.astro', import.meta.url), 'utf8'))![1];
+  const run = new Function('location', 'performance', 'history', 'sessionStorage', 'document', source);
+
+  function load({ hash = '', type = 'navigate', referrer = '', stored = HASH as string | null, pathname = '/es/gift-exchange/' }) {
+    const store = new Map(stored === null ? [] : [[KEY, stored]]);
+    const root = { dataset: {} as Record<string, string> };
+    let address = pathname + hash;
+    run(
+      { origin: ORIGIN, pathname, search: '', hash },
+      { getEntriesByType: () => [{ type }] },
+      { replaceState: (_state: unknown, _title: string, url: string) => (address = url) },
+      {
+        getItem: (key: string) => store.get(key) ?? null,
+        setItem: (key: string, value: string) => store.set(key, value),
+        removeItem: (key: string) => store.delete(key),
+      },
+      { referrer, currentScript: { parentElement: root } },
+    );
+    return { address, shown: root.dataset.invite, view: root.dataset.view, stored: store.get(KEY) };
+  }
+
+  it('moves the invite out of the address bar', () => {
+    expect(load({ hash: HASH, stored: null })).toEqual({ address: '/es/gift-exchange/', shown: HASH, view: 'opening', stored: HASH });
+  });
+
+  it('keeps it when the guest switches between any two languages', () => {
+    for (const from of ['/gift-exchange/', '/en/gift-exchange/', '/ja/gift-exchange/', '/es/gift-exchange/?utm_source=x']) {
+      expect(load({ referrer: ORIGIN + from }), from).toEqual({ address: '/es/gift-exchange/', shown: HASH, view: 'opening', stored: HASH });
+    }
+  });
+
+  it('keeps it on reload and on going back', () => {
+    for (const type of ['reload', 'back_forward']) expect(load({ type }).shown).toBe(HASH);
+  });
+
+  it('drops it when the page is opened afresh or from anywhere else', () => {
+    const elsewhere = ['', `${ORIGIN}/`, `${ORIGIN}/en/`, `${ORIGIN}/gift-exchange-game/`, `${ORIGIN}/category/fun/`, 'https://example.com/gift-exchange/', `${ORIGIN}.example.com/gift-exchange/`];
+    for (const referrer of elsewhere) {
+      const page = load({ referrer });
+      expect(page.shown, referrer).toBeUndefined();
+      expect(page.view, referrer).toBeUndefined();
+      expect(page.stored, referrer).toBeUndefined();
+    }
+  });
+
+  it('shows the form when a language is switched without an invite', () => {
+    expect(load({ referrer: `${ORIGIN}/gift-exchange/`, stored: null }).shown).toBeUndefined();
+  });
+});
+
+describe('readSaved', () => {
+  const from = (stored: Record<string, unknown>) => (key: string, fallback: unknown) => (key in stored ? stored[key] : fallback);
+  const LOCALES = ['zh-TW', 'en', 'ja', 'es'];
+
+  it('finds the same draft and draw in every language', () => {
+    const load = from({ [SAVED_KEYS.draft]: 'draft', [SAVED_KEYS.session]: 'draw', 'gift-exchange:en': 'old', 'gift-exchange:en:session': 'old' });
+    for (const locale of LOCALES) {
+      expect(readSaved('draft', locale, load)).toBe('draft');
+      expect(readSaved('session', locale, load)).toBe('draw');
+    }
+  });
+
+  it('still finds what was saved per language, its own first', () => {
+    for (const old of LOCALES) {
+      const load = from({ [`gift-exchange:${old}`]: 'draft', [`gift-exchange:${old}:session`]: 'draw' });
+      for (const locale of LOCALES) {
+        expect(readSaved('draft', locale, load)).toBe('draft');
+        expect(readSaved('session', locale, load)).toBe('draw');
+      }
+    }
+    const both = from({ 'gift-exchange:zh-TW:session': 'zh', 'gift-exchange:es:session': 'es' });
+    expect(readSaved('session', 'es', both)).toBe('es');
+    expect(readSaved('session', 'zh-TW', both)).toBe('zh');
+  });
+
+  it('does not bring back an old draw after the current one is cleared', () => {
+    expect(readSaved('session', 'en', from({ [SAVED_KEYS.session]: null, 'gift-exchange:en:session': 'old' }))).toBeNull();
+    expect(readSaved('session', 'en', from({}))).toBeNull();
+  });
+
+  it('is what the page saves to, with no key of its own per language', () => {
+    const page = readFileSync(new URL('./Tool.astro', import.meta.url), 'utf8');
+    expect(page).toContain('const SESSION_KEY = SAVED_KEYS.session;');
+    expect(page).toContain('const DRAFT_KEY = SAVED_KEYS.draft;');
+    expect(page).not.toContain('gift-exchange:${locale}');
   });
 });

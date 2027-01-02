@@ -4,7 +4,7 @@ import Icon from '../../components/Icon.astro';
 import { i18nAttrs, pickStrings, type ToolProps } from '../../i18n/tool';
 import CardStage from '../scratch-card/CardStage.astro';
 import GiftBox from './GiftBox.astro';
-import { LIMITS, MODES, OCCASIONS, type Mode } from './logic';
+import { LIMITS, MODES, OCCASIONS, occasionTitles, type Mode } from './logic';
 import i18n from './i18n';
 import { findTool, toolPath } from '../registry';
 
@@ -16,6 +16,8 @@ const partyTools = ['gift-exchange-game', 'bingo', 'prize-draw', 'spin-wheel']
   .map((slug) => findTool(slug, locale))
   .filter((tool) => tool !== undefined);
 const occasions = OCCASIONS.flatMap((id) => (s.client.occasions[id] ? [{ id, label: s.client.occasions[id].label }] : []));
+// The draft is shared by every language, so a name filled in on another language's page has to be recognised here.
+const allTitles = occasionTitles(Object.values(i18n).map((strings) => strings.client.occasions));
 const modeIcons: Record<Mode, string> = { link: 'Link', pass: 'Smartphone', stage: 'Presentation' };
 ---
 
@@ -28,6 +30,10 @@ const modeIcons: Record<Mode, string> = { link: 'Link', pass: 'Smartphone', stag
       var hash = location.hash;
       var nav = performance.getEntriesByType ? performance.getEntriesByType('navigation')[0] : null;
       var returned = nav && (nav.type === 'reload' || nav.type === 'back_forward');
+      // Switching language loads this tool again from its own page: the guest is still opening the same invite.
+      // Coming from anywhere else, or typing the address, starts a new draw.
+      var from = document.referrer.split(/[?#]/)[0];
+      var switched = from.indexOf(location.origin + '/') === 0 && /^\/([a-z]{2}\/)?gift-exchange\/$/.test(from.slice(location.origin.length));
       if (hash.indexOf('#gift=') === 0) {
         history.replaceState(null, '', location.pathname + location.search);
       } else {
@@ -35,7 +41,7 @@ const modeIcons: Record<Mode, string> = { link: 'Link', pass: 'Smartphone', stag
       }
       try {
         if (hash) sessionStorage.setItem(key, hash);
-        else if (returned) hash = sessionStorage.getItem(key) || '';
+        else if (returned || switched) hash = sessionStorage.getItem(key) || '';
         else sessionStorage.removeItem(key);
       } catch (e) {}
       if (hash) {
@@ -59,7 +65,7 @@ const modeIcons: Record<Mode, string> = { link: 'Link', pass: 'Smartphone', stag
 
     <div class="field">
       <span class="label" id="ge-occasion-label">{s.occasionLabel}</span>
-      <div class="ge-occasions" role="group" aria-labelledby="ge-occasion-label">
+      <div class="ge-occasions" id="ge-occasions" data-titles={JSON.stringify(allTitles)} role="group" aria-labelledby="ge-occasion-label">
         {
           occasions.map(({ id, label }) => (
             <button class="ge-occasion" type="button" data-occasion={id} aria-pressed="false">
@@ -231,6 +237,7 @@ const modeIcons: Record<Mode, string> = { link: 'Link', pass: 'Smartphone', stag
     <div class="ge-step ge-done" id="ge-done" hidden>
       <p class="ge-heading" id="ge-done-heading" role="heading" aria-level="2" tabindex="-1">{s.doneHeading}</p>
       <p class="ge-done-text" id="ge-done-text"></p>
+      <dl class="ge-facts" id="ge-done-facts" hidden></dl>
       <details class="ge-more" id="ge-done-results" data-results>
         <summary id="ge-done-summary"></summary>
         <div class="ge-more-body">
@@ -284,16 +291,20 @@ const modeIcons: Record<Mode, string> = { link: 'Link', pass: 'Smartphone', stag
     inviteUrl,
     isFinished,
     LIMITS,
+    longNames,
     markSent,
     normalizeDetails,
     normalizeDraft,
     normalizeSession,
     occasionStyle,
     parseNames,
+    readSaved,
     resultRows,
+    SAVED_KEYS,
     sessionInvite,
     skipTurn,
     startSession,
+    titleAfterPick,
     type Details,
     type Draft,
     type Invite,
@@ -305,8 +316,9 @@ const modeIcons: Record<Mode, string> = { link: 'Link', pass: 'Smartphone', stag
 
   const root = $('[data-tool="gift-exchange"]');
   const { locale, s } = readI18n<Strings['client']>(root);
-  const DRAFT_KEY = `gift-exchange:${locale}`;
-  const SESSION_KEY = `gift-exchange:${locale}:session`;
+  // Shared by every language, so the organizer still has the draw after switching.
+  const DRAFT_KEY = SAVED_KEYS.draft;
+  const SESSION_KEY = SAVED_KEYS.session;
   const INVITE_KEY = 'gift-exchange:invite';
   const SOUND_KEY = 'gift-exchange:sound';
   /** Gap between scratch sounds, so a fast stroke does not pile them up. */
@@ -396,7 +408,7 @@ const modeIcons: Record<Mode, string> = { link: 'Link', pass: 'Smartphone', stag
   const dateInput = $<HTMLInputElement>('#ge-date', root);
   const noteInput = $<HTMLInputElement>('#ge-note', root);
 
-  let draft: Draft = normalizeDraft(loadPref<unknown>(DRAFT_KEY, null));
+  let draft: Draft = normalizeDraft(readSaved('draft', locale, loadPref));
   const saveDraft = debounce(() => savePref(DRAFT_KEY, draft), 300);
 
   function readDetails(): Details {
@@ -418,7 +430,7 @@ const modeIcons: Record<Mode, string> = { link: 'Link', pass: 'Smartphone', stag
     noteInput.value = draft.details.note;
     excludeEl.open = draft.pairs.length > 0;
     // A name filled in by the occasion is already announced under its button.
-    const ownTitle = draft.details.title && !isOccasionTitle(draft.details.title);
+    const ownTitle = draft.details.title && !filledTitles.includes(draft.details.title);
     detailsEl.open = Boolean(ownTitle || draft.details.budget || draft.details.date || draft.details.note);
   }
 
@@ -426,9 +438,8 @@ const modeIcons: Record<Mode, string> = { link: 'Link', pass: 'Smartphone', stag
   const occasionButtons = $$<HTMLButtonElement>('[data-occasion]', setupEl);
   const occasionHint = $('#ge-occasion-hint', root);
   const occasionTitle = (occasion: Occasion | '') => (occasion ? (s.occasions[occasion]?.title ?? '') : '');
-  function isOccasionTitle(title: string): boolean {
-    return Object.values(s.occasions).some((item) => item.title === title);
-  }
+  /** The names occasions fill in, in every language. */
+  const filledTitles: string[] = JSON.parse($('#ge-occasions', root).dataset.titles ?? '[]');
 
   function renderOccasion() {
     const { occasion } = draft.details;
@@ -442,9 +453,7 @@ const modeIcons: Record<Mode, string> = { link: 'Link', pass: 'Smartphone', stag
     button.addEventListener('click', () => {
       const picked = button.dataset.occasion as Occasion;
       draft.details.occasion = draft.details.occasion === picked ? '' : picked;
-      // A name the visitor typed stays; one that came from another occasion is replaced.
-      const typed = titleInput.value.trim();
-      if (!typed || isOccasionTitle(typed)) titleInput.value = occasionTitle(draft.details.occasion);
+      titleInput.value = titleAfterPick(titleInput.value, occasionTitle(draft.details.occasion), filledTitles);
       onFormChange();
     });
   }
@@ -528,6 +537,7 @@ const modeIcons: Record<Mode, string> = { link: 'Link', pass: 'Smartphone', stag
     const problem = checkNames(names);
     if (problem === 'few') return showError(t(s.errorFew, { min: LIMITS.minNames }));
     if (problem === 'many') return showError(t(s.errorMany, { max: LIMITS.maxNames, n: names.length }));
+    if (problem === 'long') return showError(t(s.errorLong, { max: LIMITS.name, names: formatList(longNames(names), locale) }));
     if (problem === 'duplicate') return showError(t(s.errorDuplicate, { names: formatList(duplicateNames(names), locale) }));
     const next = startSession(draft.mode, names, draft.pairs, draft.details);
     if (!next) return showError(s.errorImpossible);
@@ -710,7 +720,7 @@ const modeIcons: Record<Mode, string> = { link: 'Link', pass: 'Smartphone', stag
       title: pass ? t(s.giveTitle, { name }) : t(s.getTitle, { name }),
       message: pass ? target : t(s.getMessage, { target }),
       scratch: pass,
-      facts: pass ? session.details : null,
+      facts: session.details,
       nextLabel: pass ? (last ? s.lastPass : s.nextPass) : last ? s.lastStage : s.nextStage,
       gift: index,
       auto: true,
@@ -755,7 +765,7 @@ const modeIcons: Record<Mode, string> = { link: 'Link', pass: 'Smartphone', stag
     title: string;
     message: string;
     scratch: boolean;
-    facts: Details | null;
+    facts: Details;
     /** Label of the button that moves on; empty on a personal link. */
     nextLabel: string;
     gift: number;
@@ -776,7 +786,7 @@ const modeIcons: Record<Mode, string> = { link: 'Link', pass: 'Smartphone', stag
       faceEl.setAttribute('aria-hidden', 'false');
       scratchHint.hidden = true;
       revealAllBtn.hidden = true;
-      renderFacts(opening.facts);
+      renderFacts(factsEl, opening.facts);
       nextBtn.hidden = !opening.nextLabel;
       nextBtn.textContent = opening.nextLabel;
       hostBox.hidden = Boolean(opening.nextLabel);
@@ -820,13 +830,13 @@ const modeIcons: Record<Mode, string> = { link: 'Link', pass: 'Smartphone', stag
   }
   new ResizeObserver(fitMessage).observe(cardEl);
 
-  function renderFacts(details: Details | null) {
+  function renderFacts(list: HTMLElement, details: Details) {
     const facts: [string, string][] = [];
-    if (details?.budget) facts.push([s.budgetFact, details.budget]);
-    if (details?.date) facts.push([s.dateFact, formatDate(`${details.date}T00:00:00`, locale)]);
-    if (details?.note) facts.push([s.noteFact, details.note]);
-    factsEl.hidden = facts.length === 0;
-    factsEl.replaceChildren(
+    if (details.budget) facts.push([s.budgetFact, details.budget]);
+    if (details.date) facts.push([s.dateFact, formatDate(`${details.date}T00:00:00`, locale)]);
+    if (details.note) facts.push([s.noteFact, details.note]);
+    list.hidden = facts.length === 0;
+    list.replaceChildren(
       ...facts.flatMap(([label, value]) => {
         const dt = document.createElement('dt');
         dt.textContent = label;
@@ -873,6 +883,7 @@ const modeIcons: Record<Mode, string> = { link: 'Link', pass: 'Smartphone', stag
     openHead.hidden = true;
     big.hidden = true;
     cardWrap.hidden = false;
+    cardWrap.classList.toggle('is-public', !opening.scratch);
     cardEl.dataset.theme = look.theme;
     cardEl.classList.remove('is-revealed');
     faceEl.setAttribute('aria-hidden', 'true');
@@ -906,6 +917,7 @@ const modeIcons: Record<Mode, string> = { link: 'Link', pass: 'Smartphone', stag
 
   /* ---------- Finished ---------- */
   const doneText = $('#ge-done-text', root);
+  const doneFacts = $('#ge-done-facts', root);
   const doneResults = $<HTMLDetailsElement>('#ge-done-results', root);
   const doneSummary = $('#ge-done-summary', root);
   const doneHeading = $('#ge-done-heading', root);
@@ -936,6 +948,9 @@ const modeIcons: Record<Mode, string> = { link: 'Link', pass: 'Smartphone', stag
     renderBar();
     const onStage = session!.mode === 'stage';
     doneText.textContent = onStage ? s.doneStage : s.donePass;
+    // Passing one phone around, everyone has read them next to their own result.
+    doneFacts.hidden = true;
+    if (onStage) renderFacts(doneFacts, session!.details);
     doneSummary.textContent = onStage ? s.resultsAll : s.resultsReveal;
     doneResults.open = onStage;
     // Everyone has already seen the results on the big screen, so there is nothing to fold away.
@@ -1152,7 +1167,14 @@ const modeIcons: Record<Mode, string> = { link: 'Link', pass: 'Smartphone', stag
     if (hash) route(hash);
   });
 
-  session = normalizeSession(loadPref<unknown>(SESSION_KEY, null));
+  const savedSession = () => normalizeSession(readSaved('session', locale, loadPref));
+  // The back button can bring this page back exactly as it was left. If the draw has changed since, in
+  // another language or tab, start over from the saved one instead of overwriting it with the old one.
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted && JSON.stringify(savedSession()) !== JSON.stringify(session)) location.reload();
+  });
+
+  session = savedSession();
   writeForm();
   renderSetup();
   route(root.dataset.invite ?? '');
@@ -1172,6 +1194,7 @@ const modeIcons: Record<Mode, string> = { link: 'Link', pass: 'Smartphone', stag
   }
   .ge-setup .notice {
     margin: 0;
+    overflow-wrap: anywhere;
   }
   .ge-label-row {
     display: flex;
@@ -1606,8 +1629,12 @@ const modeIcons: Record<Mode, string> = { link: 'Link', pass: 'Smartphone', stag
   .ge-stage.is-fullscreen :global(.sc-card) {
     width: min(100%, 88vh);
   }
+  .ge-stage.is-fullscreen .ge-card-wrap.is-public:has(.ge-facts:not([hidden])) :global(.sc-card) {
+    width: min(100%, 60vh);
+  }
   .ge-stage.is-fullscreen .ge-facts {
-    width: min(100%, 88vh);
+    width: fit-content;
+    max-width: min(100%, 150vh);
     font-size: max(15px, 2.2vh);
   }
   .ge-stage.is-fullscreen .ge-facts :global(dt) {
@@ -1703,6 +1730,7 @@ const modeIcons: Record<Mode, string> = { link: 'Link', pass: 'Smartphone', stag
   }
   .ge-step {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 14px;
     justify-items: center;
     min-width: 0;
@@ -1724,6 +1752,11 @@ const modeIcons: Record<Mode, string> = { link: 'Link', pass: 'Smartphone', stag
     min-height: 50px;
     padding-inline: 24px;
     font-size: 16px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  [data-skip] {
     white-space: normal;
     overflow-wrap: anywhere;
   }
@@ -1896,6 +1929,10 @@ const modeIcons: Record<Mode, string> = { link: 'Link', pass: 'Smartphone', stag
     gap: 12px;
     justify-items: center;
     width: 100%;
+  }
+  /* Big screen: on a short window the card gives way, so the event details and the next button show without scrolling. */
+  .ge-card-wrap.is-public:has(.ge-facts:not([hidden])) :global(.sc-card) {
+    width: min(100%, 520px, max(300px, (100vh - 440px) * 4 / 3));
   }
   .ge-scratch-hint {
     display: inline-flex;

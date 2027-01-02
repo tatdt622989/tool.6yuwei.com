@@ -57,6 +57,7 @@ export interface Strings {
     count: PluralForms;
     errorFew: string;
     errorMany: string;
+    errorLong: string;
     errorDuplicate: string;
     errorImpossible: string;
     invalidLink: string;
@@ -172,6 +173,7 @@ export default defineToolI18n<Strings>({
       count: { other: '{n} 人' },
       errorFew: '至少要 {min} 個人才能抽籤。',
       errorMany: '最多 {max} 人，目前有 {n} 人。',
+      errorLong: '名字太長：{names}。最多 {max} 個字元，請縮短；如果寫了好幾個人，請一行寫一個。',
       errorDuplicate: '「{names}」重複了，請改成不同的名字，例如加上姓氏。',
       errorImpossible: '「不互抽」設太多組，沒辦法讓每個人都抽到對象。請移除幾組再試一次。',
       invalidLink: '這條抽籤連結不完整，請主辦人重新傳一次。',
@@ -282,6 +284,7 @@ export default defineToolI18n<Strings>({
       count: { one: '{n} person', other: '{n} people' },
       errorFew: 'You need at least {min} people for a draw.',
       errorMany: 'The limit is {max} people, and you have {n}.',
+      errorLong: 'Too long: {names}. A name can have up to {max} characters. Shorten it, or if it’s several people, put one on each line.',
       errorDuplicate: '“{names}” appears more than once. Use different names, for example by adding a last name.',
       errorImpossible: 'Too many people are kept apart, so not everyone can get a match. Remove a few pairs and try again.',
       invalidLink: 'This draw link is incomplete. Ask the organizer to send it again.',
@@ -391,6 +394,7 @@ export default defineToolI18n<Strings>({
       count: { other: '{n} 人' },
       errorFew: 'くじには {min} 人以上必要です。',
       errorMany: '上限は {max} 人です。現在 {n} 人います。',
+      errorLong: '名前が長すぎます：{names}。{max} 文字以内に短くしてください。複数人の場合は、1 行に 1 人ずつ入力してください。',
       errorDuplicate: '「{names}」が重複しています。名字を付けるなどして区別してください。',
       errorImpossible: '「当たらない組み合わせ」が多すぎて、全員に相手を割り当てられません。いくつか削除してください。',
       invalidLink: 'このリンクは不完全です。幹事にもう一度送ってもらってください。',
@@ -501,6 +505,7 @@ export default defineToolI18n<Strings>({
       count: { one: '{n} persona', other: '{n} personas' },
       errorFew: 'Se necesitan al menos {min} personas para el sorteo.',
       errorMany: 'El límite es de {max} personas y hay {n}.',
+      errorLong: 'Nombre demasiado largo: {names}. El máximo es de {max} caracteres. Acórtalo o, si son varias personas, escribe una por línea.',
       errorDuplicate: '“{names}” aparece más de una vez. Usa nombres diferentes, por ejemplo agregando el apellido.',
       errorImpossible: 'Hay demasiadas personas separadas y no a todos les puede tocar alguien. Quita algunas parejas e inténtalo de nuevo.',
       invalidLink: 'Este enlace del sorteo está incompleto. Pídele a quien organiza que te lo mande otra vez.',

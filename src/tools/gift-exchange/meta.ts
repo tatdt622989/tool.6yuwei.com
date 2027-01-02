@@ -110,5 +110,5 @@ export default defineTool({
   ],
   related: ['gift-exchange-game', 'friendship-quiz', 'bingo', 'prize-draw', 'scratch-card', 'spin-wheel', 'split-bill', 'ichiban-kuji'],
   priority: 85,
-  updated: '2026-12-27',
+  updated: '2026-12-29',
 });
